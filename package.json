@@ -1,0 +1,14 @@
+{
+  "name": "zeyra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --dir ui dev",
+    "build": "pnpm --dir ui build",
+    "test": "pnpm --dir ui test",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

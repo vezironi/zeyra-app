@@ -1,0 +1,84 @@
+mod common;
+use common::*;
+use zeyra_core::app::App;
+use zeyra_core::engine::CollisionChoice;
+use zeyra_core::history::RecordState;
+use zeyra_core::settings::Settings;
+use zeyra_core::trash::FakeTrash;
+use zeyra_core::{CoreError, Outcome, Reason};
+
+fn app(w: &World) -> App {
+    let base = w.policy();
+    let policy = move |excluded| zeyra_core::safety::SafetyPolicy { excluded, ..base.clone() };
+    App::open(&w.root.join("veri"), Box::new(FakeTrash::new(&w.root)), Box::new(policy)).unwrap()
+}
+
+#[test]
+fn second_scan_cancels_first() {
+    let w = world();
+    let a = app(&w);
+    let first = a.begin_scan();
+    let second = a.begin_scan();
+    assert!(first.cancel.is_cancelled() && !second.cancel.is_cancelled());
+    assert_eq!(a.finish_scan(&first, vec![]), None);
+    assert!(a.finish_scan(&second, vec![]).is_some());
+}
+
+#[test]
+fn clean_during_scan_is_rejected() {
+    let w = world();
+    let a = app(&w);
+    let f = w.file("a", "a");
+    let it = item(&f);
+    let scan = a.finish_scan(&a.begin_scan(), vec![it.clone()]).unwrap();
+    let running = a.begin_scan();
+    assert_eq!(
+        a.clean(&scan, std::slice::from_ref(&it.id), &mut |_, _| {}).unwrap_err(),
+        CoreError::ScanExpired
+    );
+    assert!(f.exists());
+    a.cancel_scan();
+    assert!(running.cancel.is_cancelled());
+}
+
+#[test]
+fn settings_change_updates_policy_and_survives_restart() {
+    let w = world();
+    let a = app(&w);
+    let f = w.file("gizli/a", "a");
+    let it = item(&f);
+    let scan = a.finish_scan(&a.begin_scan(), vec![it.clone()]).unwrap();
+    let s = Settings { excluded: vec![w.home.join("gizli")], ..Default::default() };
+    a.save_settings(s.clone()).unwrap();
+    let rep = a.clean(&scan, std::slice::from_ref(&it.id), &mut |_, _| {}).unwrap();
+    assert_eq!(rep.results[0].outcome, Outcome::Skipped(Reason::Protected));
+    drop(a);
+    let a = app(&w);
+    assert_eq!(a.startup().settings, s);
+    assert!(!a.startup().settings_were_reset);
+    let scan = a.finish_scan(&a.begin_scan(), vec![it.clone()]).unwrap();
+    a.clean(&scan, &[it.id], &mut |_, _| {}).unwrap();
+    assert!(f.exists());
+}
+
+#[test]
+fn corrupt_settings_are_reported() {
+    let w = world();
+    std::fs::create_dir_all(w.root.join("veri")).unwrap();
+    std::fs::write(w.root.join("veri/settings.json"), "{").unwrap();
+    assert!(app(&w).startup().settings_were_reset);
+}
+
+#[test]
+fn history_view_shows_result() {
+    let w = world();
+    let a = app(&w);
+    let it = item(&w.file("a", "a"));
+    let scan = a.finish_scan(&a.begin_scan(), vec![it.clone()]).unwrap();
+    assert_eq!(a.item_path(&scan, &it.id), Some(it.path.clone()));
+    let op = a.clean(&scan, &[it.id], &mut |_, _| {}).unwrap().op;
+    let h = a.list_history().unwrap();
+    assert_eq!((h[0].id, h[0].records[0].state), (op, RecordState::Trashed));
+    a.restore(op, CollisionChoice::Skip).unwrap();
+    assert_eq!(a.list_history().unwrap()[0].records[0].state, RecordState::Restored);
+}

@@ -1,0 +1,11 @@
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [react()],
+  clearScreen: false,
+  server: { host: "127.0.0.1", port: 1420, strictPort: true },
+  // Windows'ta WebView2, Linux'ta Ubuntu 22.04'ün WebKitGTK'si.
+  build: { target: ["chrome110", "safari15"] },
+  test: { environment: "jsdom", globals: true, setupFiles: "./src/test-setup.ts" },
+});

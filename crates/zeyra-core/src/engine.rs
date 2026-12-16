@@ -110,6 +110,11 @@ impl Engine {
         id
     }
 
+    pub fn item_path(&self, scan: &str, id: &str) -> Option<PathBuf> {
+        let (current, items) = self.scan.as_ref()?;
+        items.iter().find(|i| current == scan && i.id == id).map(|i| i.path.clone())
+    }
+
     /// Seçilenleri çöpe taşır. Her tarama bir kez kullanılabilir.
     pub fn clean(
         &mut self,
