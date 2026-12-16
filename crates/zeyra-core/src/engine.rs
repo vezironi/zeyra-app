@@ -1,7 +1,8 @@
 //! Silmenin tek kapısı. Arayüz buraya yol değil, tarama ve öğe kimliği verir.
 use crate::error::CoreError;
 use crate::history::{History, Record, RecordState};
-use crate::model::{ItemId, ItemResult, OpId, Outcome, Reason, ScanId, ScanItem};
+use crate::model::{Category, ItemId, ItemResult, OpId, Outcome, Reason, ScanId, ScanItem};
+use crate::rules::syspkg::PkgCache;
 use crate::rules::{is_running, running_processes};
 use crate::safety::{resolve, revalidate, same_path, SafetyPolicy};
 use crate::trash::{RestoreError, TrashBackend, TrashEntry, VolumeQuota};
@@ -17,6 +18,7 @@ pub struct Engine {
     history: History,
     scan: Option<(ScanId, Vec<ScanItem>)>,
     processes: ProcessProbe,
+    packages: Option<PkgCache>,
 }
 
 /// Çalışan programların adlarını verir.
@@ -73,11 +75,23 @@ pub struct PurgeReport {
 
 impl Engine {
     pub fn new(policy: SafetyPolicy, trash: Box<dyn TrashBackend>, history: History) -> Self {
-        Self { policy, trash, history, scan: None, processes: Box::new(running_processes) }
+        Self {
+            policy,
+            trash,
+            history,
+            scan: None,
+            processes: Box::new(running_processes),
+            packages: PkgCache::system(),
+        }
     }
 
     pub fn with_process_probe(mut self, processes: ProcessProbe) -> Self {
         self.processes = processes;
+        self
+    }
+
+    pub fn with_pkg_cache(mut self, packages: Option<PkgCache>) -> Self {
+        self.packages = packages;
         self
     }
 
@@ -210,6 +224,26 @@ impl Engine {
     fn mark(&mut self, record: i64, state: RecordState, reason: &Reason) -> Result<(), CoreError> {
         let text = serde_json::to_string(reason).ok();
         self.history.set_state(record, state, None, text.as_deref())
+    }
+
+    /// Sistem paket önbelleğini paket yöneticisiyle siler. Geri alınamaz; ayrı onay ister.
+    /// Taramanın kalanı geçerli kalır, öğenin kendisi bir kez kullanılabilir.
+    pub fn clean_system_packages(&mut self, scan: &str, id: &str) -> Result<u64, CoreError> {
+        let (Some((current, items)), Some(packages)) = (&mut self.scan, &self.packages) else {
+            return Err(CoreError::ScanExpired);
+        };
+        let found = items.iter().position(|i| i.id == id && i.category == Category::SystemPackageCache);
+        let Some(i) = found.filter(|_| current == scan) else { return Err(CoreError::ScanExpired) };
+        let item = items.remove(i);
+        let op = self.history.begin(&[item])?;
+        let result = packages.clean();
+        let (state, reason) = match &result {
+            Ok(_) => (RecordState::Purged, None),
+            Err(e) => (RecordState::Failed, Some(e.to_string())),
+        };
+        self.history.set_state(op.records[0].id, state, None, reason.as_deref())?;
+        self.history.finish(op.id)?;
+        result
     }
 
     /// Hâlâ çöpte olan öğeleri geri getirir.

@@ -3,6 +3,7 @@ mod browser;
 mod crash;
 mod dev;
 mod packages;
+pub mod syspkg;
 mod temp;
 mod thumbs;
 
@@ -18,6 +19,7 @@ pub fn default_rules() -> Vec<Box<dyn Rule>> {
         Box::new(crash::CrashReports),
         Box::new(browser::BrowserCache),
         Box::new(packages::PackageCache),
+        Box::new(syspkg::SystemPackages),
         Box::new(temp::Temp),
         Box::new(dev::ProjectArtifacts),
     ]
