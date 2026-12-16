@@ -1,6 +1,7 @@
 use super::HardLink;
 use crate::model::Reason;
 use crate::trash::VolumeQuota;
+use std::ffi::OsStr;
 use std::fs::{Metadata, OpenOptions};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
@@ -12,9 +13,9 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Storage::FileSystem::{
     GetCompressedFileSizeW, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle,
-    GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION,
+    GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, MoveFileExW, BY_HANDLE_FILE_INFORMATION,
     FILE_ATTRIBUTE_COMPRESSED, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
-    FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SPARSE_FILE, INVALID_FILE_SIZE,
+    FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SPARSE_FILE, INVALID_FILE_SIZE, MOVE_FILE_FLAGS,
 };
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::Shell::{
@@ -75,9 +76,25 @@ pub fn hard_link(path: &Path, meta: &Metadata) -> Option<HardLink> {
     })
 }
 
-/// Bağlama noktaları Windows'ta junction'dır; `is_link` yakalar.
-pub fn is_mount_point(_path: &Path, _meta: &Metadata) -> bool {
+/// Windows'ta diskler klasöre junction ile bağlanır; kabuk junction'ın içini silmez.
+pub fn contains_mount(_path: &Path) -> bool {
     false
+}
+
+pub fn can_purge(_trash_id: &OsStr) -> bool {
+    true
+}
+
+pub fn can_restore_to(_trash_id: &OsStr, _parent: &Path) -> bool {
+    true
+}
+
+/// Yeniden adlandırır; hedef varsa `AlreadyExists`. `std::fs::rename` ise üzerine yazar.
+pub fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    let (from, to) = (wide(from), wide(to));
+    // SAFETY: iki metin de sıfırla biter ve çağrı boyunca yaşar.
+    unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), MOVE_FILE_FLAGS(0)) }
+        .map_err(|_| std::io::Error::last_os_error())
 }
 
 pub fn system_dirs() -> Vec<PathBuf> {
@@ -139,6 +156,7 @@ const POLICIES: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Expl
 struct Volume {
     /// Sıfırla biten kök, örneğin `C:\`.
     root: Vec<u16>,
+    /// Kayıt defteri anahtarı; diskin GUID'ini içerir.
     key: String,
     enabled: bool,
 }
@@ -164,11 +182,21 @@ fn volume(path: &Path) -> Option<Volume> {
     Some(Volume { root, key, enabled: !disabled })
 }
 
+/// Kota okunamıyorsa çöp kapalı sayılır: sığdığı bilinmeyen öğe eski öğeleri sildirebilir.
 pub fn trash_quota(path: &Path) -> Option<VolumeQuota> {
+    Some(known_quota(path).unwrap_or_else(|| VolumeQuota {
+        key: String::new(),
+        volume: path.display().to_string(),
+        free: 0,
+        enabled: false,
+    }))
+}
+
+fn known_quota(path: &Path) -> Option<VolumeQuota> {
     let v = volume(path)?;
     let label = text(&v.root);
     if !v.enabled {
-        return Some(VolumeQuota { volume: label, free: 0, enabled: false });
+        return Some(VolumeQuota { key: v.key, volume: label, free: 0, enabled: false });
     }
     let root = PCWSTR(v.root.as_ptr());
     let mut info =
@@ -185,7 +213,7 @@ pub fn trash_quota(path: &Path) -> Option<VolumeQuota> {
         }
     };
     let free = crate::trash::free_quota(capacity, info.i64Size.max(0) as u64);
-    Some(VolumeQuota { volume: label, free, enabled: true })
+    Some(VolumeQuota { key: v.key, volume: label, free, enabled: true })
 }
 
 fn text(buf: &[u16]) -> String {

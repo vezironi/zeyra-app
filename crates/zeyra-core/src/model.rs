@@ -1,3 +1,4 @@
+use crate::safety::Tool;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use ts_rs::TS;
@@ -49,13 +50,20 @@ pub struct Fingerprint {
     /// Dosya boyutlarının toplamı; çöp kotası buna göre hesaplanır.
     pub apparent: u64,
     pub files: u64,
-    pub newest_mtime_ns: i128,
+    /// Okunamayan alt öğe sayısı.
+    pub unreadable: u64,
+    /// Yalnızca bulutta duran dosya sayısı.
+    pub cloud_only: u64,
+    /// Dosyaların adı, boyutu ve tarihinden; sıradan bağımsız.
+    pub digest: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScanItem {
     pub id: ItemId,
     pub category: Category,
+    /// Öğeyi bulan araç; son güvenlik denetimi buna göre yapılır.
+    pub tool: Tool,
     pub safety: Safety,
     pub label: String,
     pub path: PathBuf,

@@ -1,7 +1,9 @@
 use super::HardLink;
 use crate::model::Reason;
 use crate::trash::VolumeQuota;
+use std::ffi::OsStr;
 use std::fs::Metadata;
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -17,9 +19,67 @@ pub fn hard_link(_path: &Path, meta: &Metadata) -> Option<HardLink> {
     (meta.nlink() > 1).then(|| HardLink { id: (meta.dev(), meta.ino()), links: meta.nlink() })
 }
 
-/// `path` başka bir dosya sisteminin bağlandığı yer mi?
-pub fn is_mount_point(path: &Path, meta: &Metadata) -> bool {
-    path.parent().and_then(|p| p.symlink_metadata().ok()).is_some_and(|p| p.dev() != meta.dev())
+/// Bağlı dosya sistemlerinin yerleri.
+fn mount_points() -> Vec<PathBuf> {
+    let info = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
+    info.split(|b| *b == b'\n').filter_map(|l| l.split(|b| *b == b' ').nth(4)).map(unescape).collect()
+}
+
+/// mountinfo boşluk gibi karakterleri `\040` biçiminde yazar.
+fn unescape(s: &[u8]) -> PathBuf {
+    let mut out = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        let octal = s.get(i + 1..i + 4).filter(|_| s[i] == b'\\').and_then(|d| std::str::from_utf8(d).ok());
+        match octal.and_then(|d| u8::from_str_radix(d, 8).ok()) {
+            Some(b) => {
+                out.push(b);
+                i += 4;
+            }
+            None => {
+                out.push(s[i]);
+                i += 1;
+            }
+        }
+    }
+    std::ffi::OsString::from_vec(out).into()
+}
+
+/// Yolun kendisi veya altı bir bağlama noktası mı? Taşınırsa bağlı disk de çöpe gider.
+/// Bağlama listesi okunamıyorsa emin olunamaz.
+pub fn contains_mount(path: &Path) -> bool {
+    let mounts = mount_points();
+    mounts.is_empty() || mounts.iter().any(|m| m.starts_with(path))
+}
+
+/// Yolu içeren en yakın bağlama noktası.
+fn mount_of(path: &Path) -> Option<PathBuf> {
+    mount_points().into_iter().filter(|m| path.starts_with(m)).max_by_key(|m| m.components().count())
+}
+
+/// `…/info/ad.trashinfo` → `…/files/ad`
+fn trashed_file(trash_id: &OsStr) -> Option<PathBuf> {
+    let info = Path::new(trash_id);
+    Some(info.parent()?.parent()?.join("files").join(info.file_stem()?))
+}
+
+pub fn can_purge(trash_id: &OsStr) -> bool {
+    let real =
+        trashed_file(trash_id).and_then(|f| Some(f.parent()?.canonicalize().ok()?.join(f.file_name()?)));
+    real.is_some_and(|f| !contains_mount(&f))
+}
+
+/// Geri alma tek bir `rename`'dir; başka diske ya da alt birime yapılamaz.
+pub fn can_restore_to(trash_id: &OsStr, parent: &Path) -> bool {
+    let files = trashed_file(trash_id).and_then(|f| f.parent()?.canonicalize().ok());
+    files.zip(parent.canonicalize().ok()).is_some_and(|(f, p)| same_filesystem(&f, &p))
+}
+
+/// Aradaki taşıma kopyasız yapılabilir mi? Aynı disk iki yere bağlıysa veya btrfs alt
+/// birimleri farklıysa yapılamaz. İki yol da çözülmüş olmalı.
+fn same_filesystem(a: &Path, b: &Path) -> bool {
+    let dev = |p: &Path| p.symlink_metadata().ok().map(|m| m.dev());
+    dev(a).is_some() && dev(a) == dev(b) && mount_of(a).is_some() && mount_of(a) == mount_of(b)
 }
 
 pub fn system_dirs() -> Vec<PathBuf> {
@@ -51,18 +111,23 @@ pub fn trash_quota(_path: &Path) -> Option<VolumeQuota> {
 /// Dosya, kendi diskindeki çöpe gidebilir mi? Gidemezse kütüphane onu ev diskine
 /// kopyalardı; büyük veride bu, yer açmak yerine doldurur.
 pub fn trash_available(path: &Path) -> bool {
-    let dev = |p: &Path| p.symlink_metadata().ok().map(|m| m.dev());
-    let Some(own) = dev(path) else { return false };
+    let parent = path.parent().and_then(|p| p.canonicalize().ok());
+    let Some(path) = parent.zip(path.file_name()).map(|(p, n)| p.join(n)) else { return false };
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| dirs::home_dir().map(|h| h.join(".local/share")));
-    let home_dev =
-        data.as_deref().and_then(|d| d.ancestors().find_map(|a| a.metadata().ok())).map(|m| m.dev());
-    if home_dev == Some(own) {
+    let Some(trash) = data.map(|d| d.join("Trash")) else { return false };
+    // Çöp klasörü başka diske bağlantı olabilir; henüz yoksa oluşacağı yere bakılır.
+    let Some(trash) = trash.ancestors().find_map(|a| a.canonicalize().ok()) else { return false };
+    if same_filesystem(&trash, &path) {
         return true;
     }
-    let Some(top) = path.ancestors().skip(1).take_while(|p| dev(p) == Some(own)).last() else { return false };
+    let Some(top) = mount_of(&path) else { return false };
+    if mount_of(&trash).as_ref() == Some(&top) || !same_filesystem(&top, &path) {
+        // Kütüphane ev çöpünü seçer ama taşıma kopyaya dönüşürdü.
+        return false;
+    }
     // SAFETY: getuid ve access yan etkisizdir; yol sıfırla biter.
     let uid = unsafe { libc::getuid() };
     let writable = |p: &Path| {
@@ -70,10 +135,12 @@ pub fn trash_available(path: &Path) -> bool {
         std::ffi::CString::new(p.as_os_str().as_bytes())
             .is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::W_OK | libc::X_OK) } == 0)
     };
-    let own_trash = top.join(format!(".Trash-{uid}"));
-    writable(&top.join(".Trash").join(uid.to_string()))
-        || writable(&own_trash)
-        || (!own_trash.exists() && writable(top))
+    let usable = |p: &Path| same_filesystem(p, &path) && writable(p);
+    let shared = top.join(".Trash").join(uid.to_string());
+    let own = top.join(format!(".Trash-{uid}"));
+    // Var olan her aday kullanılabilir olmalı; kütüphanenin hangisini seçeceği değişir.
+    (shared.symlink_metadata().is_err() || usable(&shared))
+        && if own.symlink_metadata().is_ok() { usable(&own) } else { writable(&top) }
 }
 
 /// `/tmp`; bellekte duruyorsa `None`.

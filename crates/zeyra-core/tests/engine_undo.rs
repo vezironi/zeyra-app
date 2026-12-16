@@ -82,13 +82,15 @@ fn purge_leaves_foreign_items() {
 }
 
 #[test]
-fn emptied_trash_reports_gone() {
+fn emptied_trash_reports_gone_but_can_be_retried() {
     let (w, t, mut e) = setup();
     let a = w.file("a", "a");
     let op = clean(&mut e, &[&a]);
     t.empty();
-    assert_eq!(outcomes(&mut e, op, CollisionChoice::Skip), [RestoreOutcome::Gone]);
-    assert_eq!(e.history().get(op).unwrap().unwrap().records[0].state, RecordState::Gone);
+    // Çöpün diski o an takılı olmayabilir; "yok" kalıcı bir karar değildir.
+    for _ in 0..2 {
+        assert_eq!(outcomes(&mut e, op, CollisionChoice::Skip), [RestoreOutcome::Gone]);
+    }
 }
 
 #[test]
@@ -106,4 +108,73 @@ fn crash_after_put_is_recovered() {
     assert!(op.finished_at.is_some() && b.exists());
     outcomes(&mut e, op.id, CollisionChoice::Skip);
     assert_eq!(fs::read_to_string(&a).unwrap(), "a");
+}
+
+#[test]
+fn reused_trash_id_never_touches_the_users_file() {
+    let (w, t, mut e) = setup();
+    let op = clean(&mut e, &[&w.file("tmp/notlar.txt", "geçici")]);
+    let id = t.list().unwrap()[0].id.clone();
+    t.empty();
+    let own = w.file("Documents/notlar.txt", "kullanıcının");
+    t.put(&own).unwrap();
+    assert_eq!(t.list().unwrap()[0].id, id, "kimlik yeniden kullanılmalı");
+    assert_eq!(e.purge(op).unwrap().freed_bytes, 0);
+    assert_eq!(t.list().unwrap().len(), 1);
+    assert_eq!(outcomes(&mut e, op, CollisionChoice::RestoreAsCopy), [RestoreOutcome::Gone]);
+    assert!(!w.home.join("tmp/notlar.txt").exists());
+}
+
+#[test]
+fn unreadable_trash_stops_before_moving() {
+    let (w, t, mut e) = setup();
+    let a = w.file("a", "a");
+    let it = item(&a);
+    let scan = e.register_scan(vec![it.clone()]);
+    t.set_list_fails(true);
+    assert_eq!(e.clean(&scan, &[it.id], &mut |_, _| {}).unwrap_err(), zeyra_core::CoreError::TrashUnreadable);
+    assert!(a.exists());
+}
+
+#[test]
+fn unlocated_item_is_found_later() {
+    let (w, t, mut e) = setup();
+    let a = w.file("a", "a");
+    let it = item(&a);
+    let scan = e.register_scan(vec![it.clone()]);
+    let t2 = t.clone();
+    t.before_put(move |_| t2.set_list_fails(true));
+    let rep = e.clean(&scan, &[it.id], &mut |_, _| {}).unwrap();
+    assert_eq!(rep.unlocated, 1);
+    assert!(matches!(outcomes(&mut e, rep.op, CollisionChoice::Skip)[..], [RestoreOutcome::Failed(_)]));
+    t.set_list_fails(false);
+    assert_eq!(outcomes(&mut e, rep.op, CollisionChoice::Skip), [RestoreOutcome::Restored]);
+    assert_eq!(fs::read_to_string(&a).unwrap(), "a");
+}
+
+#[test]
+fn recovery_ignores_what_the_user_deleted() {
+    let (w, t, mut e) = setup();
+    let (a, rapor) = (w.file("a", "a"), w.file("rapor.txt", "kullanıcının"));
+    t.crash_after_put();
+    assert!(catch_unwind(AssertUnwindSafe(|| clean(&mut e, &[&a, &rapor]))).is_err());
+    drop(e);
+    t.put(&rapor).unwrap();
+    let mut e = engine(&w, &t);
+    assert_eq!(e.recover_pending().unwrap(), 1);
+    let op = e.history().list(1).unwrap().remove(0);
+    assert_eq!(op.records[1].state, RecordState::Skipped);
+    e.purge(op.id).unwrap();
+    assert_eq!(t.list().unwrap()[0].original_path, rapor);
+}
+
+#[test]
+fn partly_purged_item_is_not_called_restored() {
+    let (w, t, mut e) = setup();
+    let a = w.file("d/a", "a");
+    let op = clean(&mut e, &[a.parent().unwrap()]);
+    t.fail_next_purge();
+    assert_eq!(e.purge(op).unwrap().failed, 1);
+    assert_eq!(e.history().get(op).unwrap().unwrap().records[0].state, RecordState::PurgeFailed);
+    assert_eq!(outcomes(&mut e, op, CollisionChoice::Skip), [RestoreOutcome::RestoredPartly]);
 }

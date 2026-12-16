@@ -24,9 +24,9 @@ fn put_restore_roundtrip() {
         t.put(&f).unwrap();
         assert!(!f.exists());
         let e = entry(&t, &f).unwrap_or_else(|| panic!("{name} çöpte yok"));
-        t.restore(&e.id).unwrap();
+        t.restore(&e).unwrap();
         assert_eq!(fs::read_to_string(&f).unwrap(), name);
-        assert!(matches!(t.restore(&e.id), Err(RestoreError::Gone)));
+        assert!(matches!(t.restore(&e), Err(RestoreError::Gone)));
     }
 }
 
@@ -39,7 +39,7 @@ fn restores_directory_into_deleted_parent() {
     fs::write(sub.join("f"), "f").unwrap();
     t.put(&sub).unwrap();
     fs::remove_dir(d.join("ust")).unwrap();
-    t.restore(&entry(&t, &sub).unwrap().id).unwrap();
+    t.restore(&entry(&t, &sub).unwrap()).unwrap();
     assert_eq!(fs::read_to_string(sub.join("f")).unwrap(), "f");
 }
 
@@ -52,10 +52,10 @@ fn restore_never_overwrites() {
     t.put(&f).unwrap();
     fs::write(&f, "yeni").unwrap();
     let e = entry(&t, &f).unwrap();
-    assert!(matches!(t.restore(&e.id), Err(RestoreError::Collision(p)) if p == f));
+    assert!(matches!(t.restore(&e), Err(RestoreError::Collision(p)) if p == f));
     assert_eq!(fs::read_to_string(&f).unwrap(), "yeni");
     let copy = d.join("a (geri alınan).txt");
-    t.restore_as(&e.id, &copy).unwrap();
+    t.restore_as(&e, &copy).unwrap();
     assert_eq!(fs::read_to_string(&copy).unwrap(), "eski");
     assert_eq!(fs::read_to_string(&f).unwrap(), "yeni");
 }
@@ -69,10 +69,10 @@ fn purge_removes_only_own() {
         fs::write(p, "x").unwrap();
         t.put(p).unwrap();
     }
-    t.purge(&entry(&t, &a).unwrap().id).unwrap();
+    t.purge(&entry(&t, &a).unwrap()).unwrap();
     assert!(entry(&t, &a).is_none());
     let other = entry(&t, &b).expect("diğer öğe kalmalı");
-    t.purge(&other.id).unwrap();
+    t.purge(&other).unwrap();
 }
 
 #[cfg(windows)]
@@ -124,4 +124,48 @@ fn engine_cleans_and_restores_with_real_trash() {
     assert!(!d.join("node_modules").exists(), "{rep:?}");
     assert_eq!(e.restore(rep.op, CollisionChoice::Skip).unwrap()[0].outcome, RestoreOutcome::Restored);
     assert_eq!(fs::read_to_string(&f).unwrap(), "a");
+}
+
+#[test]
+fn identity_must_match_fully() {
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    let f = d.join("a");
+    fs::write(&f, "a").unwrap();
+    t.put(&f).unwrap();
+    let e = entry(&t, &f).unwrap();
+    let other = TrashEntry { original_path: d.join("b"), ..e.clone() };
+    let older = TrashEntry { deleted_at: e.deleted_at - 7, ..e.clone() };
+    for wrong in [other, older] {
+        assert_eq!(t.purge(&wrong), Err(zeyra_core::Reason::Missing));
+        assert_eq!(t.restore(&wrong), Err(RestoreError::Gone));
+    }
+    t.restore(&e).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn final_rename_refuses_to_replace() {
+    let (_d, d) = dir();
+    let (a, b) = (d.join("a"), d.join("b"));
+    fs::write(&a, "eski").unwrap();
+    fs::write(&b, "yeni").unwrap();
+    assert_eq!(
+        zeyra_core::platform::rename_new(&a, &b).unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read_to_string(&b).unwrap(), "yeni");
+    assert!(a.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn name_with_leading_space_is_refused() {
+    // Windows bu adı çöpte kırpar; geri alma yanlış adla döndürürdü.
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    let f = d.join(" bosluk.txt");
+    fs::write(&f, "a").unwrap();
+    assert_eq!(t.put(&f), Err(zeyra_core::Reason::TrashUnavailable));
+    assert!(f.exists());
 }

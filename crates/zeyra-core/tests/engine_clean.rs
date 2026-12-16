@@ -44,7 +44,7 @@ fn moves_selected_only() {
     assert_eq!(seen.last(), Some(&(1, 1)));
     let op = r.engine.history().get(rep.op).unwrap().unwrap();
     assert_eq!(op.records[0].state, RecordState::Trashed);
-    assert_eq!(op.records[0].trash_id, Some(r.trash.list().unwrap()[0].id.clone()));
+    assert_eq!(op.records[0].trash, Some(r.trash.list().unwrap()[0].clone()));
     assert!(op.finished_at.is_some());
 }
 
@@ -102,7 +102,7 @@ fn protected_item_is_skipped() {
 fn quota_blocks_before_any_move() {
     let mut r = rig();
     let (a, b) = (r.w.file("a", "123456"), r.w.file("b", "123456"));
-    r.trash.set_quota(VolumeQuota { volume: "C:".into(), free: 10, enabled: true });
+    r.trash.set_quota(VolumeQuota { key: "k".into(), volume: "C:".into(), free: 10, enabled: true });
     let items = vec![item(&a), item(&b)];
     let ids: Vec<_> = items.iter().map(|i| i.id.clone()).collect();
     let scan = r.engine.register_scan(items);
@@ -119,7 +119,7 @@ fn quota_blocks_before_any_move() {
 fn disabled_trash_never_deletes() {
     let mut r = rig();
     let a = r.w.file("a", "a");
-    r.trash.set_quota(VolumeQuota { volume: "N:".into(), free: 0, enabled: false });
+    r.trash.set_quota(VolumeQuota { key: "k".into(), volume: "N:".into(), free: 0, enabled: false });
     assert_eq!(r.clean(vec![item(&a)]), [Outcome::Skipped(Reason::TrashUnavailable)]);
     assert!(a.exists());
 }

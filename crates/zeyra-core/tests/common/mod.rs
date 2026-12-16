@@ -57,6 +57,7 @@ pub fn item(path: &Path) -> ScanItem {
     ScanItem {
         id: format!("id:{}", path.display()),
         category: Category::Temp,
+        tool: zeyra_core::safety::Tool::Cleanup,
         safety: Safety::Review,
         label: path.file_name().unwrap().to_string_lossy().into_owned(),
         path: path.to_path_buf(),

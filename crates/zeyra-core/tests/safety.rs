@@ -161,3 +161,42 @@ fn wide_tree_is_fully_counted() {
     fs::write(w.home.join("wide/2999/f"), "abc").unwrap();
     assert_eq!(fingerprint(&w.home.join("wide")).unwrap().files, 1);
 }
+
+#[test]
+fn same_size_swap_with_old_date_is_a_change() {
+    let w = world();
+    let f = w.file("d/a", "bir");
+    let it = item(f.parent().unwrap());
+    fs::write(&f, "iki").unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(9_000_000);
+    fs::File::options().write(true).open(&f).unwrap().set_modified(old).unwrap();
+    assert_eq!(revalidate(&it, &w.policy()), Err(Reason::Changed));
+}
+
+#[test]
+fn item_is_checked_with_its_own_tool() {
+    let w = world();
+    let mut it = item(&w.appdata.join("App/settings"));
+    assert_eq!(revalidate(&it, &w.policy()), Ok(()));
+    it.tool = Tool::Browse;
+    assert_eq!(revalidate(&it, &w.policy()), NO);
+}
+
+#[test]
+fn unknown_home_refuses_everything() {
+    let w = world();
+    let f = w.file("a", "a");
+    let mut p = w.policy();
+    p.home = Default::default();
+    assert_eq!(p.check(&f, Tool::Cleanup), NO);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_short_and_dotted_names_are_resolved() {
+    let w = world();
+    let p = SafetyPolicy::for_current_user(vec![]);
+    assert_eq!(p.check(Path::new("C:\\Windows."), Tool::Cleanup), NO);
+    assert_eq!(p.check(Path::new("C:\\PROGRA~1"), Tool::Cleanup), NO);
+    drop(w);
+}

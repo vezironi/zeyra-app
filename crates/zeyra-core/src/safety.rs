@@ -3,11 +3,11 @@ use crate::model::{Fingerprint, ItemKind, Reason, ScanItem};
 use crate::platform;
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::time::UNIX_EPOCH;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Tool {
     /// Yalnızca tanımlı kategoriler; uygulama verisinin içine girebilir.
     Cleanup,
@@ -83,6 +83,8 @@ impl SafetyPolicy {
         .into_iter()
         .flatten()
         .collect();
+        let names = ["Documents", "Pictures", "Desktop", "Downloads", "Music", "Videos"];
+        user_roots.extend(names.map(|n| home.join(n)));
         user_roots.extend(
             ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
                 .iter()
@@ -97,14 +99,19 @@ impl SafetyPolicy {
         if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
             return Err(Reason::Protected);
         }
-        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
-            return Err(Reason::Protected);
-        };
-        let meta = fs::symlink_metadata(path).map_err(|e| reason_from_io(&e))?;
-        if platform::is_link(&meta) || platform::is_mount_point(path, &meta) {
+        // Ev klasörü bilinmiyorsa neyin korunacağı da bilinmez.
+        if path.file_name().is_none() || !self.home.is_absolute() {
             return Err(Reason::Protected);
         }
-        let real = dunce::canonicalize(parent).map_err(|e| reason_from_io(&e))?.join(name);
+        let meta = fs::symlink_metadata(path).map_err(|e| reason_from_io(&e))?;
+        if platform::is_link(&meta) {
+            return Err(Reason::Protected);
+        }
+        // Son parça bağlantı değil; çözmek kısa adı (PROGRA~1) ve sondaki noktayı düzeltir.
+        let real = dunce::canonicalize(path).map_err(|e| reason_from_io(&e))?;
+        if platform::contains_mount(&real) {
+            return Err(Reason::Protected);
+        }
         let target = Key::new(&real);
 
         let home = keys(&self.home);
@@ -178,17 +185,27 @@ pub fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
 
 /// `stop` doğru olunca `ErrorKind::Interrupted` ile biter.
 pub(crate) fn fingerprint_until(path: &Path, stop: &dyn Fn() -> bool) -> io::Result<Fingerprint> {
-    let mut fp =
-        Fingerprint { kind: ItemKind::File, bytes: 0, apparent: 0, files: 0, newest_mtime_ns: i128::MIN };
+    let mut fp = Fingerprint {
+        kind: ItemKind::File,
+        bytes: 0,
+        apparent: 0,
+        files: 0,
+        unreadable: 0,
+        cloud_only: 0,
+        digest: 0,
+    };
     let mut links: HashMap<(u64, u64), (u64, u64, u64)> = HashMap::new(); // ad sayısı, görülen, boyut
     if fs::symlink_metadata(path)?.is_dir() {
         fp.kind = ItemKind::Dir;
     }
-    walk_tree(path, &mut |p, meta| {
+    let unreadable = walk_tree(path, &mut |p, meta| {
         // Klasör tarihleri katılmaz: Windows bunları dizin listesinde gecikmeli
         // günceller ve değişmemiş klasör değişmiş görünür.
         if meta.is_file() {
-            fp.newest_mtime_ns = fp.newest_mtime_ns.max(mtime_ns(meta));
+            let mut h = DefaultHasher::new();
+            (p.strip_prefix(path).unwrap_or(p), meta.len(), meta.modified().ok()).hash(&mut h);
+            fp.digest = fp.digest.wrapping_add(h.finish());
+            fp.cloud_only += u64::from(platform::is_cloud_only(meta));
             fp.files += 1;
             fp.apparent += meta.len();
             let usage = platform::disk_usage(p, meta);
@@ -199,6 +216,7 @@ pub(crate) fn fingerprint_until(path: &Path, stop: &dyn Fn() -> bool) -> io::Res
         }
         !stop()
     })?;
+    fp.unreadable = unreadable;
     if stop() {
         return Err(io::ErrorKind::Interrupted.into());
     }
@@ -207,17 +225,9 @@ pub(crate) fn fingerprint_until(path: &Path, stop: &dyn Fn() -> bool) -> io::Res
     Ok(fp)
 }
 
-fn mtime_ns(meta: &Metadata) -> i128 {
-    match meta.modified().map(|t| t.duration_since(UNIX_EPOCH)) {
-        Ok(Ok(d)) => d.as_nanos() as i128,
-        Ok(Err(e)) => -(e.duration().as_nanos() as i128),
-        Err(_) => 0,
-    }
-}
-
 /// Silmeden hemen önceki son denetim.
 pub fn revalidate(item: &ScanItem, policy: &SafetyPolicy) -> Result<(), Reason> {
-    policy.check(&item.path, Tool::Cleanup)?;
+    policy.check(&item.path, item.tool)?;
     let now = fingerprint(&item.path).map_err(|e| reason_from_io(&e))?;
     if now == item.fingerprint {
         Ok(())

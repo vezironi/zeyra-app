@@ -97,17 +97,22 @@ impl ScanContext {
         }
         let fp = fingerprint_until(path, &|| self.cancel.is_cancelled());
         self.check_cancel()?;
-        Ok(fp.ok().filter(|fp| fp.bytes > 0).map(|fingerprint| ScanItem {
-            id: uuid::Uuid::new_v4().to_string(),
-            category,
-            safety,
-            label: label.into(),
-            path: path.to_owned(),
-            fingerprint,
-            owner: None,
-            blocked_by: None,
-            reversible: true,
-        }))
+        Ok(fp
+            .ok()
+            // Buluttaki dosyayı taşımak indirmeyi başlatabilir.
+            .filter(|fp| fp.bytes > 0 && fp.cloud_only == 0)
+            .map(|fingerprint| ScanItem {
+                id: uuid::Uuid::new_v4().to_string(),
+                category,
+                tool: Tool::Cleanup,
+                safety,
+                label: label.into(),
+                path: path.to_owned(),
+                fingerprint,
+                owner: None,
+                blocked_by: None,
+                reversible: true,
+            }))
     }
 }
 

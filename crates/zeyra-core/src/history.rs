@@ -1,6 +1,7 @@
 //! Yapılan işlemlerin kaydı. Kayıt, dosyaya dokunulmadan önce açılır.
 use crate::error::CoreError;
 use crate::model::{Category, OpId, ScanItem};
+use crate::trash::TrashEntry;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::ffi::{OsStr, OsString};
@@ -12,13 +13,19 @@ use ts_rs::TS;
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum RecordState {
+    /// Henüz dokunulmadı.
     Pending,
+    /// Taşınıyor; uygulama tam burada kapandıysa çöpe bakılır.
+    Moving,
     Trashed,
+    /// Çöpe taşındı ama çöpte eşi bulunamadı; geri alırken yeniden aranır.
+    Unlocated,
     Skipped,
     Failed,
     Restored,
     Purged,
-    Gone,
+    /// Kalıcı silme yarıda kaldı; içeriğin bir kısmı gitmiş olabilir.
+    PurgeFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +36,10 @@ pub struct Record {
     pub bytes: u64,
     pub category: Category,
     pub state: RecordState,
-    pub trash_id: Option<OsString>,
+    /// Çöpe taşımanın başladığı an (Unix saniyesi).
+    pub moved_at: Option<i64>,
+    /// Çöpteki eşi. Linux kimlikleri yeniden kullandığı için yol ve zamanla birlikte anlamlıdır.
+    pub trash: Option<TrashEntry>,
     pub reason: Option<String>,
 }
 
@@ -51,7 +61,8 @@ impl From<rusqlite::Error> for CoreError {
     }
 }
 
-const RECORD_COLUMNS: &str = "id, op, path, bytes, category, state, trash_id, reason";
+const RECORD_COLUMNS: &str =
+    "id, op, path, bytes, category, state, reason, moved_at, trash_id, trash_path, trash_time";
 
 impl History {
     pub fn open(path: &Path) -> Result<Self, CoreError> {
@@ -73,7 +84,10 @@ impl History {
                      bytes INTEGER NOT NULL,
                      category TEXT NOT NULL,
                      state TEXT NOT NULL,
+                     moved_at INTEGER,
                      trash_id BLOB,
+                     trash_path BLOB,
+                     trash_time INTEGER,
                      reason TEXT);
                  CREATE INDEX record_op ON record(op);
                  PRAGMA user_version = 1;
@@ -106,17 +120,43 @@ impl History {
         self.get(op)?.ok_or_else(|| CoreError::Db("operation vanished".into()))
     }
 
-    /// `trash_id` verilmezse eskisi korunur.
+    pub fn mark_moving(&mut self, record: i64) -> Result<(), CoreError> {
+        self.db.execute(
+            "UPDATE record SET state = ?2, moved_at = ?3 WHERE id = ?1",
+            params![record, to_text(&RecordState::Moving), now()],
+        )?;
+        Ok(())
+    }
+
+    /// Çöpteki bu öğe başka bir kayda ait mi?
+    pub fn is_claimed(&self, entry: &TrashEntry, except: i64) -> Result<bool, CoreError> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM record
+             WHERE trash_id = ?1 AND trash_path = ?2 AND trash_time = ?3 AND id <> ?4)",
+            params![to_blob(&entry.id), to_blob(entry.original_path.as_os_str()), entry.deleted_at, except],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// `trash` verilmezse eskisi korunur.
     pub fn set_state(
         &mut self,
         record: i64,
         state: RecordState,
-        trash_id: Option<&OsStr>,
+        trash: Option<&TrashEntry>,
         reason: Option<&str>,
     ) -> Result<(), CoreError> {
         self.db.execute(
-            "UPDATE record SET state = ?2, trash_id = COALESCE(?3, trash_id), reason = ?4 WHERE id = ?1",
-            params![record, to_text(&state), trash_id.map(to_blob), reason],
+            "UPDATE record SET state = ?2, reason = ?3, trash_id = COALESCE(?4, trash_id),
+                 trash_path = COALESCE(?5, trash_path), trash_time = COALESCE(?6, trash_time) WHERE id = ?1",
+            params![
+                record,
+                to_text(&state),
+                reason,
+                trash.map(|t| to_blob(&t.id)),
+                trash.map(|t| to_blob(t.original_path.as_os_str())),
+                trash.map(|t| t.deleted_at)
+            ],
         )?;
         Ok(())
     }
@@ -156,17 +196,23 @@ impl History {
     pub fn pending(&self) -> Result<Vec<(OpId, i64, Record)>, CoreError> {
         let mut q = self.db.prepare(&format!(
             "SELECT {RECORD_COLUMNS}, (SELECT started_at FROM operation WHERE id = op)
-             FROM record WHERE state = ?1 ORDER BY id"
+             FROM record WHERE state IN (?1, ?2) ORDER BY id"
         ))?;
-        let rows = q.query_map([to_text(&RecordState::Pending)], |r| {
+        let rows = q.query_map([to_text(&RecordState::Pending), to_text(&RecordState::Moving)], |r| {
             let rec = record(r)?;
-            Ok((rec.op, r.get(8)?, rec))
+            Ok((rec.op, r.get(11)?, rec))
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 }
 
 fn record(r: &Row) -> rusqlite::Result<Record> {
+    let trash = match (r.get::<_, Option<Vec<u8>>>(8)?, r.get::<_, Option<Vec<u8>>>(9)?, r.get(10)?) {
+        (Some(id), Some(path), Some(deleted_at)) => {
+            Some(TrashEntry { id: from_blob(id), original_path: from_blob(path).into(), deleted_at })
+        }
+        _ => None,
+    };
     Ok(Record {
         id: r.get(0)?,
         op: r.get(1)?,
@@ -174,8 +220,9 @@ fn record(r: &Row) -> rusqlite::Result<Record> {
         bytes: r.get::<_, i64>(3)? as u64,
         category: from_text(4, &r.get::<_, String>(4)?)?,
         state: from_text(5, &r.get::<_, String>(5)?)?,
-        trash_id: r.get::<_, Option<Vec<u8>>>(6)?.map(from_blob),
-        reason: r.get(7)?,
+        reason: r.get(6)?,
+        moved_at: r.get(7)?,
+        trash,
     })
 }
 
@@ -219,11 +266,17 @@ fn from_blob(b: Vec<u8>) -> OsString {
 mod tests {
     use super::*;
     use crate::model::*;
+    use crate::safety::Tool;
+
+    fn entry(id: &OsStr) -> TrashEntry {
+        TrashEntry { id: id.into(), original_path: id.into(), deleted_at: 5 }
+    }
 
     fn item(path: PathBuf) -> ScanItem {
         ScanItem {
             id: "x".into(),
             category: Category::BrowserCache,
+            tool: Tool::Cleanup,
             safety: Safety::Safe,
             label: "x".into(),
             path,
@@ -232,7 +285,9 @@ mod tests {
                 bytes: 7,
                 apparent: 7,
                 files: 1,
-                newest_mtime_ns: 0,
+                unreadable: 0,
+                cloud_only: 0,
+                digest: 0,
             },
             owner: None,
             blocked_by: None,
@@ -263,10 +318,11 @@ mod tests {
         #[cfg(windows)]
         names.push(<OsString as std::os::windows::ffi::OsStringExt>::from_wide(&[0x61, 0xD800]).into());
         let op = h.begin(&names.iter().cloned().map(item).collect::<Vec<_>>()).unwrap();
-        h.set_state(op.records[1].id, RecordState::Trashed, Some(names[1].as_os_str()), None).unwrap();
+        h.set_state(op.records[1].id, RecordState::Trashed, Some(&entry(names[1].as_os_str())), None)
+            .unwrap();
         let back = h.get(op.id).unwrap().unwrap();
         assert_eq!(back.records.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), names);
-        assert_eq!(back.records[1].trash_id.as_deref(), Some(names[1].as_os_str()));
+        assert_eq!(back.records[1].trash, Some(entry(names[1].as_os_str())));
         assert_eq!(back.records[1].state, RecordState::Trashed);
         assert_eq!((back.records[0].category, back.records[0].bytes), (Category::BrowserCache, 7));
     }
@@ -283,13 +339,13 @@ mod tests {
     }
 
     #[test]
-    fn set_state_keeps_known_trash_id() {
+    fn set_state_keeps_known_trash_entry() {
         let d = tempfile::tempdir().unwrap();
         let mut h = History::open(&d.path().join("h.db")).unwrap();
         let op = h.begin(&[item("a".into())]).unwrap();
         let r = op.records[0].id;
-        h.set_state(r, RecordState::Trashed, Some("id".as_ref()), None).unwrap();
+        h.set_state(r, RecordState::Trashed, Some(&entry("id".as_ref())), None).unwrap();
         h.set_state(r, RecordState::Restored, None, None).unwrap();
-        assert_eq!(h.get(op.id).unwrap().unwrap().records[0].trash_id, Some("id".into()));
+        assert_eq!(h.get(op.id).unwrap().unwrap().records[0].trash, Some(entry("id".as_ref())));
     }
 }

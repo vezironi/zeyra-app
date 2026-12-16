@@ -5,10 +5,9 @@ use crate::model::{Category, ItemId, ItemResult, OpId, Outcome, Reason, ScanId, 
 use crate::rules::syspkg::PkgCache;
 use crate::rules::{is_running, running_processes};
 use crate::safety::{resolve, revalidate, same_path, SafetyPolicy};
-use crate::trash::{RestoreError, TrashBackend, TrashEntry, VolumeQuota};
+use crate::trash::{copy_name, RestoreError, TrashBackend, TrashEntry, VolumeQuota};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
@@ -32,6 +31,8 @@ pub struct CleanReport {
     pub op: OpId,
     #[ts(type = "number")]
     pub trashed_bytes: u64,
+    /// Çöpe taşınan ama çöpte henüz bulunamayan öğeler; geri alma sonra yeniden arar.
+    pub unlocated: u32,
     pub results: Vec<ItemResult>,
 }
 
@@ -40,7 +41,10 @@ pub struct CleanReport {
 #[ts(export)]
 pub enum RestoreOutcome {
     Restored,
+    /// Kalıcı silme yarıda kaldığı için içeriğin bir kısmı eksik olabilir.
+    RestoredPartly,
     Collision,
+    /// Şu an çöpte değil. Disk takılı olmayabilir; yeniden denenebilir.
     Gone,
     Failed(String),
 }
@@ -71,6 +75,8 @@ pub struct PurgeReport {
     #[ts(type = "number")]
     pub freed_bytes: u64,
     pub failed: u32,
+    /// Çöpte bulunamayanlar.
+    pub missing: u32,
 }
 
 impl Engine {
@@ -142,24 +148,28 @@ impl Engine {
         }
         let quotas = self.check_quota(&selected)?;
 
+        // Çöp okunamıyorsa geri alma da yapılamaz; hiç başlamayalım.
+        let before: HashSet<TrashEntry> =
+            self.trash.list().map_err(|_| CoreError::TrashUnreadable)?.into_iter().collect();
+
         // Buradan sonra tarama tüketilmiştir; ikinci istek hiçbir şey silemez.
         self.scan = None;
         let op = self.history.begin(&selected)?;
-        let before: HashSet<OsString> =
-            self.trash.list().unwrap_or_default().into_iter().map(|e| e.id).collect();
 
+        // Bundan sonraki kayıt hataları işlemi kesmez: taşınanlar mutlaka raporlanmalı.
+        // Yazılamayan durumu `recover_pending` tamamlar.
         let total = selected.len();
         let mut trashed = Vec::new();
         let mut trashed_bytes = 0;
         for (n, (item, record)) in selected.iter().zip(&op.records).enumerate() {
-            let outcome = self.move_to_trash(item, &quotas);
+            let outcome = self.move_to_trash(item, record.id, &quotas);
             match &outcome {
                 Outcome::Trashed => {
                     trashed_bytes += item.fingerprint.bytes;
                     trashed.push((record.id, resolve(&item.path)));
                 }
-                Outcome::Skipped(r) => self.mark(record.id, RecordState::Skipped, r)?,
-                Outcome::Failed(r) => self.mark(record.id, RecordState::Failed, r)?,
+                Outcome::Skipped(r) => self.mark(record.id, RecordState::Skipped, r),
+                Outcome::Failed(r) => self.mark(record.id, RecordState::Failed, r),
             }
             results.push(ItemResult {
                 item_id: item.id.clone(),
@@ -170,23 +180,26 @@ impl Engine {
             progress(n + 1, total);
         }
 
-        // Çöp kimlikleri bulunana kadar kayıtlar `Pending` kalır; uygulama burada
-        // kapanırsa `recover_pending` tamamlar.
-        let mut after = self.trash.list().unwrap_or_default();
-        after.retain(|e| !before.contains(&e.id));
-        for (record, path) in trashed {
-            let entry = only_match(&after, &path, i64::MIN);
-            self.history.set_state(record, RecordState::Trashed, entry.map(|e| e.id.as_os_str()), None)?;
+        let mut unlocated = 0;
+        if !trashed.is_empty() {
+            let mut new = self.trash.list().unwrap_or_default();
+            new.retain(|e| !before.contains(e));
+            for (record, path) in trashed {
+                let entry = only_match(new.iter(), &path);
+                let state = if entry.is_some() { RecordState::Trashed } else { RecordState::Unlocated };
+                unlocated += u32::from(entry.is_none());
+                let _ = self.history.set_state(record, state, entry, None);
+            }
         }
-        self.history.finish(op.id)?;
-        Ok(CleanReport { op: op.id, trashed_bytes, results })
+        let _ = self.history.finish(op.id);
+        Ok(CleanReport { op: op.id, trashed_bytes, unlocated, results })
     }
 
     /// Öğeleri disklerine göre toplar; biri bile sığmıyorsa hiçbir şey taşınmaz.
     /// Yoksa Windows yer açmak için çöpteki eski dosyaları kalıcı siler.
     fn check_quota(&self, items: &[ScanItem]) -> Result<HashMap<PathBuf, VolumeQuota>, CoreError> {
         let mut by_parent: HashMap<PathBuf, VolumeQuota> = HashMap::new();
-        let mut needed: HashMap<String, (u64, u64)> = HashMap::new();
+        let mut needed: HashMap<String, (String, u64, u64)> = HashMap::new();
         for item in items.iter().filter(|i| i.reversible && i.blocked_by.is_none()) {
             let Some(parent) = item.path.parent() else { continue };
             if !by_parent.contains_key(parent) {
@@ -195,17 +208,22 @@ impl Engine {
             }
             let q = &by_parent[parent];
             if q.enabled {
-                let n = needed.entry(q.volume.clone()).or_insert((0, q.free));
-                n.0 += item.fingerprint.apparent;
+                let n = needed.entry(q.key.clone()).or_insert((q.volume.clone(), 0, q.free));
+                n.1 += item.fingerprint.apparent;
             }
         }
-        match needed.into_iter().find(|(_, (needed, free))| needed > free) {
-            Some((volume, (needed, free))) => Err(CoreError::QuotaExceeded { volume, needed, free }),
+        match needed.into_values().find(|(_, needed, free)| needed > free) {
+            Some((volume, needed, free)) => Err(CoreError::QuotaExceeded { volume, needed, free }),
             None => Ok(by_parent),
         }
     }
 
-    fn move_to_trash(&self, item: &ScanItem, quotas: &HashMap<PathBuf, VolumeQuota>) -> Outcome {
+    fn move_to_trash(
+        &mut self,
+        item: &ScanItem,
+        record: i64,
+        quotas: &HashMap<PathBuf, VolumeQuota>,
+    ) -> Outcome {
         if !item.reversible || item.blocked_by.is_some() {
             return Outcome::Skipped(Reason::Blocked);
         }
@@ -219,6 +237,10 @@ impl Engine {
         if let Err(r) = revalidate(item, &self.policy) {
             return Outcome::Skipped(r);
         }
+        // Kaydı açılamayan öğe taşınmaz; yoksa çökme sonrası izi kalmaz.
+        if let Err(e) = self.history.mark_moving(record) {
+            return Outcome::Failed(Reason::Other(e.to_string()));
+        }
         match self.trash.put(&item.path) {
             Ok(()) => Outcome::Trashed,
             Err(r @ (Reason::TrashUnavailable | Reason::Missing)) => Outcome::Skipped(r),
@@ -226,9 +248,9 @@ impl Engine {
         }
     }
 
-    fn mark(&mut self, record: i64, state: RecordState, reason: &Reason) -> Result<(), CoreError> {
+    fn mark(&mut self, record: i64, state: RecordState, reason: &Reason) {
         let text = serde_json::to_string(reason).ok();
-        self.history.set_state(record, state, None, text.as_deref())
+        let _ = self.history.set_state(record, state, None, text.as_deref());
     }
 
     /// Sistem paket önbelleğini paket yöneticisiyle siler. Geri alınamaz; ayrı onay ister.
@@ -251,21 +273,18 @@ impl Engine {
         result
     }
 
-    /// Hâlâ çöpte olan öğeleri geri getirir.
+    /// Çöpteki öğeleri geri getirir.
     pub fn restore(
         &mut self,
         op: OpId,
         on_collision: CollisionChoice,
     ) -> Result<Vec<RestoreResult>, CoreError> {
         let mut out = Vec::new();
-        for record in self.trashed(op)? {
+        for record in self.in_trash(op)? {
             let outcome = self.restore_one(&record, on_collision);
-            match &outcome {
-                RestoreOutcome::Restored => {
-                    self.history.set_state(record.id, RecordState::Restored, None, None)?
-                }
-                RestoreOutcome::Gone => self.history.set_state(record.id, RecordState::Gone, None, None)?,
-                RestoreOutcome::Collision | RestoreOutcome::Failed(_) => {}
+            if matches!(outcome, RestoreOutcome::Restored | RestoreOutcome::RestoredPartly) {
+                // Yazılamazsa sonraki deneme `Gone` der; dosya yine de yerindedir.
+                let _ = self.history.set_state(record.id, RecordState::Restored, None, None);
             }
             out.push(RestoreResult {
                 record: record.id,
@@ -276,18 +295,23 @@ impl Engine {
         Ok(out)
     }
 
-    fn restore_one(&self, record: &Record, on_collision: CollisionChoice) -> RestoreOutcome {
-        let Some(id) = &record.trash_id else { return RestoreOutcome::Gone };
-        let mut result = self.trash.restore(id);
+    fn restore_one(&mut self, record: &Record, on_collision: CollisionChoice) -> RestoreOutcome {
+        let entry = match self.locate(record) {
+            Ok(Some(entry)) => entry,
+            Ok(None) => return RestoreOutcome::Gone,
+            Err(e) => return RestoreOutcome::Failed(e.to_string()),
+        };
+        let mut result = self.trash.restore(&entry);
         if on_collision == CollisionChoice::RestoreAsCopy {
             for n in 1..=99 {
                 if !matches!(result, Err(RestoreError::Collision(_))) {
                     break;
                 }
-                result = self.trash.restore_as(id, &copy_name(&record.path, n));
+                result = self.trash.restore_as(&entry, &copy_name(&record.path, n));
             }
         }
         match result {
+            Ok(()) if record.state == RecordState::PurgeFailed => RestoreOutcome::RestoredPartly,
             Ok(()) => RestoreOutcome::Restored,
             Err(RestoreError::Collision(_)) => RestoreOutcome::Collision,
             Err(RestoreError::Gone) => RestoreOutcome::Gone,
@@ -297,24 +321,73 @@ impl Engine {
 
     /// Yalnızca bu işlemin çöpe taşıdıklarını kalıcı siler.
     pub fn purge(&mut self, op: OpId) -> Result<PurgeReport, CoreError> {
-        let mut report = PurgeReport { freed_bytes: 0, failed: 0 };
-        for record in self.trashed(op)? {
-            let result = record.trash_id.as_deref().map_or(Err(Reason::Missing), |id| self.trash.purge(id));
-            match result {
+        let mut report = PurgeReport { freed_bytes: 0, failed: 0, missing: 0 };
+        for record in self.in_trash(op)? {
+            let entry = match self.locate(&record) {
+                Ok(Some(entry)) => entry,
+                Ok(None) => {
+                    report.missing += 1;
+                    continue;
+                }
+                Err(_) => {
+                    report.failed += 1;
+                    continue;
+                }
+            };
+            match self.trash.purge(&entry) {
                 Ok(()) => {
                     report.freed_bytes += record.bytes;
-                    self.history.set_state(record.id, RecordState::Purged, None, None)?;
+                    let _ = self.history.set_state(record.id, RecordState::Purged, None, None);
                 }
-                Err(Reason::Missing) => self.history.set_state(record.id, RecordState::Gone, None, None)?,
-                Err(_) => report.failed += 1,
+                Err(Reason::Missing) => report.missing += 1,
+                // Öğeye hiç dokunulmadı.
+                Err(Reason::Protected) => report.failed += 1,
+                Err(_) => {
+                    report.failed += 1;
+                    let _ = self.history.set_state(record.id, RecordState::PurgeFailed, None, None);
+                }
             }
         }
         Ok(report)
     }
 
-    fn trashed(&self, op: OpId) -> Result<Vec<Record>, CoreError> {
+    /// İşlemin hâlâ çöpte sayılan kayıtları.
+    fn in_trash(&self, op: OpId) -> Result<Vec<Record>, CoreError> {
         let records = self.history.get(op)?.map(|o| o.records).unwrap_or_default();
-        Ok(records.into_iter().filter(|r| r.state == RecordState::Trashed).collect())
+        let wanted = [RecordState::Trashed, RecordState::Unlocated, RecordState::PurgeFailed];
+        Ok(records.into_iter().filter(|r| wanted.contains(&r.state)).collect())
+    }
+
+    /// Kaydın çöpteki eşi; taşırken bulunamadıysa şimdi aranır.
+    fn locate(&mut self, record: &Record) -> Result<Option<TrashEntry>, CoreError> {
+        if let Some(entry) = &record.trash {
+            return Ok(Some(entry.clone()));
+        }
+        let finished = self.history.get(record.op)?.and_then(|o| o.finished_at);
+        let entries = self.trash.list().map_err(|_| CoreError::TrashUnreadable)?;
+        let found = self.unclaimed(&entries, record, finished.unwrap_or(FOREVER))?;
+        if let Some(entry) = &found {
+            self.history.set_state(record.id, RecordState::Trashed, Some(entry), None)?;
+        }
+        Ok(found)
+    }
+
+    /// Bu kaydın taşındığı aralıkta çöpe giren ve başka kayda ait olmayan tek öğe.
+    fn unclaimed(
+        &self,
+        entries: &[TrashEntry],
+        record: &Record,
+        until: i64,
+    ) -> Result<Option<TrashEntry>, CoreError> {
+        let Some(since) = record.moved_at else { return Ok(None) };
+        let mut free = Vec::new();
+        // Çöpün saati saniyeye yuvarlanır.
+        for e in entries.iter().filter(|e| (since - 2..=until + 2).contains(&e.deleted_at)) {
+            if !self.history.is_claimed(e, record.id)? {
+                free.push(e);
+            }
+        }
+        Ok(only_match(free.into_iter(), &resolve(&record.path)).cloned())
     }
 
     /// Açılışta çağrılır: yarıda kalan işlemlerin kayıtlarını gerçekle eşler.
@@ -324,20 +397,22 @@ impl Engine {
         if pending.is_empty() {
             return Ok(0);
         }
-        let entries = self.trash.list().map_err(|r| CoreError::Io(format!("{r:?}")))?;
+        let entries = self.trash.list().map_err(|_| CoreError::TrashUnreadable)?;
         let mut recovered = 0;
         let mut ops = HashSet::new();
-        for (op, started_at, record) in pending {
-            // Çöpün saati saniyeye yuvarlanır. Uygulama klasörü yeniden oluşturmuş
-            // olabileceği için önce çöpe bakılır.
-            let entry = only_match(&entries, &resolve(&record.path), started_at - 2);
-            let (state, id) = match entry {
-                Some(e) => (RecordState::Trashed, Some(e.id.as_os_str())),
-                None if record.path.symlink_metadata().is_ok() => (RecordState::Skipped, None),
-                None => (RecordState::Gone, None),
+        for (op, _, record) in pending {
+            // Taşınmaya başlamamış öğe çöpte aranmaz: oradaki, kullanıcının kendi sildiği olabilir.
+            // Taşınan için önce çöpe bakılır; uygulama klasörü yeniden oluşturmuş olabilir.
+            let entry = self.unclaimed(&entries, &record, FOREVER)?;
+            let state = match &entry {
+                Some(_) => RecordState::Trashed,
+                None if record.state == RecordState::Pending || record.path.symlink_metadata().is_ok() => {
+                    RecordState::Skipped
+                }
+                None => RecordState::Unlocated,
             };
-            recovered += usize::from(id.is_some());
-            self.history.set_state(record.id, state, id, None)?;
+            recovered += usize::from(entry.is_some());
+            self.history.set_state(record.id, state, entry.as_ref(), None)?;
             ops.insert(op);
         }
         for op in ops {
@@ -347,19 +422,11 @@ impl Engine {
     }
 }
 
-/// Bu yoldan gelen tek öğe; belirsizlikte yanlış dosyayı getirmektense hiçbiri.
-fn only_match<'a>(entries: &'a [TrashEntry], path: &Path, since: i64) -> Option<&'a TrashEntry> {
-    let mut found = entries.iter().filter(|e| e.deleted_at >= since && same_path(&e.original_path, path));
-    found.next().filter(|_| found.next().is_none())
-}
+/// Bitişi bilinmeyen işlem için üst sınır; pay eklenince taşmaz.
+const FOREVER: i64 = i64::MAX - 2;
 
-/// `a.txt` → `a (geri alınan).txt`, sonra `a (geri alınan 2).txt`.
-fn copy_name(path: &Path, n: u32) -> PathBuf {
-    let mut name = path.file_stem().unwrap_or_default().to_owned();
-    name.push(if n == 1 { " (geri alınan)".to_string() } else { format!(" (geri alınan {n})") });
-    if let Some(ext) = path.extension() {
-        name.push(".");
-        name.push(ext);
-    }
-    path.with_file_name(name)
+/// Bu yoldan gelen tek öğe; belirsizlikte yanlış dosyayı getirmektense hiçbiri.
+fn only_match<'a>(entries: impl Iterator<Item = &'a TrashEntry>, path: &Path) -> Option<&'a TrashEntry> {
+    let mut found = entries.filter(|e| same_path(&e.original_path, path));
+    found.next().filter(|_| found.next().is_none())
 }

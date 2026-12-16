@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use trash::{os_limited, TrashItem};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrashEntry {
     pub id: OsString,
     pub original_path: PathBuf,
@@ -18,6 +18,8 @@ pub struct TrashEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VolumeQuota {
+    /// Diskin değişmeyen kimliği; aynı disk farklı yazılsa da aynıdır.
+    pub key: String,
     pub volume: String,
     /// Eski öğeler atılmadan çöpe girebilecek bayt.
     pub free: u64,
@@ -36,10 +38,11 @@ pub trait TrashBackend: Send + Sync {
     fn put(&self, path: &Path) -> Result<(), Reason>;
     fn list(&self) -> Result<Vec<TrashEntry>, Reason>;
     /// Özgün yerine döndürür; var olan dosyanın üzerine yazmaz.
-    fn restore(&self, id: &OsStr) -> Result<(), RestoreError>;
+    /// Kimlik, yol ve zamanın üçü de tutmuyorsa `Gone`.
+    fn restore(&self, entry: &TrashEntry) -> Result<(), RestoreError>;
     /// Başka bir ada döndürür; var olan dosyanın üzerine yazmaz.
-    fn restore_as(&self, id: &OsStr, target: &Path) -> Result<(), RestoreError>;
-    fn purge(&self, id: &OsStr) -> Result<(), Reason>;
+    fn restore_as(&self, entry: &TrashEntry, target: &Path) -> Result<(), RestoreError>;
+    fn purge(&self, entry: &TrashEntry) -> Result<(), Reason>;
     /// Sınırı olmayan sistemlerde `None`.
     fn quota(&self, path: &Path) -> Option<VolumeQuota>;
 }
@@ -73,35 +76,93 @@ impl SystemTrash {
         rx.recv().ok()
     }
 
-    fn restore_item(&self, id: &OsStr, target: Option<PathBuf>) -> Result<(), RestoreError> {
-        let id = id.to_owned();
+    fn restore_item(&self, entry: &TrashEntry, target: Option<PathBuf>) -> Result<(), RestoreError> {
+        let entry = entry.clone();
         self.run(move || {
-            let mut item =
-                find(&id).map_err(|r| RestoreError::Other(format!("{r:?}")))?.ok_or(RestoreError::Gone)?;
-            if let Some(target) = target {
-                let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
-                    return Err(RestoreError::Other("invalid target".into()));
-                };
-                item.original_parent = parent.to_owned();
-                item.name = name.to_owned();
-            }
-            let path = item.original_path();
-            // `exists()` kopuk bağlantıyı görmez.
-            if path.symlink_metadata().is_ok() {
-                return Err(RestoreError::Collision(path));
-            }
-            std::fs::create_dir_all(&item.original_parent).map_err(|e| RestoreError::Other(e.to_string()))?;
-            os_limited::restore_all([item]).map_err(|e| match e {
-                trash::Error::RestoreCollision { path, .. } => RestoreError::Collision(path),
-                e => RestoreError::Other(e.to_string()),
-            })
+            let item =
+                find(&entry).map_err(|r| RestoreError::Other(format!("{r:?}")))?.ok_or(RestoreError::Gone)?;
+            restore_to(item, &target.unwrap_or(entry.original_path))
         })
         .unwrap_or_else(|| Err(RestoreError::Other("trash worker stopped".into())))
     }
 }
 
-fn find(id: &OsStr) -> Result<Option<TrashItem>, Reason> {
-    Ok(os_limited::list().map_err(reason)?.into_iter().find(|i| i.id == id))
+fn restore_to(mut item: TrashItem, target: &Path) -> Result<(), RestoreError> {
+    let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
+        return Err(RestoreError::Other("invalid target".into()));
+    };
+    // `exists()` kopuk bağlantıyı görmez.
+    if target.symlink_metadata().is_ok() {
+        return Err(RestoreError::Collision(target.to_owned()));
+    }
+    std::fs::create_dir_all(parent).map_err(|e| RestoreError::Other(e.to_string()))?;
+    if !platform::can_restore_to(&item.id, parent) {
+        return Err(RestoreError::Other("the original folder is on another disk now".into()));
+    }
+    item.original_parent = parent.to_owned();
+    item.name = name.to_owned();
+    place(item, target)
+}
+
+/// Kabuk, o anda oluşan bir dosyanın üzerine sormadan yazar. Bu yüzden öğe önce
+/// benzersiz bir ada getirilir, sonra değiştirmeyi reddeden çağrıyla adlandırılır.
+#[cfg(windows)]
+fn place(mut item: TrashItem, target: &Path) -> Result<(), RestoreError> {
+    let staging = target.with_file_name(format!(".zeyra-{}", uuid::Uuid::new_v4().simple()));
+    item.name = staging.file_name().unwrap_or_default().to_owned();
+    os_limited::restore_all([item]).map_err(|e| RestoreError::Other(e.to_string()))?;
+    let mut result = platform::rename_new(&staging, target);
+    for n in 1..=99 {
+        match &result {
+            // Öğe çöpten çıktı; ortada bırakmak yerine kopya adıyla verilir.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                result = platform::rename_new(&staging, &copy_name(target, n));
+            }
+            _ => break,
+        }
+    }
+    result.map_err(|e| RestoreError::Other(format!("{e}: {}", staging.display())))
+}
+
+/// Linux'ta kütüphane hedefi `create_new` ile ayırır; üzerine yazamaz.
+#[cfg(not(windows))]
+fn place(item: TrashItem, _target: &Path) -> Result<(), RestoreError> {
+    os_limited::restore_all([item]).map_err(|e| match e {
+        trash::Error::RestoreCollision { path, .. } => RestoreError::Collision(path),
+        e => RestoreError::Other(e.to_string()),
+    })
+}
+
+/// `a.txt` → `a (geri alınan).txt`, sonra `a (geri alınan 2).txt`.
+pub(crate) fn copy_name(path: &Path, n: u32) -> PathBuf {
+    let mut name = path.file_stem().unwrap_or_default().to_owned();
+    name.push(if n == 1 { " (geri alınan)".to_string() } else { format!(" (geri alınan {n})") });
+    if let Some(ext) = path.extension() {
+        name.push(".");
+        name.push(ext);
+    }
+    path.with_file_name(name)
+}
+
+fn to_entry(i: &TrashItem) -> TrashEntry {
+    TrashEntry { original_path: i.original_path(), deleted_at: i.time_deleted, id: i.id.clone() }
+}
+
+/// Linux'ta kimlik yalnızca addır ve çöp boşalınca başka dosyaya geçebilir;
+/// bu yüzden yol ve silinme zamanı da tutmalıdır.
+fn find(entry: &TrashEntry) -> Result<Option<TrashItem>, Reason> {
+    let items = os_limited::list().map_err(reason)?;
+    Ok(items.into_iter().find(|i| {
+        let e = to_entry(i);
+        e.id == entry.id
+            && e.original_path == entry.original_path
+            && same_time(e.deleted_at, entry.deleted_at)
+    }))
+}
+
+/// Linux çöpü yerel saati yazar; saat dilimi değişince aynı öğe çeyrek saatin katı kadar kayar.
+fn same_time(a: i64, b: i64) -> bool {
+    a == b || (cfg!(unix) && (a - b) % 900 == 0 && (a - b).abs() <= 26 * 3600)
 }
 
 fn reason(e: trash::Error) -> Reason {
@@ -127,36 +188,32 @@ impl TrashBackend for SystemTrash {
         if !platform::trash_available(path) {
             return Err(Reason::TrashUnavailable);
         }
+        // Windows çöpü baştaki boşluğu kırpar; öğe bir daha kendi adıyla bulunamaz.
+        if cfg!(windows) && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(' ')) {
+            return Err(Reason::TrashUnavailable);
+        }
         let path = path.to_owned();
         self.run(move || trash::delete(path).map_err(reason)).unwrap_or_else(|| Err(stopped()))
     }
 
     fn list(&self) -> Result<Vec<TrashEntry>, Reason> {
-        self.run(|| {
-            let items = os_limited::list().map_err(reason)?;
-            Ok(items
-                .into_iter()
-                .map(|i| TrashEntry {
-                    original_path: i.original_path(),
-                    deleted_at: i.time_deleted,
-                    id: i.id,
-                })
-                .collect())
-        })
-        .unwrap_or_else(|| Err(stopped()))
+        self.run(|| Ok(os_limited::list().map_err(reason)?.iter().map(to_entry).collect()))
+            .unwrap_or_else(|| Err(stopped()))
     }
 
-    fn restore(&self, id: &OsStr) -> Result<(), RestoreError> {
-        self.restore_item(id, None)
+    fn restore(&self, entry: &TrashEntry) -> Result<(), RestoreError> {
+        self.restore_item(entry, None)
     }
 
-    fn restore_as(&self, id: &OsStr, target: &Path) -> Result<(), RestoreError> {
-        self.restore_item(id, Some(target.to_owned()))
+    fn restore_as(&self, entry: &TrashEntry, target: &Path) -> Result<(), RestoreError> {
+        self.restore_item(entry, Some(target.to_owned()))
     }
 
-    fn purge(&self, id: &OsStr) -> Result<(), Reason> {
-        let id = id.to_owned();
-        self.run(move || match find(&id)? {
+    fn purge(&self, entry: &TrashEntry) -> Result<(), Reason> {
+        let entry = entry.clone();
+        self.run(move || match find(&entry)? {
+            // İçine disk bağlanmış klasörü silmek o diski boşaltırdı.
+            Some(item) if !platform::can_purge(&item.id) => Err(Reason::Protected),
             Some(item) => os_limited::purge_all([item]).map_err(reason),
             None => Err(Reason::Missing),
         })
@@ -186,11 +243,12 @@ type PutHook = Box<dyn Fn(&Path) + Send>;
 struct FakeInner {
     dir: tempfile::TempDir,
     entries: Mutex<Vec<TrashEntry>>,
-    next: std::sync::atomic::AtomicU64,
+    list_fails: std::sync::atomic::AtomicBool,
     failures: Mutex<std::collections::HashMap<PathBuf, Reason>>,
     quota: Mutex<Option<VolumeQuota>>,
     before_put: Mutex<Option<PutHook>>,
     crash_after_put: std::sync::atomic::AtomicBool,
+    purge_fails: std::sync::atomic::AtomicBool,
 }
 
 #[cfg(any(test, feature = "test-util"))]
@@ -200,11 +258,12 @@ impl FakeTrash {
         Self(std::sync::Arc::new(FakeInner {
             dir: tempfile::tempdir_in(near).unwrap(),
             entries: Mutex::default(),
-            next: Default::default(),
+            list_fails: Default::default(),
             failures: Mutex::default(),
             quota: Mutex::default(),
             before_put: Mutex::default(),
             crash_after_put: Default::default(),
+            purge_fails: Default::default(),
         }))
     }
     pub fn fail(&self, path: &Path, reason: Reason) {
@@ -220,22 +279,31 @@ impl FakeTrash {
     pub fn crash_after_put(&self) {
         self.0.crash_after_put.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    /// Kullanıcının çöpü boşaltması.
+    pub fn fail_next_purge(&self) {
+        self.0.purge_fails.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    /// Kullanıcının çöpü boşaltması; adlar (ve kimlikler) yeniden kullanılabilir olur.
     pub fn empty(&self) {
-        self.0.entries.lock().unwrap().clear();
+        for e in self.0.entries.lock().unwrap().drain(..) {
+            std::fs::rename(self.stored(&e.id), self.0.dir.path().join(uuid::Uuid::new_v4().to_string()))
+                .unwrap();
+        }
+    }
+    pub fn set_list_fails(&self, on: bool) {
+        self.0.list_fails.store(on, std::sync::atomic::Ordering::SeqCst);
     }
     fn stored(&self, id: &OsStr) -> PathBuf {
         self.0.dir.path().join(id)
     }
-    fn take(&self, id: &OsStr, target: Option<&Path>) -> Result<(), RestoreError> {
+    fn take(&self, entry: &TrashEntry, target: Option<&Path>) -> Result<(), RestoreError> {
         let mut entries = self.0.entries.lock().unwrap();
-        let i = entries.iter().position(|e| e.id == id).ok_or(RestoreError::Gone)?;
+        let i = entries.iter().position(|e| e == entry).ok_or(RestoreError::Gone)?;
         let to = target.unwrap_or(&entries[i].original_path).to_owned();
         if to.symlink_metadata().is_ok() {
             return Err(RestoreError::Collision(to));
         }
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-        std::fs::rename(self.stored(id), to).unwrap();
+        std::fs::rename(self.stored(&entry.id), to).unwrap();
         entries.remove(i);
         Ok(())
     }
@@ -251,7 +319,12 @@ impl TrashBackend for FakeTrash {
         if let Some(r) = self.0.failures.lock().unwrap().get(path) {
             return Err(r.clone());
         }
-        let id = OsString::from(self.0.next.fetch_add(1, SeqCst).to_string());
+        // Linux çöpü gibi: kimlik addan gelir ve öğe gidince yeniden kullanılır.
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let id = (1..)
+            .map(|n| OsString::from(if n == 1 { name.clone() } else { format!("{name}.{n}") }))
+            .find(|id| !self.stored(id).exists())
+            .unwrap();
         std::fs::rename(path, self.stored(&id)).map_err(|e| reason_from_io(&e))?;
         let deleted_at = crate::history::now();
         self.0.entries.lock().unwrap().push(TrashEntry { id, original_path: path.to_owned(), deleted_at });
@@ -261,17 +334,25 @@ impl TrashBackend for FakeTrash {
         Ok(())
     }
     fn list(&self) -> Result<Vec<TrashEntry>, Reason> {
+        if self.0.list_fails.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(Reason::Other("list failed".into()));
+        }
         Ok(self.0.entries.lock().unwrap().clone())
     }
-    fn restore(&self, id: &OsStr) -> Result<(), RestoreError> {
-        self.take(id, None)
+    fn restore(&self, entry: &TrashEntry) -> Result<(), RestoreError> {
+        self.take(entry, None)
     }
-    fn restore_as(&self, id: &OsStr, target: &Path) -> Result<(), RestoreError> {
-        self.take(id, Some(target))
+    fn restore_as(&self, entry: &TrashEntry, target: &Path) -> Result<(), RestoreError> {
+        self.take(entry, Some(target))
     }
-    fn purge(&self, id: &OsStr) -> Result<(), Reason> {
+    fn purge(&self, entry: &TrashEntry) -> Result<(), Reason> {
+        if self.0.purge_fails.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(Reason::InUse);
+        }
         let mut entries = self.0.entries.lock().unwrap();
-        let i = entries.iter().position(|e| e.id == id).ok_or(Reason::Missing)?;
+        let i = entries.iter().position(|e| e == entry).ok_or(Reason::Missing)?;
+        std::fs::rename(self.stored(&entry.id), self.0.dir.path().join(uuid::Uuid::new_v4().to_string()))
+            .unwrap();
         entries.remove(i);
         Ok(())
     }

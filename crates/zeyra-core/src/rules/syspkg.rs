@@ -2,7 +2,7 @@
 use crate::error::CoreError;
 use crate::model::{Category, Fingerprint, ItemKind, Safety, ScanItem};
 use crate::platform;
-use crate::safety::walk_tree;
+use crate::safety::{walk_tree, Tool};
 use crate::scan::{Rule, ScanContext};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -89,13 +89,22 @@ impl PkgCache {
         (bytes > 0).then(|| ScanItem {
             id: uuid::Uuid::new_v4().to_string(),
             category: Category::SystemPackageCache,
+            tool: Tool::Cleanup,
             safety: Safety::Review,
             label: match self.manager {
                 PkgManager::Apt => "apt".into(),
                 PkgManager::Dnf => "dnf".into(),
             },
             path: self.dirs[0].clone(),
-            fingerprint: Fingerprint { kind: ItemKind::Dir, bytes, apparent, files, newest_mtime_ns: 0 },
+            fingerprint: Fingerprint {
+                kind: ItemKind::Dir,
+                bytes,
+                apparent,
+                files,
+                unreadable: 0,
+                cloud_only: 0,
+                digest: 0,
+            },
             owner: None,
             blocked_by: None,
             reversible: false,

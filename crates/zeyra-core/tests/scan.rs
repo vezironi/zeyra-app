@@ -146,3 +146,15 @@ fn item_inside_another_item_is_not_counted_twice() {
     let items = run_scan(&rules, &cx(&w), &|_| {}).unwrap();
     assert_eq!(items.len(), 1);
 }
+
+#[cfg(windows)]
+#[test]
+fn cloud_only_content_is_not_listed() {
+    let w = world();
+    let f = w.file("d/proje/bulutta", "abc");
+    let ok =
+        std::process::Command::new("attrib").arg("+O").arg(f.to_string_lossy().replace("/", "\\")).status();
+    assert!(ok.unwrap().success());
+    w.file("d/proje/yerelde", "abc");
+    assert!(run(&w, &w.home.join("d")).is_empty());
+}

@@ -15,6 +15,8 @@ pub enum CoreError {
         #[ts(type = "number")]
         free: u64,
     },
+    #[error("trash cannot be read")]
+    TrashUnreadable,
     #[error("cancelled")]
     Cancelled,
     #[error("database: {0}")]
