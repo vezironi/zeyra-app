@@ -130,45 +130,62 @@ pub fn trash_reason(code: i32) -> Option<Reason> {
 }
 
 pub fn trash_available(path: &Path) -> bool {
-    trash_quota(path).is_some_and(|q| q.enabled)
+    volume(path).is_some_and(|v| v.enabled)
 }
 
 const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume";
 const POLICIES: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
 
-/// Dosyanın diskindeki Geri Dönüşüm Kutusu. Disk anlaşılamazsa `None`.
-pub fn trash_quota(path: &Path) -> Option<VolumeQuota> {
+struct Volume {
+    /// Sıfırla biten kök, örneğin `C:\`.
+    root: Vec<u16>,
+    key: String,
+    enabled: bool,
+}
+
+/// Dosyanın diski ve orada çöpün açık olup olmadığı. Disk anlaşılamazsa `None`.
+fn volume(path: &Path) -> Option<Volume> {
     let name = wide(path);
-    let mut mount = [0u16; 1024];
-    let mut volume = [0u16; 64];
+    let mut root = vec![0u16; 1024];
+    let mut id = [0u16; 64];
     // SAFETY: bütün metinler sıfırla biter, tamponlar çağrı boyunca yaşar.
     unsafe {
-        GetVolumePathNameW(PCWSTR(name.as_ptr()), &mut mount).ok()?;
-        let root = PCWSTR(mount.as_ptr());
-        let label = text(&mount);
-        if GetDriveTypeW(root) != DRIVE_FIXED {
+        GetVolumePathNameW(PCWSTR(name.as_ptr()), &mut root).ok()?;
+        if GetDriveTypeW(PCWSTR(root.as_ptr())) != DRIVE_FIXED {
             // Ağ ve çıkarılabilir disklerde çöp güvenilir değildir.
-            return Some(VolumeQuota { volume: label, free: 0, enabled: false });
+            return Some(Volume { root, key: String::new(), enabled: false });
         }
-        GetVolumeNameForVolumeMountPointW(root, &mut volume).ok()?;
-        let guid = text(&volume); // \\?\Volume{...}\
-        let key = format!(r"{EXPLORER}\{}", &guid[guid.find('{')?..=guid.find('}')?]);
-        let mut info =
-            SHQUERYRBINFO { cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
-        SHQueryRecycleBinW(root, &mut info).ok()?;
-        let capacity = match reg_dword(&key, "MaxCapacity") {
-            Some(mb) => u64::from(mb),
-            None => {
-                let mut total = 0u64;
-                GetDiskFreeSpaceExW(root, None, Some(&mut total), None).ok()?;
-                total / 20 / (1024 * 1024)
-            }
-        };
-        let disabled = reg_dword(&key, "NukeOnDelete").unwrap_or(0) != 0
-            || reg_dword(POLICIES, "NoRecycleFiles").unwrap_or(0) != 0;
-        let free = crate::trash::free_quota(capacity, info.i64Size.max(0) as u64);
-        Some(VolumeQuota { volume: label, free, enabled: !disabled })
+        GetVolumeNameForVolumeMountPointW(PCWSTR(root.as_ptr()), &mut id).ok()?;
     }
+    let guid = text(&id); // \\?\Volume{...}\
+    let key = format!(r"{EXPLORER}\{}", &guid[guid.find("{")?..=guid.find("}")?]);
+    let disabled = reg_dword(&key, "NukeOnDelete").unwrap_or(0) != 0
+        || reg_dword(POLICIES, "NoRecycleFiles").unwrap_or(0) != 0;
+    Some(Volume { root, key, enabled: !disabled })
+}
+
+pub fn trash_quota(path: &Path) -> Option<VolumeQuota> {
+    let v = volume(path)?;
+    let label = text(&v.root);
+    if !v.enabled {
+        return Some(VolumeQuota { volume: label, free: 0, enabled: false });
+    }
+    let root = PCWSTR(v.root.as_ptr());
+    let mut info =
+        SHQUERYRBINFO { cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+    // SAFETY: `root` sıfırla biter ve `v` yaşadıkça geçerlidir.
+    unsafe { SHQueryRecycleBinW(root, &mut info) }.ok()?;
+    let capacity = match reg_dword(&v.key, "MaxCapacity") {
+        Some(mb) => u64::from(mb),
+        None => {
+            let mut total = 0u64;
+            // SAFETY: yukarıdaki gibi.
+            unsafe { GetDiskFreeSpaceExW(root, None, Some(&mut total), None) }.ok()?;
+            total / 20 / (1024 * 1024)
+        }
+    };
+    let free = crate::trash::free_quota(capacity, info.i64Size.max(0) as u64);
+    Some(VolumeQuota { volume: label, free, enabled: true })
 }
 
 fn text(buf: &[u16]) -> String {

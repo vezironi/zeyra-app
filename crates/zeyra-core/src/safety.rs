@@ -215,3 +215,15 @@ pub fn revalidate(item: &ScanItem, policy: &SafetyPolicy) -> Result<(), Reason> 
         Err(Reason::Changed)
     }
 }
+
+/// Üst klasördeki bağlantıları çözer; yolun kendisi artık var olmayabilir.
+pub(crate) fn resolve(path: &Path) -> PathBuf {
+    match (path.parent().map(dunce::canonicalize), path.file_name()) {
+        (Some(Ok(parent)), Some(name)) => parent.join(name),
+        _ => path.to_owned(),
+    }
+}
+
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
+    Key::new(a) == Key::new(b)
+}

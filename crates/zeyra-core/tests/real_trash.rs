@@ -98,3 +98,30 @@ fn quota_is_known_for_local_disk() {
     let q = SystemTrash::new().quota(&d).unwrap();
     assert!(q.volume.to_lowercase().starts_with(&d.to_string_lossy()[..2].to_lowercase()), "{q:?}");
 }
+
+mod common;
+
+#[test]
+fn engine_cleans_and_restores_with_real_trash() {
+    use zeyra_core::engine::{CollisionChoice, Engine, RestoreOutcome};
+    use zeyra_core::safety::SafetyPolicy;
+    let (_d, d) = dir();
+    let f = d.join("node_modules/paket/a.js");
+    fs::create_dir_all(f.parent().unwrap()).unwrap();
+    fs::write(&f, "a").unwrap();
+    let history = zeyra_core::history::History::open(&d.join("h.db")).unwrap();
+    let policy = SafetyPolicy {
+        system: vec![],
+        home: d.clone(),
+        app_data: vec![],
+        user_roots: vec![],
+        excluded: vec![],
+    };
+    let mut e = Engine::new(policy, Box::new(SystemTrash::new()), history);
+    let it = common::item(&d.join("node_modules"));
+    let scan = e.register_scan(vec![it.clone()]);
+    let rep = e.clean(&scan, &[it.id], &mut |_, _| {}).unwrap();
+    assert!(!d.join("node_modules").exists(), "{rep:?}");
+    assert_eq!(e.restore(rep.op, CollisionChoice::Skip).unwrap()[0].outcome, RestoreOutcome::Restored);
+    assert_eq!(fs::read_to_string(&f).unwrap(), "a");
+}
