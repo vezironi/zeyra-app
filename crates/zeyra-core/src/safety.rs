@@ -1,0 +1,217 @@
+//! Silinebilecek yolları sınırlayan kurallar. Bütün araçlar buradan geçer.
+use crate::model::{Fingerprint, ItemKind, Reason, ScanItem};
+use crate::platform;
+use std::collections::HashMap;
+use std::fs::{self, Metadata};
+use std::io;
+use std::path::{Component, Path, PathBuf, Prefix};
+use std::time::UNIX_EPOCH;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// Yalnızca tanımlı kategoriler; uygulama verisinin içine girebilir.
+    Cleanup,
+    /// Kullanıcının serbestçe gezdiği araçlar; uygulama verisine dokunamaz.
+    Browse,
+}
+
+#[derive(Debug, Clone)]
+pub struct SafetyPolicy {
+    pub system: Vec<PathBuf>,
+    pub home: PathBuf,
+    pub app_data: Vec<PathBuf>,
+    pub user_roots: Vec<PathBuf>,
+    pub excluded: Vec<PathBuf>,
+}
+
+/// Karşılaştırılabilir yol: Windows'ta harf büyüklüğü ve `\\?\` öneki fark yaratmaz.
+#[derive(Debug, PartialEq, Eq)]
+struct Key(Vec<std::ffi::OsString>);
+
+impl Key {
+    fn new(path: &Path) -> Self {
+        Key(path
+            .components()
+            .map(|c| match c {
+                Component::Prefix(p) => match p.kind() {
+                    Prefix::Disk(d) | Prefix::VerbatimDisk(d) => {
+                        format!("{}:", (d as char).to_ascii_lowercase()).into()
+                    }
+                    Prefix::UNC(s, h) | Prefix::VerbatimUNC(s, h) => {
+                        format!(r"\\{}\{}", s.to_string_lossy(), h.to_string_lossy()).to_lowercase().into()
+                    }
+                    _ => p.as_os_str().to_owned(),
+                },
+                c if cfg!(windows) => c.as_os_str().to_string_lossy().to_lowercase().into(),
+                c => c.as_os_str().to_owned(),
+            })
+            .collect())
+    }
+
+    /// `self`, `other`'ın kendisi ya da içinde mi?
+    fn within(&self, other: &Key) -> bool {
+        !other.0.is_empty() && self.0.starts_with(&other.0)
+    }
+}
+
+/// Politikadaki bir klasörün yazıldığı ve gerçekte gösterdiği hali.
+fn keys(path: &Path) -> Vec<Key> {
+    let mut out = vec![Key::new(path)];
+    if let Ok(real) = dunce::canonicalize(path) {
+        let real = Key::new(&real);
+        if real != out[0] {
+            out.push(real);
+        }
+    }
+    out
+}
+
+impl SafetyPolicy {
+    pub fn for_current_user(excluded: Vec<PathBuf>) -> Self {
+        let home = dirs::home_dir().unwrap_or_default();
+        let mut system = platform::system_dirs();
+        // Anahtarlar hiçbir araçla silinmez.
+        system.extend([home.join(".ssh"), home.join(".gnupg")]);
+        let mut user_roots: Vec<PathBuf> = [
+            dirs::document_dir(),
+            dirs::picture_dir(),
+            dirs::desktop_dir(),
+            dirs::download_dir(),
+            dirs::audio_dir(),
+            dirs::video_dir(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        user_roots.extend(
+            ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
+                .iter()
+                .filter_map(std::env::var_os)
+                .map(PathBuf::from),
+        );
+        Self { system, app_data: platform::app_data_dirs(&home), home, user_roots, excluded }
+    }
+
+    /// `path` bu araçla silinebilir mi?
+    pub fn check(&self, path: &Path, tool: Tool) -> Result<(), Reason> {
+        if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
+            return Err(Reason::Protected);
+        }
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(Reason::Protected);
+        };
+        let meta = fs::symlink_metadata(path).map_err(|e| reason_from_io(&e))?;
+        if platform::is_link(&meta) || platform::is_mount_point(path, &meta) {
+            return Err(Reason::Protected);
+        }
+        let real = dunce::canonicalize(parent).map_err(|e| reason_from_io(&e))?.join(name);
+        let target = Key::new(&real);
+
+        let home = keys(&self.home);
+        // Yolun kendisi veya üstü: silinirse korunan klasör de gider.
+        let contains = |dir: &Path| keys(dir).iter().any(|k| k.within(&target));
+        let inside = |dir: &Path| keys(dir).iter().any(|k| target.within(k));
+        // Ev klasörü bir sistem klasörünün içinde olabilir (/var/home).
+        let inside_system = |dir: &Path| {
+            keys(dir)
+                .iter()
+                .any(|k| target.within(k) && !home.iter().any(|h| h != k && h.within(k) && target.within(h)))
+        };
+
+        let blocked = contains(&self.home)
+            || self.user_roots.iter().any(|d| contains(d))
+            || self.app_data.iter().any(|d| contains(d) || (tool == Tool::Browse && inside(d)))
+            || self.system.iter().any(|d| contains(d) || inside_system(d))
+            || self.excluded.iter().any(|d| contains(d) || inside(d));
+        if blocked {
+            Err(Reason::Protected)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+pub(crate) fn reason_from_io(e: &io::Error) -> Reason {
+    match e.kind() {
+        io::ErrorKind::NotFound => Reason::Missing,
+        io::ErrorKind::PermissionDenied => Reason::PermissionDenied,
+        _ => Reason::Other(e.to_string()),
+    }
+}
+
+/// `root`'u ve altındakileri bağlantı izlemeden gezer. Okunamayan alt öğelerin sayısını döner.
+/// `visit` `false` dönerse o klasörün içine girilmez.
+pub fn walk_tree(root: &Path, visit: &mut dyn FnMut(&Path, &Metadata) -> bool) -> io::Result<u64> {
+    let mut unreadable = 0;
+    let meta = fs::symlink_metadata(root)?;
+    if !(visit(root, &meta) && meta.is_dir() && !platform::is_link(&meta)) {
+        return Ok(0);
+    }
+    // Yollar saklanır, açık klasörler değil: geniş ağaçta açık dosya sınırına takılmayalım.
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            // Kök okunamıyorsa hata, alt öğe okunamıyorsa sayaç.
+            Err(e) if dir == root => return Err(e),
+            Err(_) => {
+                unreadable += 1;
+                continue;
+            }
+        };
+        for entry in entries {
+            let Ok((path, meta)) = entry.and_then(|e| Ok((e.path(), e.metadata()?))) else {
+                unreadable += 1;
+                continue;
+            };
+            if visit(&path, &meta) && meta.is_dir() && !platform::is_link(&meta) {
+                stack.push(path);
+            }
+        }
+    }
+    Ok(unreadable)
+}
+
+pub fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
+    let mut fp =
+        Fingerprint { kind: ItemKind::File, bytes: 0, apparent: 0, files: 0, newest_mtime_ns: i128::MIN };
+    let mut links: HashMap<(u64, u64), (u64, u64, u64)> = HashMap::new(); // ad sayısı, görülen, boyut
+    if fs::symlink_metadata(path)?.is_dir() {
+        fp.kind = ItemKind::Dir;
+    }
+    walk_tree(path, &mut |p, meta| {
+        fp.newest_mtime_ns = fp.newest_mtime_ns.max(mtime_ns(meta));
+        if meta.is_file() {
+            fp.files += 1;
+            fp.apparent += meta.len();
+            let usage = platform::disk_usage(p, meta);
+            match platform::hard_link(p, meta) {
+                Some(l) => links.entry(l.id).or_insert((l.links, 0, usage)).1 += 1,
+                None => fp.bytes += usage,
+            }
+        }
+        true
+    })?;
+    fp.bytes +=
+        links.values().filter(|(total, seen, _)| seen >= total).map(|(_, _, usage)| usage).sum::<u64>();
+    Ok(fp)
+}
+
+fn mtime_ns(meta: &Metadata) -> i128 {
+    match meta.modified().map(|t| t.duration_since(UNIX_EPOCH)) {
+        Ok(Ok(d)) => d.as_nanos() as i128,
+        Ok(Err(e)) => -(e.duration().as_nanos() as i128),
+        Err(_) => 0,
+    }
+}
+
+/// Silmeden hemen önceki son denetim.
+pub fn revalidate(item: &ScanItem, policy: &SafetyPolicy) -> Result<(), Reason> {
+    policy.check(&item.path, Tool::Cleanup)?;
+    let now = fingerprint(&item.path).map_err(|e| reason_from_io(&e))?;
+    if now == item.fingerprint {
+        Ok(())
+    } else {
+        Err(Reason::Changed)
+    }
+}

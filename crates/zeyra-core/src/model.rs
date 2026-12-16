@@ -44,7 +44,10 @@ pub enum ItemKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Fingerprint {
     pub kind: ItemKind,
+    /// Silinince açılacak yer; ağacın dışında da bağı olan hard link sayılmaz.
     pub bytes: u64,
+    /// Dosya boyutlarının toplamı; çöp kotası buna göre hesaplanır.
+    pub apparent: u64,
     pub files: u64,
     pub newest_mtime_ns: i128,
 }
