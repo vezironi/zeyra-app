@@ -1,0 +1,100 @@
+//! Gerçek sistem çöpüyle çalışır; yalnızca kendi koyduğu öğelere dokunur.
+use std::fs;
+use std::path::{Path, PathBuf};
+use zeyra_core::trash::{RestoreError, SystemTrash, TrashBackend, TrashEntry};
+
+/// Çöpe gidebilmesi için ev klasörüyle aynı diskte, benzersiz adlı klasör.
+fn dir() -> (tempfile::TempDir, PathBuf) {
+    let d = tempfile::Builder::new().prefix("zeyra-test-").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let p = dunce::canonicalize(d.path()).unwrap();
+    (d, p)
+}
+
+fn entry(t: &SystemTrash, p: &Path) -> Option<TrashEntry> {
+    t.list().unwrap().into_iter().find(|e| e.original_path == p)
+}
+
+#[test]
+fn put_restore_roundtrip() {
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    for name in ["Çöp ğüşı İ.txt", "a b.tar.gz", "uzantısız"] {
+        let f = d.join(name);
+        fs::write(&f, name).unwrap();
+        t.put(&f).unwrap();
+        assert!(!f.exists());
+        let e = entry(&t, &f).unwrap_or_else(|| panic!("{name} çöpte yok"));
+        t.restore(&e.id).unwrap();
+        assert_eq!(fs::read_to_string(&f).unwrap(), name);
+        assert!(matches!(t.restore(&e.id), Err(RestoreError::Gone)));
+    }
+}
+
+#[test]
+fn restores_directory_into_deleted_parent() {
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    let sub = d.join("ust/alt");
+    fs::create_dir_all(&sub).unwrap();
+    fs::write(sub.join("f"), "f").unwrap();
+    t.put(&sub).unwrap();
+    fs::remove_dir(d.join("ust")).unwrap();
+    t.restore(&entry(&t, &sub).unwrap().id).unwrap();
+    assert_eq!(fs::read_to_string(sub.join("f")).unwrap(), "f");
+}
+
+#[test]
+fn restore_never_overwrites() {
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    let f = d.join("a.txt");
+    fs::write(&f, "eski").unwrap();
+    t.put(&f).unwrap();
+    fs::write(&f, "yeni").unwrap();
+    let e = entry(&t, &f).unwrap();
+    assert!(matches!(t.restore(&e.id), Err(RestoreError::Collision(p)) if p == f));
+    assert_eq!(fs::read_to_string(&f).unwrap(), "yeni");
+    let copy = d.join("a (geri alınan).txt");
+    t.restore_as(&e.id, &copy).unwrap();
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "eski");
+    assert_eq!(fs::read_to_string(&f).unwrap(), "yeni");
+}
+
+#[test]
+fn purge_removes_only_own() {
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    let (a, b) = (d.join("a"), d.join("b"));
+    for p in [&a, &b] {
+        fs::write(p, "x").unwrap();
+        t.put(p).unwrap();
+    }
+    t.purge(&entry(&t, &a).unwrap().id).unwrap();
+    assert!(entry(&t, &a).is_none());
+    let other = entry(&t, &b).expect("diğer öğe kalmalı");
+    t.purge(&other.id).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn directory_with_open_file_stays_whole() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    let sub = d.join("k");
+    fs::create_dir(&sub).unwrap();
+    fs::write(sub.join("acik"), "1").unwrap();
+    fs::write(sub.join("diger"), "2").unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(1).open(sub.join("acik")).unwrap();
+    assert_eq!(t.put(&sub), Err(zeyra_core::Reason::InUse));
+    assert!(sub.join("acik").exists() && sub.join("diger").exists());
+    drop(held);
+}
+
+#[cfg(windows)]
+#[test]
+fn quota_is_known_for_local_disk() {
+    let (_d, d) = dir();
+    let q = SystemTrash::new().quota(&d).unwrap();
+    assert!(q.volume.to_lowercase().starts_with(&d.to_string_lossy()[..2].to_lowercase()), "{q:?}");
+}

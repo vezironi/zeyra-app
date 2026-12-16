@@ -4,6 +4,7 @@ pub mod history;
 pub mod model;
 pub mod platform;
 pub mod safety;
+pub mod trash;
 
 pub use error::CoreError;
 pub use model::*;

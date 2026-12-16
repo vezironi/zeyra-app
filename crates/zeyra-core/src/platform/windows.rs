@@ -1,16 +1,31 @@
 use super::HardLink;
+use crate::model::Reason;
+use crate::trash::VolumeQuota;
 use std::fs::{Metadata, OpenOptions};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
-use windows::core::PCWSTR;
-use windows::Win32::Foundation::{GetLastError, HANDLE, NO_ERROR};
+use windows::core::{HRESULT, PCWSTR};
+use windows::Win32::Foundation::{
+    GetLastError, ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, HANDLE, NO_ERROR,
+};
 use windows::Win32::Storage::FileSystem::{
-    GetCompressedFileSizeW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    GetCompressedFileSizeW, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle,
+    GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, BY_HANDLE_FILE_INFORMATION,
     FILE_ATTRIBUTE_COMPRESSED, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
     FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SPARSE_FILE, INVALID_FILE_SIZE,
 };
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+use windows::Win32::UI::Shell::{
+    SHQueryRecycleBinW, COPYENGINE_E_ACCESS_DENIED_DEST, COPYENGINE_E_ACCESS_DENIED_SRC,
+    COPYENGINE_E_RECYCLE_BIN_NOT_FOUND, COPYENGINE_E_RECYCLE_FORCE_NUKE, COPYENGINE_E_RECYCLE_PATH_TOO_LONG,
+    COPYENGINE_E_RECYCLE_SIZE_TOO_BIG, COPYENGINE_E_REQUIRES_ELEVATION, COPYENGINE_E_SHARING_VIOLATION_DEST,
+    COPYENGINE_E_SHARING_VIOLATION_SRC, SHQUERYRBINFO,
+};
+
+/// winbase.h: sabit disk.
+const DRIVE_FIXED: u32 = 3;
 
 /// Bundan küçük dosyalarda hard link aranmaz: her dosyayı açmak taramayı çok yavaşlatır.
 const HARD_LINK_MIN: u64 = 64 * 1024;
@@ -83,4 +98,98 @@ pub fn system_dirs() -> Vec<PathBuf> {
 pub fn app_data_dirs(home: &Path) -> Vec<PathBuf> {
     let app = home.join("AppData");
     vec![app.join("Local"), app.join("LocalLow"), app.join("Roaming"), app]
+}
+
+/// Çöp işleminin hata kodunu kullanıcıya anlatılabilir nedene çevirir.
+pub fn trash_reason(code: i32) -> Option<Reason> {
+    // Kabuk, içinde açık dosya olan klasörü "hedef" koduyla bildirir.
+    let is = |list: &[HRESULT]| list.iter().any(|h| h.0 == code);
+    if is(&[
+        COPYENGINE_E_SHARING_VIOLATION_SRC,
+        COPYENGINE_E_SHARING_VIOLATION_DEST,
+        ERROR_SHARING_VIOLATION.to_hresult(),
+    ]) {
+        Some(Reason::InUse)
+    } else if is(&[
+        COPYENGINE_E_ACCESS_DENIED_SRC,
+        COPYENGINE_E_ACCESS_DENIED_DEST,
+        COPYENGINE_E_REQUIRES_ELEVATION,
+        ERROR_ACCESS_DENIED.to_hresult(),
+    ]) {
+        Some(Reason::PermissionDenied)
+    } else if is(&[
+        COPYENGINE_E_RECYCLE_FORCE_NUKE,
+        COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,
+        COPYENGINE_E_RECYCLE_PATH_TOO_LONG,
+        COPYENGINE_E_RECYCLE_BIN_NOT_FOUND,
+    ]) {
+        Some(Reason::TrashUnavailable)
+    } else {
+        None
+    }
+}
+
+pub fn trash_available(path: &Path) -> bool {
+    trash_quota(path).is_some_and(|q| q.enabled)
+}
+
+const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume";
+const POLICIES: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+
+/// Dosyanın diskindeki Geri Dönüşüm Kutusu. Disk anlaşılamazsa `None`.
+pub fn trash_quota(path: &Path) -> Option<VolumeQuota> {
+    let name = wide(path);
+    let mut mount = [0u16; 1024];
+    let mut volume = [0u16; 64];
+    // SAFETY: bütün metinler sıfırla biter, tamponlar çağrı boyunca yaşar.
+    unsafe {
+        GetVolumePathNameW(PCWSTR(name.as_ptr()), &mut mount).ok()?;
+        let root = PCWSTR(mount.as_ptr());
+        let label = text(&mount);
+        if GetDriveTypeW(root) != DRIVE_FIXED {
+            // Ağ ve çıkarılabilir disklerde çöp güvenilir değildir.
+            return Some(VolumeQuota { volume: label, free: 0, enabled: false });
+        }
+        GetVolumeNameForVolumeMountPointW(root, &mut volume).ok()?;
+        let guid = text(&volume); // \\?\Volume{...}\
+        let key = format!(r"{EXPLORER}\{}", &guid[guid.find('{')?..=guid.find('}')?]);
+        let mut info =
+            SHQUERYRBINFO { cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+        SHQueryRecycleBinW(root, &mut info).ok()?;
+        let capacity = match reg_dword(&key, "MaxCapacity") {
+            Some(mb) => u64::from(mb),
+            None => {
+                let mut total = 0u64;
+                GetDiskFreeSpaceExW(root, None, Some(&mut total), None).ok()?;
+                total / 20 / (1024 * 1024)
+            }
+        };
+        let disabled = reg_dword(&key, "NukeOnDelete").unwrap_or(0) != 0
+            || reg_dword(POLICIES, "NoRecycleFiles").unwrap_or(0) != 0;
+        let free = crate::trash::free_quota(capacity, info.i64Size.max(0) as u64);
+        Some(VolumeQuota { volume: label, free, enabled: !disabled })
+    }
+}
+
+fn text(buf: &[u16]) -> String {
+    String::from_utf16_lossy(&buf[..buf.iter().position(|c| *c == 0).unwrap_or(buf.len())])
+}
+
+fn reg_dword(key: &str, value: &str) -> Option<u32> {
+    let (key, value) = (wide(Path::new(key)), wide(Path::new(value)));
+    let mut data = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: tampon 4 bayttır ve tür REG_DWORD ile sınırlıdır.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut data as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    (status == NO_ERROR).then_some(data)
 }
