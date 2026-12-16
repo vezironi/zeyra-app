@@ -1,5 +1,6 @@
 //! Zeyra'nın Tauri'den bağımsız çekirdeği: tarama, güvenlik, çöp ve geçmiş.
 pub mod error;
+pub mod history;
 pub mod model;
 pub mod platform;
 pub mod safety;
