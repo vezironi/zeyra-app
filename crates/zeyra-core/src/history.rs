@@ -234,6 +234,7 @@ mod tests {
                 files: 1,
                 newest_mtime_ns: 0,
             },
+            owner: None,
             blocked_by: None,
             reversible: true,
         }

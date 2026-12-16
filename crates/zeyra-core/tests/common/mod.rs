@@ -61,6 +61,7 @@ pub fn item(path: &Path) -> ScanItem {
         label: path.file_name().unwrap().to_string_lossy().into_owned(),
         path: path.to_path_buf(),
         fingerprint: fingerprint(path).unwrap(),
+        owner: None,
         blocked_by: None,
         reversible: true,
     }
@@ -74,8 +75,8 @@ pub fn link_dir(target: &Path, link: &Path) {
     {
         let ok = std::process::Command::new("cmd")
             .args(["/C", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
+            .arg(link.to_string_lossy().replace("/", "\\"))
+            .arg(target.to_string_lossy().replace("/", "\\"))
             .output()
             .unwrap();
         assert!(ok.status.success(), "{ok:?}");

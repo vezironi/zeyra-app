@@ -75,3 +75,30 @@ pub fn trash_available(path: &Path) -> bool {
         || writable(&own_trash)
         || (!own_trash.exists() && writable(top))
 }
+
+/// `/tmp`; bellekte duruyorsa `None`.
+pub fn temp_dir() -> Option<PathBuf> {
+    let mut st = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: yol sıfırla biter; sonuç yalnızca çağrı başarılıysa okunur.
+    let in_memory = unsafe {
+        libc::statfs(c"/tmp".as_ptr(), st.as_mut_ptr()) != 0 || st.assume_init().f_type == libc::TMPFS_MAGIC
+    };
+    (!in_memory).then(|| "/tmp".into())
+}
+
+pub fn owned_by_me(meta: &Metadata) -> bool {
+    // SAFETY: getuid yan etkisizdir.
+    meta.uid() == unsafe { libc::getuid() }
+}
+
+/// Kullanıcının programlarının açık tuttuğu dosya ve çalışma klasörleri.
+pub fn open_paths() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for proc in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let dir = proc.path();
+        out.extend(std::fs::read_link(dir.join("cwd")));
+        let fds = std::fs::read_dir(dir.join("fd")).into_iter().flatten().flatten();
+        out.extend(fds.filter_map(|fd| std::fs::read_link(fd.path()).ok()).filter(|p| p.is_absolute()));
+    }
+    out
+}

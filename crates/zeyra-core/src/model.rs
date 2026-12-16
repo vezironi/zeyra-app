@@ -60,6 +60,8 @@ pub struct ScanItem {
     pub label: String,
     pub path: PathBuf,
     pub fingerprint: Fingerprint,
+    /// Veriyi kullanan program; silmeden önce kapalı olmalı.
+    pub owner: Option<String>,
     /// Öğeyi engelleyen açık programın adı.
     pub blocked_by: Option<String>,
     pub reversible: bool,

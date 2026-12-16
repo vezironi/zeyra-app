@@ -173,6 +173,11 @@ pub fn walk_tree(root: &Path, visit: &mut dyn FnMut(&Path, &Metadata) -> bool) -
 }
 
 pub fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
+    fingerprint_until(path, &|| false)
+}
+
+/// `stop` doğru olunca `ErrorKind::Interrupted` ile biter.
+pub(crate) fn fingerprint_until(path: &Path, stop: &dyn Fn() -> bool) -> io::Result<Fingerprint> {
     let mut fp =
         Fingerprint { kind: ItemKind::File, bytes: 0, apparent: 0, files: 0, newest_mtime_ns: i128::MIN };
     let mut links: HashMap<(u64, u64), (u64, u64, u64)> = HashMap::new(); // ad sayısı, görülen, boyut
@@ -180,8 +185,10 @@ pub fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
         fp.kind = ItemKind::Dir;
     }
     walk_tree(path, &mut |p, meta| {
-        fp.newest_mtime_ns = fp.newest_mtime_ns.max(mtime_ns(meta));
+        // Klasör tarihleri katılmaz: Windows bunları dizin listesinde gecikmeli
+        // günceller ve değişmemiş klasör değişmiş görünür.
         if meta.is_file() {
+            fp.newest_mtime_ns = fp.newest_mtime_ns.max(mtime_ns(meta));
             fp.files += 1;
             fp.apparent += meta.len();
             let usage = platform::disk_usage(p, meta);
@@ -190,8 +197,11 @@ pub fn fingerprint(path: &Path) -> io::Result<Fingerprint> {
                 None => fp.bytes += usage,
             }
         }
-        true
+        !stop()
     })?;
+    if stop() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     fp.bytes +=
         links.values().filter(|(total, seen, _)| seen >= total).map(|(_, _, usage)| usage).sum::<u64>();
     Ok(fp)

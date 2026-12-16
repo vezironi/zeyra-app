@@ -210,3 +210,20 @@ fn reg_dword(key: &str, value: &str) -> Option<u32> {
     };
     (status == NO_ERROR).then_some(data)
 }
+
+/// `%TEMP%`. Değişken kişisel bir klasöre yönlendirilmiş olabilir; adı
+/// "temp" ya da "tmp" değilse içindekiler geçici sayılmaz.
+pub fn temp_dir() -> Option<PathBuf> {
+    let dir = dunce::canonicalize(std::env::temp_dir()).ok()?;
+    let name = dir.file_name()?.to_string_lossy().to_lowercase();
+    ["temp", "tmp"].contains(&name.as_str()).then_some(dir)
+}
+
+pub fn owned_by_me(_meta: &Metadata) -> bool {
+    true
+}
+
+/// Windows açık dosyayı taşımayı reddeder; önceden aramak gerekmez.
+pub fn open_paths() -> Vec<PathBuf> {
+    Vec::new()
+}

@@ -1,0 +1,71 @@
+//! Kullanıcı ayarları; okunabilir bir JSON dosyası.
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use ts_rs::TS;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct Settings {
+    /// `None`: sistem dili.
+    pub language: Option<String>,
+    pub theme: Theme,
+    /// Proje artıklarının arandığı klasörler.
+    #[ts(type = "Array<string>")]
+    pub scan_folders: Vec<PathBuf>,
+    /// Hiçbir aracın dokunamayacağı klasörler.
+    #[ts(type = "Array<string>")]
+    pub excluded: Vec<PathBuf>,
+    pub onboarded: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded {
+    pub settings: Settings,
+    /// Dosya okunamadı ve `.bak` olarak ayrıldı. Hariç tutulan klasörler de
+    /// kaybolduğu için kullanıcıya söylenmelidir.
+    pub was_corrupt: bool,
+}
+
+impl Settings {
+    pub fn load(path: &Path) -> Loaded {
+        let fresh = |was_corrupt| Loaded { settings: Self::default(), was_corrupt };
+        match std::fs::read(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => fresh(false),
+            Err(_) => fresh(true),
+            Ok(bytes) => match serde_json::from_slice(&bytes) {
+                Ok(settings) => Loaded { settings, was_corrupt: false },
+                Err(_) => {
+                    let _ = std::fs::rename(path, sibling(path, ".bak"));
+                    fresh(true)
+                }
+            },
+        }
+    }
+
+    /// Yarıda kalan yazma eski ayarları bozmasın diye önce yanına yazar.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = sibling(path, ".tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        std::fs::rename(tmp, path)
+    }
+}
+
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
