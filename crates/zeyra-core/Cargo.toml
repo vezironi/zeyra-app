@@ -1,0 +1,20 @@
+[package]
+name = "zeyra-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+tempfile = { version = "3.27.0", optional = true }
+thiserror = "2.0.21"
+ts-rs = "12.0.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+# Sahte çöp, entegrasyon testlerinde de kullanılabilsin diye.
+zeyra-core = { path = ".", features = ["test-util"] }
+
+[features]
+test-util = ["dep:tempfile"]
