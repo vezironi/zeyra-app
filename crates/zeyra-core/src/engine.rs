@@ -2,6 +2,7 @@
 use crate::error::CoreError;
 use crate::history::{History, Record, RecordState};
 use crate::model::{ItemId, ItemResult, OpId, Outcome, Reason, ScanId, ScanItem};
+use crate::rules::{is_running, running_processes};
 use crate::safety::{resolve, revalidate, same_path, SafetyPolicy};
 use crate::trash::{RestoreError, TrashBackend, TrashEntry, VolumeQuota};
 use serde::{Deserialize, Serialize};
@@ -15,7 +16,11 @@ pub struct Engine {
     trash: Box<dyn TrashBackend>,
     history: History,
     scan: Option<(ScanId, Vec<ScanItem>)>,
+    processes: ProcessProbe,
 }
+
+/// Çalışan programların adlarını verir.
+pub type ProcessProbe = Box<dyn Fn() -> Vec<String> + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -68,7 +73,12 @@ pub struct PurgeReport {
 
 impl Engine {
     pub fn new(policy: SafetyPolicy, trash: Box<dyn TrashBackend>, history: History) -> Self {
-        Self { policy, trash, history, scan: None }
+        Self { policy, trash, history, scan: None, processes: Box::new(running_processes) }
+    }
+
+    pub fn with_process_probe(mut self, processes: ProcessProbe) -> Self {
+        self.processes = processes;
+        self
     }
 
     pub fn history(&self) -> &History {
@@ -178,6 +188,10 @@ impl Engine {
 
     fn move_to_trash(&self, item: &ScanItem, quotas: &HashMap<PathBuf, VolumeQuota>) -> Outcome {
         if !item.reversible || item.blocked_by.is_some() {
+            return Outcome::Skipped(Reason::Blocked);
+        }
+        // Program taramadan sonra açılmış olabilir.
+        if item.owner.as_deref().is_some_and(|o| is_running(o, &(self.processes)())) {
             return Outcome::Skipped(Reason::Blocked);
         }
         if item.path.parent().and_then(|p| quotas.get(p)).is_some_and(|q| !q.enabled) {
