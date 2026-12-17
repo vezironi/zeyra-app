@@ -23,7 +23,7 @@ Kullanıcı yeni bir ana sayfa istedi: bütün sayfaların önemli bilgilerinden
   - **Çok kaynak kullananlar:** İlk 5 program, simgeleriyle.
   - **Temizlik:** Kategoriler ve boyutları.
   - **Dosyalar:** Büyük dosyalar, kopyalar ve kalıntılar. Bilinmiyorsa "Aranmadı" yazar.
-  - **Uygulamalar:** Toplam sayı ve boyuta göre en büyük 3 uygulama, simgeleriyle.
+  - **Uygulamalar:** Toplam sayı ve boyuta göre en büyük 5 uygulama, simgeleriyle.
   - **Son taşıma:** Geri alma düğmesiyle.
 - **Ana sayfada yapılmayanlar:**
   - Ana sayfadan hiçbir şey taşınmaz ya da silinmez. Tek istisna, Son taşıma kartındaki mevcut "Geri al" düğmesi.

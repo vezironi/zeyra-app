@@ -50,6 +50,10 @@ fn expand(s: &str) -> String {
 /// Kurulum kaydındaki `DisplayIcon`: `"yol",sıra`, `yol,sıra` veya yalnızca yol. Göreli yol kabul edilmez.
 pub fn parse_display_icon(s: &str) -> Option<IconSource> {
     let s = expand(s.trim());
+    // Ağ yolu: erişilemezse liste donar ve sunucuya kimlik doğrulama gider.
+    if s.trim_start_matches('"').starts_with("\\\\") || s.trim_start_matches('"').starts_with("//") {
+        return None;
+    }
     let (path, index) = match s.rsplit_once(',') {
         Some((p, i)) if i.trim().parse::<i32>().is_ok() => (p.trim(), i.trim().parse().unwrap_or(0)),
         _ => (s.as_str(), 0),
@@ -187,6 +191,62 @@ fn plate_light_glyph(bytes: &[u8]) -> Option<Vec<u8>> {
     encode_png(&out, frame.width)
 }
 
+/// Kare RGBA resmi alan ortalamasıyla `out` px'e küçültür (alfa ağırlıklı); büyütmede en yakın piksel.
+pub fn scale_rgba(src: &[u8], side: u32, out: u32) -> Vec<u8> {
+    let (n, m) = (side as usize, out as usize);
+    let mut dst = vec![0u8; m * m * 4];
+    let span = |i: usize| {
+        let a = i * n / m;
+        (a, ((i + 1) * n / m).max(a + 1).min(n))
+    };
+    for y in 0..m {
+        let (y0, y1) = span(y);
+        for x in 0..m {
+            let (x0, x1) = span(x);
+            let (mut r, mut g, mut b, mut a, mut count) = (0u32, 0u32, 0u32, 0u32, 0u32);
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let p = &src[(sy * n + sx) * 4..][..4];
+                    let w = u32::from(p[3]);
+                    r += u32::from(p[0]) * w;
+                    g += u32::from(p[1]) * w;
+                    b += u32::from(p[2]) * w;
+                    a += w;
+                    count += 1;
+                }
+            }
+            let px = &mut dst[(y * m + x) * 4..][..4];
+            if let (Some(r), Some(g), Some(b)) = (r.checked_div(a), g.checked_div(a), b.checked_div(a)) {
+                px.copy_from_slice(&[r as u8, g as u8, b as u8, (a / count.max(1)) as u8]);
+            }
+        }
+    }
+    dst
+}
+
+/// Store logosunun `file:///C:/...` adresi; yerel olmayan veya bozuk adreste `None`. Çökmez.
+pub fn decode_file_uri(uri: &str) -> Option<PathBuf> {
+    let raw = uri.strip_prefix("file:///")?.as_bytes();
+    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%' && i + 2 < raw.len() {
+            if let (Some(h), Some(l)) = (hex(raw[i + 1]), hex(raw[i + 2])) {
+                out.push(h * 16 + l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(raw[i]);
+        i += 1;
+    }
+    let path = String::from_utf8_lossy(&out).replace('/', "\\");
+    // Yalnızca sürücü harfiyle başlayan yerel yol.
+    let b = path.as_bytes();
+    (b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':').then(|| PathBuf::from(path))
+}
+
 /// RGBA → PNG.
 fn encode_png(rgba: &[u8], size: u32) -> Option<Vec<u8>> {
     let mut out = Vec::new();
@@ -199,12 +259,12 @@ fn encode_png(rgba: &[u8], size: u32) -> Option<Vec<u8>> {
 
 #[cfg(windows)]
 mod win {
-    use super::{encode_png, SIZE};
+    use super::{encode_png, scale_rgba, SIZE};
     use std::path::Path;
     use windows::core::HSTRING;
     use windows::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-        DIB_RGB_COLORS, HGDIOBJ,
+        CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
+        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HGDIOBJ,
     };
     use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
     use windows::Win32::UI::Shell::{
@@ -244,13 +304,32 @@ mod win {
     unsafe fn icon_png(icon: HICON) -> Option<Vec<u8>> {
         let mut info = ICONINFO::default();
         unsafe { GetIconInfo(icon, &mut info).ok()? };
+        // Ölçekli ekranlarda simge 40 veya 48 px gelir; gerçek boyutta okunup küçültülür.
+        let side = {
+            let mut bm = BITMAP::default();
+            let got = unsafe {
+                GetObjectW(
+                    HGDIOBJ(info.hbmColor.0),
+                    std::mem::size_of::<BITMAP>() as i32,
+                    Some((&mut bm as *mut BITMAP).cast()),
+                )
+            };
+            if got == 0 || bm.bmWidth <= 0 || bm.bmWidth != bm.bmHeight || bm.bmWidth > 256 {
+                unsafe {
+                    let _ = DeleteObject(HGDIOBJ(info.hbmColor.0));
+                    let _ = DeleteObject(HGDIOBJ(info.hbmMask.0));
+                }
+                return None;
+            }
+            bm.bmWidth as u32
+        };
         let dc = unsafe { CreateCompatibleDC(None) };
         let read = |bm, bits: &mut Vec<u8>| -> bool {
             let mut bi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: SIZE as i32,
-                    biHeight: -(SIZE as i32),
+                    biWidth: side as i32,
+                    biHeight: -(side as i32),
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB.0,
@@ -258,10 +337,10 @@ mod win {
                 },
                 ..Default::default()
             };
-            bits.resize((SIZE * SIZE * 4) as usize, 0);
+            bits.resize((side * side * 4) as usize, 0);
             unsafe {
-                GetDIBits(dc, bm, 0, SIZE, Some(bits.as_mut_ptr().cast()), &mut bi, DIB_RGB_COLORS)
-                    == SIZE as i32
+                GetDIBits(dc, bm, 0, side, Some(bits.as_mut_ptr().cast()), &mut bi, DIB_RGB_COLORS)
+                    == side as i32
             }
         };
         let mut color = Vec::new();
@@ -289,6 +368,7 @@ mod win {
             };
             rgba.extend_from_slice(&[p[2], p[1], p[0], a]);
         }
+        let rgba = if side == SIZE { rgba } else { scale_rgba(&rgba, side, SIZE) };
         encode_png(&rgba, SIZE)
     }
 }

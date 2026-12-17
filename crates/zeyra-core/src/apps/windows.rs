@@ -82,7 +82,10 @@ fn record(key: &Key, name: &str, prefix: &str) -> Option<AppRecord> {
         .map(PathBuf::from);
     // Güncellemeden sonra kalkmış simge yolu kullanılmaz.
     let exists = |s: &crate::icons::IconSource| match s {
-        crate::icons::IconSource::File { path, .. } | crate::icons::IconSource::Image(path) => path.is_file(),
+        // Ağ yoluna hiç dokunulmaz: erişilemezse liste donar.
+        crate::icons::IconSource::File { path, .. } | crate::icons::IconSource::Image(path) => {
+            !path.to_string_lossy().starts_with("\\\\") && path.is_file()
+        }
     };
     // Sıra: kayıttaki simge, kurulum klasöründeki app.ico ve uygulamanın adını taşıyan program, kaldırıcı.
     let in_folder = |file: String| {

@@ -117,3 +117,21 @@
 4. Gizlilik taraması başarısız olursa kutu mesajsız boş kalır.
 5. Onay başlığı satırları değil dosyaları sayar.
 6. Bazı Linux sürümlerinde `GeckoMain` adıyla çalışan Firefox açık algılanmayabilir.
+
+## Ana Sayfa ve simgeler (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Simge sırası: kayıttaki simge, kurulum klasöründeki `app.ico` ve uygulama adlı program, kaldırıcı | Kayıttaki yol güncellemeden sonra eskiyebilir | Yok |
+| Beyaz çizimli Store logoları mavi karoya oturtulur | Windows da böyle gösterir; beyaz zeminde görünmezdi | Yok |
+| Ağ yolundaki simgeler hiç okunmaz | Liste donmasın, sunucuya kimlik doğrulama gitmesin | Ağdaki uygulamalar harfli kare gösterir |
+| Ana Sayfa'daki test yardımcısı `open()` Akıllı Bakım'a geçer, `openHome()` Ana Sayfa'da kalır | Eski testlerin başlangıcı korunsun | Yok |
+
+### Denetimden ertelenen küçük işler
+
+1. Store ve Linux simgeleri küçültülmeden (en çok 512 KB) gönderilir.
+2. Simge önbelleği uygulama kapanana kadar yenilenmez.
+3. `.lnk` simgesi için COM başlatılmıyor; bazı başlangıç kısayolları simgesiz kalabilir.
+4. Ana Sayfa her açılışta uygulama listesini ve güvenlik sorgusunu yeniden okur.
+5. Boyutlar bilinmiyorsa (Linux) Uygulamalar kartı açıklamasız boş kalabilir.
+6. İki sayı kutusu ve bir kart bağlantısı aynı adla aynı sayfaya gider; `aria-labelledby` kullanılmalı.

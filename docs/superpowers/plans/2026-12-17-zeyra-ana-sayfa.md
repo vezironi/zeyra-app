@@ -47,9 +47,9 @@
   impl App { pub fn icons(&self, kind: IconKind, ids: &[String]) -> Vec<Option<String>> }
   ```
   Windows çizimi: `ExtractIconExW` (dosya + sıra; `.lnk` ve sırasız için `SHGetFileInfoW`), `GetIconInfo` + `GetDIBits` ile 32 bit BGRA → RGBA → `png`. Önbellek: `Mutex<HashMap<IconSource, Option<String>>>`.
-- [ ] **Step 1: Testleri yaz:** `display_icon_forms` (`"C:\a b\x.exe",0` → File(.., 0); `C:\x.ico` → Image veya File; `C:\y.dll,-101` → index -101; `%SystemRoot%\notepad.exe` genişler; boş → None); `renders_system_exe` (`#[cfg(windows)]` `%SystemRoot%\explorer.exe` → `data:image/png;base64,` ile başlar, çözülünce 32×32 PNG); `missing_file_is_none`; `store_logo_variants` (geçici klasörde yalnızca `Logo.scale-200.png` → o bulunur); `named_icon_lookup` (geçici hicolor ağacında `48x48/apps/x.png` bulunur, `scalable/apps/y.svg` svg veri adresi); `icons_only_for_listed_ids` (sahte kaynakla `icons(App, ["yok"])` → `[None]`, listelenen → `Some`; kimlik yerine yol vermek → `None`).
-- [ ] **Step 2:** → derleme hatası. **Step 3:** uygula. **Step 4:** `cargo test -p zeyra-core --test icons --test apps_windows --test apps_linux` → geçer.
-- [ ] **Step 5: Commit:** `feat: app icons from the core`
+- [x] **Step 1: Testleri yaz:** `display_icon_forms` (`"C:\a b\x.exe",0` → File(.., 0); `C:\x.ico` → Image veya File; `C:\y.dll,-101` → index -101; `%SystemRoot%\notepad.exe` genişler; boş → None); `renders_system_exe` (`#[cfg(windows)]` `%SystemRoot%\explorer.exe` → `data:image/png;base64,` ile başlar, çözülünce 32×32 PNG); `missing_file_is_none`; `store_logo_variants` (geçici klasörde yalnızca `Logo.scale-200.png` → o bulunur); `named_icon_lookup` (geçici hicolor ağacında `48x48/apps/x.png` bulunur, `scalable/apps/y.svg` svg veri adresi); `icons_only_for_listed_ids` (sahte kaynakla `icons(App, ["yok"])` → `[None]`, listelenen → `Some`; kimlik yerine yol vermek → `None`).
+- [x] **Step 2:** → derleme hatası. **Step 3:** uygula. **Step 4:** `cargo test -p zeyra-core --test icons --test apps_windows --test apps_linux` → geçer.
+- [x] **Step 5: Commit:** `feat: app icons from the core`
 
 ### Task 2: Simgeler (arayüz)
 
@@ -59,9 +59,9 @@
 
 **Interfaces:**
 - Produces: Tauri `icons(kind, ids)`; `api.icons(kind: IconKind, ids: string[]): Promise<(string | null)[]>`; `useIcons(kind, ids): Record<string, string | null>` (yeni kimlikler tek toplu istekle, sonuçlar modül düzeyinde önbellekte); `AppIcon({ src, name, size })` — `src` yoksa adın ilk harfiyle renkli kare.
-- [ ] **Step 1: Testleri yaz:** `apps_show_icons` (bir uygulamanın simgesi var → `img` alt=""; olmayanın harfli karesi); `one_request_for_many` (40 uygulama → `api.icons` bir kez); `startup_and_programs_have_icons`.
-- [ ] **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `tsc --noEmit`, `cargo clippy --workspace --all-targets -- -D warnings` → geçer.
-- [ ] **Step 5: Commit:** `feat: show app icons in lists`
+- [x] **Step 1: Testleri yaz:** `apps_show_icons` (bir uygulamanın simgesi var → `img` alt=""; olmayanın harfli karesi); `one_request_for_many` (40 uygulama → `api.icons` bir kez); `startup_and_programs_have_icons`.
+- [x] **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `tsc --noEmit`, `cargo clippy --workspace --all-targets -- -D warnings` → geçer.
+- [x] **Step 5: Commit:** `feat: show app icons in lists`
 
 ### Task 3: Ana Sayfa
 
@@ -72,15 +72,15 @@
 **Interfaces:**
 - Consumes: `CleanupState`, `CareState`, `DisksState`, `api.health`, `api.security`, `api.startupItems`, `api.apps`, `api.largeFiles` (yalnızca dizin hazırsa: `f.index === "ready"`), `api.listHistory`, `useIcons`.
 - Metin (tr): taslaktaki gibi; "Korunuyor" / "Uyarı var" / "Sorun var"; "{n} öğe" / "{m} öğeden"; uyarılar "{disk} diskinde %{n} boş yer kaldı", "{n} uygulama kalıntısı bulundu", güvenlik satırının metni.
-- [ ] **Step 1: Testleri yaz:** `opens_on_home`; `stat_tiles_navigate` (her kutu doğru ekranı açar); `unknown_values_show_dash` (güvenlik okunamadı → "—"; disk dizini yok → "Aranmadı"); `alerts_only_when_needed` (her şey yolundayken uyarı yok; %8 boş disk → uyarı); `no_heavy_work` (`buildIndex(true)` ve `findDuplicates` çağrılmaz); `last_move_card_undo` (mevcut `OperationActions`).
-- [ ] **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `tsc --noEmit` → geçer.
-- [ ] **Step 5: Commit:** `feat: home page`
+- [x] **Step 1: Testleri yaz:** `opens_on_home`; `stat_tiles_navigate` (her kutu doğru ekranı açar); `unknown_values_show_dash` (güvenlik okunamadı → "—"; disk dizini yok → "Aranmadı"); `alerts_only_when_needed` (her şey yolundayken uyarı yok; %8 boş disk → uyarı); `no_heavy_work` (`buildIndex(true)` ve `findDuplicates` çağrılmaz); `last_move_card_undo` (mevcut `OperationActions`).
+- [x] **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `tsc --noEmit` → geçer.
+- [x] **Step 5: Commit:** `feat: home page`
 
 ### Task 4: Doğrulama
 
 **Files:**
 - Create: `docs/dogrulama/2026-12-ana-sayfa.md`, `docs/dogrulama/ana-sayfa.png`, `docs/dogrulama/uygulama-simgeleri.png`
 
-- [ ] **Step 1:** Uygulamayı çalıştır, Ana Sayfa'yı taslakla karşılaştır; simgelerin Uygulamalar, Başlangıç öğeleri ve programlarda göründüğünü kontrol et; ekran görüntüleri.
-- [ ] **Step 2:** Bağımsız denetim (en yetenekli model): Review Focus ve "simge okuma yoluyla çekirdek dışarıdan seçilen bir dosyayı okuyabilir mi?".
-- [ ] **Step 3:** Bulguları testle düzelt; `cargo test --workspace`, `pnpm --dir ui test`; commit `docs: verification of the home page and icons`.
+- [x] **Step 1:** Uygulamayı çalıştır, Ana Sayfa'yı taslakla karşılaştır; simgelerin Uygulamalar, Başlangıç öğeleri ve programlarda göründüğünü kontrol et; ekran görüntüleri.
+- [x] **Step 2:** Bağımsız denetim (en yetenekli model): Review Focus ve "simge okuma yoluyla çekirdek dışarıdan seçilen bir dosyayı okuyabilir mi?".
+- [x] **Step 3:** Bulguları testle düzelt; `cargo test --workspace`, `pnpm --dir ui test`; commit `docs: verification of the home page and icons`.

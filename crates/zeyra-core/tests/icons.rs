@@ -173,3 +173,41 @@ fn light_grayscale_glyph_gets_a_plate() {
     let dec = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
     assert_eq!(dec.info().color_type, png::ColorType::Rgba, "karoya oturtulmuş renkli resim");
 }
+
+/// Ölçekli ekranlarda simge 40 veya 48 px gelir; kırpılmaz, 32 px'e küçültülür.
+#[test]
+fn larger_icons_are_scaled_not_cropped() {
+    use zeyra_core::icons::scale_rgba;
+    let n = 48usize;
+    let mut src = vec![0u8; n * n * 4];
+    // Sağ alt çeyrek kırmızı.
+    for y in n / 2..n {
+        for x in n / 2..n {
+            src[(y * n + x) * 4..][..4].copy_from_slice(&[255, 0, 0, 255]);
+        }
+    }
+    let out = scale_rgba(&src, n as u32, 32);
+    assert_eq!(out.len(), 32 * 32 * 4);
+    assert_eq!(&out[(31 * 32 + 31) * 4..][..4], &[255, 0, 0, 255], "sağ alt köşe korunur");
+    assert_eq!(out[3], 0, "sol üst boş kalır");
+}
+
+#[test]
+fn network_paths_are_not_icons() {
+    assert_eq!(parse_display_icon(r"\\sunucu\pay\x.ico"), None);
+    assert_eq!(parse_display_icon(r#""\\sunucu\pay\x.exe",0"#), None);
+}
+
+#[test]
+fn file_uri_decoding_never_panics() {
+    use zeyra_core::icons::decode_file_uri;
+    assert_eq!(
+        decode_file_uri("file:///C:/Program%20Files/%C3%A7/a.png"),
+        Some(PathBuf::from(r"C:\Program Files\ç\a.png"))
+    );
+    assert_eq!(decode_file_uri("file:///C:/a%çb.png"), Some(PathBuf::from(r"C:\a%çb.png")));
+    assert_eq!(decode_file_uri("file:///C:/a%2"), Some(PathBuf::from(r"C:\a%2")));
+    assert_eq!(decode_file_uri("file:///C:/a%41"), Some(PathBuf::from(r"C:\aA")));
+    assert_eq!(decode_file_uri("file://sunucu/pay/a.png"), None, "ağ yolu");
+    assert_eq!(decode_file_uri("https://x/a.png"), None);
+}
