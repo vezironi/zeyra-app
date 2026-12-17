@@ -51,3 +51,25 @@
 4. Kopyalar varken alt satırdaki güvenli ve incele toplamı başlıktaki toplamı tutmaz.
 5. Onay penceresi, Temizlik ekranındaki seçimin dikkate alınmadığını söylemez.
 6. Özetteki tekrar denetimi her kopyayı her Temizlik öğesiyle karşılaştırır; çok öğede yavaşlayabilir.
+
+## Bilgisayar Sağlığı (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Geri alma aynı ekrandan, Geçmiş'ten değil | Kullanıcı onayladı; öğe listede kalıyor | Kapatma kaydı tutulmaz |
+| Windows'ta açmak `02` + sıfır yazar, önceki işareti geri yazmaz | Görev Yöneticisi de böyle yapar | Üreticiye özel ilk bayt (ör. 06) 02 olur |
+| Linux'ta sistem öğesi kullanıcı kopyasıyla kapatılır | Yönetici izni gerekmez | Kopya, paketin sonraki güncellemelerini örter |
+| Açarken `X-GNOME-Autostart-enabled=false` da `true` yapılır | Yoksa öğe kapalı kalır | Bir satır daha değişir |
+| Ölçümler zincirli: biri bitince 2 sn sonra diğeri | Yavaş bilgisayarda istek birikmesin | Aralık 2 sn'den biraz uzun olabilir |
+
+### Denetimden ertelenen küçük işler
+
+1. CRLF satır sonlu `.desktop` dosyasında değişen satır LF ile yazılır.
+2. Aynı dosyada iki `[Desktop Entry]` bölümü varsa `Hidden` sonuncusuna eklenir.
+3. Göreli `XDG_CONFIG_DIRS` girdileri süzülmez.
+4. UTF-8 olmayan dosya veya değer adları bozuk kimlik üretir (yanlış yere işaret yazılır, bir şey bozulmaz).
+5. Başlangıç klasöründeki bağlantı ve junction'lar ile Run anahtarının adsız varsayılan değeri listelenir.
+6. `.Exe` gibi karışık harfli uzantılar `.exe` ile birleşmez.
+7. Ekrana geri dönülünce ilk işlemci değeri "—" yerine uzun aralığın ortalamasıdır.
+8. Aç/kapa düğmesine çift tıklamak yersiz "Öğe değişmiş" uyarısı verebilir.
+9. `taskmgr.exe` tam yoluyla değil adıyla başlatılır; Linux'ta göreli PATH girdileri süzülmez.

@@ -18,12 +18,19 @@ export function Health() {
 
   useEffect(() => {
     let live = true;
-    const tick = () => api.health().then((h) => live && setNow(h), () => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Bir sonraki ölçüm, öncekinin bitmesinden 2 sn sonra: yavaş bilgisayarda istekler birikmez.
+    const tick = () =>
+      api
+        .health()
+        .then((h) => live && setNow(h), () => {})
+        .finally(() => {
+          if (live) timer = setTimeout(tick, EVERY_MS);
+        });
     void tick();
-    const timer = setInterval(tick, EVERY_MS);
     return () => {
       live = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, []);
 

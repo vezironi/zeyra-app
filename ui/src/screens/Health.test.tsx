@@ -89,3 +89,12 @@ test("öğe değişmişse uyarır ve listeyi yeniler", async () => {
   expect(await screen.findByText("Öğe değişmiş, liste yenilendi.")).toBeInTheDocument();
   expect(m.startupItems.mock.calls.length).toBe(calls + 1);
 });
+
+test("önceki ölçüm bitmeden yenisi başlamaz", async () => {
+  const m = mockApi();
+  m.health.mockImplementation(() => new Promise(() => {}));
+  await go(m);
+  const before = m.health.mock.calls.length;
+  await new Promise((r) => setTimeout(r, 2300));
+  expect(m.health.mock.calls.length).toBe(before);
+}, 10_000);

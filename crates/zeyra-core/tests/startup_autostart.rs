@@ -133,3 +133,47 @@ fn relative_user_dir_is_refused() {
     assert!(b.set(&find(&b, "autostart:b.desktop"), false).is_err());
     assert!(!Path::new("göreli").exists());
 }
+
+#[test]
+fn failed_write_leaves_the_file_whole() {
+    let d = dirs();
+    let original = entry("a", "");
+    let p = put(&d.user, "a.desktop", &original);
+    // Geçici dosyanın yeri doluysa yazım baştan başarısız olur; özgün dosya yarım kalmaz.
+    fs::create_dir(d.user.join(".a.desktop.zeyra-tmp")).unwrap();
+    let b = backend(&d);
+    assert!(b.set(&find(&b, "autostart:a.desktop"), false).is_err());
+    assert_eq!(fs::read_to_string(&p).unwrap(), original);
+}
+
+#[test]
+fn minimal_override_shows_system_item_as_off() {
+    let d = dirs();
+    put(&d.system, "b.desktop", &entry("b", ""));
+    let p = put(&d.user, "b.desktop", "[Desktop Entry]\nHidden=true\n");
+    let b = backend(&d);
+    let item = find(&b, "autostart:b.desktop");
+    assert_eq!((item.name.as_str(), item.command.as_str(), item.enabled), ("b", "/usr/bin/b", false));
+    b.set(&item, true).unwrap();
+    assert!(find(&b, "autostart:b.desktop").enabled);
+    assert_eq!(fs::read_to_string(&p).unwrap(), "[Desktop Entry]\nHidden=false\n");
+}
+
+#[test]
+fn stale_temp_file_does_not_block_and_read_only_file_is_kept() {
+    let d = dirs();
+    let p = put(&d.user, "a.desktop", &entry("a", ""));
+    fs::write(d.user.join(".a.desktop.zeyra-tmp"), "yarım").unwrap();
+    let b = backend(&d);
+    b.set(&find(&b, "autostart:a.desktop"), false).unwrap();
+    assert!(!find(&b, "autostart:a.desktop").enabled);
+    let mut perm = fs::metadata(&p).unwrap().permissions();
+    perm.set_readonly(true);
+    fs::set_permissions(&p, perm.clone()).unwrap();
+    let before = fs::read_to_string(&p).unwrap();
+    assert!(b.set(&find(&b, "autostart:a.desktop"), true).is_err());
+    assert_eq!(fs::read_to_string(&p).unwrap(), before);
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    fs::set_permissions(&p, perm).unwrap();
+}

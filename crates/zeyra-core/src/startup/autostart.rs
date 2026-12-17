@@ -34,6 +34,11 @@ impl Autostart {
         })
     }
 
+    /// Aynı adlı ilk sistem dosyası; kullanıcının kısa "gizle" dosyası eksiklerini buradan alır.
+    fn system_file(&self, name: &str) -> Option<PathBuf> {
+        self.system.iter().map(|d| d.join(name)).find(|p| p.is_file())
+    }
+
     /// Dosya adına göre: kullanıcınınki önce, sonra ilk sistem klasöründeki.
     fn files(&self) -> BTreeMap<String, (PathBuf, StartupSource)> {
         let mut out = BTreeMap::new();
@@ -81,8 +86,15 @@ fn entry(text: &str) -> Option<BTreeMap<String, String>> {
     found.then_some(keys)
 }
 
-fn item(name: &str, path: &Path, source: StartupSource) -> Option<StartupItem> {
-    let keys = entry(&fs::read_to_string(path).ok()?)?;
+/// `fallback`: aynı adlı sistem dosyası. Kullanıcı dosyası yalnızca `Hidden=true` içerse de
+/// öğe kaybolmaz; ad ve komut sistem dosyasından gelir, kullanıcınınkiler önce gelir.
+fn item(name: &str, path: &Path, source: StartupSource, fallback: Option<PathBuf>) -> Option<StartupItem> {
+    let mut keys = entry(&fs::read_to_string(path).ok()?)?;
+    if let Some(base) = fallback.and_then(|f| fs::read_to_string(f).ok()).and_then(|t| entry(&t)) {
+        for (k, v) in base {
+            keys.entry(k).or_insert(v);
+        }
+    }
     let command = keys.get("Exec")?.clone();
     let off = |k: &str, v: &str| keys.get(k).is_some_and(|x| x.eq_ignore_ascii_case(v));
     Some(StartupItem {
@@ -131,7 +143,14 @@ fn set_key(text: &str, key: &str, value: &str, only_if_present: bool) -> String 
 
 impl StartupBackend for Autostart {
     fn list(&self) -> Vec<StartupItem> {
-        self.files().into_iter().filter_map(|(name, (path, source))| item(&name, &path, source)).collect()
+        self.files()
+            .into_iter()
+            .filter_map(|(name, (path, source))| {
+                let fallback =
+                    (source == StartupSource::UserAutostart).then(|| self.system_file(&name)).flatten();
+                item(&name, &path, source, fallback)
+            })
+            .collect()
     }
 
     fn set(&self, it: &StartupItem, enabled: bool) -> Result<(), CoreError> {
@@ -152,6 +171,35 @@ impl StartupBackend for Autostart {
             text = set_key(&text, "X-GNOME-Autostart-enabled", "true", true);
         }
         fs::create_dir_all(&self.user).map_err(|e| CoreError::Io(e.to_string()))?;
-        fs::write(&target, text).map_err(|e| CoreError::Io(e.to_string()))
+        replace(&target, &self.user.join(format!(".{name}.zeyra-tmp")), &text)
+            .map_err(|e| CoreError::Io(e.to_string()))
     }
+}
+
+/// Önce yanındaki geçici dosyaya yazar ve diske indirir, sonra yerine koyar: yarıda kalan yazım
+/// kullanıcının dosyasını boş veya eksik bırakmaz. Varsa eski dosyanın izinleri korunur.
+fn replace(target: &Path, tmp: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    // Kullanıcı dosyayı salt okunur yaptıysa yerine koyarak da değiştirilmez.
+    if fs::metadata(target).is_ok_and(|m| m.permissions().readonly()) {
+        return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    }
+    // Önceki yarım yazımdan kalan geçici dosya.
+    if fs::symlink_metadata(tmp).is_ok_and(|m| m.is_file()) {
+        fs::remove_file(tmp)?;
+    }
+    let result = (|| {
+        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        if let Ok(meta) = fs::metadata(target) {
+            fs::set_permissions(tmp, meta.permissions())?;
+        }
+        fs::rename(tmp, target)
+    })();
+    if result.is_err() && fs::symlink_metadata(tmp).is_ok_and(|m| m.is_file()) {
+        let _ = fs::remove_file(tmp);
+    }
+    result
 }
