@@ -94,6 +94,8 @@ export const tr = {
     signOut: "Bütün sitelerden çıkış yapılır.",
   },
   apps: {
+    elapsed: "Geçen süre",
+    stopWaiting: "Beklemeyi bırak",
     list: "Kurulu uygulamalar",
     none: "Kurulu uygulama bulunamadı.",
     loading: "Uygulamalar yükleniyor",

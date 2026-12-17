@@ -83,6 +83,8 @@ export const en: Dict = {
     signOut: "You will be signed out of every site.",
   },
   apps: {
+    elapsed: "Time elapsed",
+    stopWaiting: "Stop waiting",
     list: "Installed apps",
     none: "No installed apps were found.",
     loading: "Loading apps",

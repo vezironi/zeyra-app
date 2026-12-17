@@ -161,3 +161,24 @@ test("liste gelene kadar iskelet satırlar gösterilir", async () => {
   expect(screen.queryByRole("status", { name: "Uygulamalar yükleniyor" })).toBeNull();
   expect(rows()).toHaveLength(3);
 });
+
+test("beklerken geçen süre görünür ve bekleme bırakılabilir", async () => {
+  const m = mockApi();
+  await go(m);
+  m.stillInstalled.mockResolvedValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  const remove = within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" });
+  vi.useFakeTimers();
+  fireEvent.click(remove);
+  await act(async () => {
+    for (let n = 0; n < 42; n++) await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByText("0:42")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Beklemeyi bırak" }));
+  const calls = m.stillInstalled.mock.calls.length;
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  expect(m.stillInstalled.mock.calls.length).toBe(calls);
+  expect(screen.getByText("Deneme hâlâ kurulu görünüyor.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Yeniden kontrol et" })).toBeInTheDocument();
+  expect(screen.queryByText("0:52")).toBeNull();
+});

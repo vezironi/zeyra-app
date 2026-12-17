@@ -372,4 +372,4 @@ dialog .notice { color: var(--amber); }
 .lead .read-progress { margin-top: 8px; justify-items: start; }
 .read-progress small { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .read-progress .meter i { transition: none; } }
-
+.elapsed { color: var(--fg-3); font-variant-numeric: tabular-nums; }
