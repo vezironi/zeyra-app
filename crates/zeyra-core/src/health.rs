@@ -106,7 +106,9 @@ impl App {
         // Her program için en çok bellek kullanan sürecin dosyası; simgesi buradan okunur.
         let mut exes: std::collections::HashMap<String, (u64, std::path::PathBuf)> =
             std::collections::HashMap::new();
-        for p in sys.processes().values() {
+        // Linux iş parçacıklarını da görev olarak verir; program listesine yalnızca süreçler girer.
+        let processes = || sys.processes().values().filter(|p| p.thread_kind().is_none());
+        for p in processes() {
             let name = p.name().to_string_lossy();
             let key = name
                 .strip_suffix(".exe")
@@ -123,6 +125,7 @@ impl App {
         let samples = sys
             .processes()
             .values()
+            .filter(|p| p.thread_kind().is_none())
             .map(|p| Sample {
                 name: p.name().to_string_lossy().into_owned(),
                 memory: p.memory(),

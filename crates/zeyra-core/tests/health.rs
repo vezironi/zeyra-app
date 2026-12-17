@@ -54,3 +54,21 @@ fn real_system_is_read() {
     let cpu = a.health().cpu.expect("ikinci örnekte işlemci bilinir");
     assert!((0.0..=100.0).contains(&cpu), "{cpu}");
 }
+
+#[test]
+fn threads_are_not_listed_as_programs() {
+    // Linux'ta her iş parçacığı ayrı bir görev gibi görünür; program listesine yalnızca süreçler girer.
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let worker = std::thread::Builder::new().name("zeyrathreadx".into()).spawn(move || rx.recv()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let a = App::open(
+        dir.path(),
+        Box::new(FakeTrash::new(dir.path())),
+        Box::new(zeyra_core::safety::SafetyPolicy::for_current_user),
+    )
+    .unwrap();
+    let names: Vec<String> = a.health().programs.into_iter().map(|p| p.name).collect();
+    drop(tx);
+    worker.join().unwrap().ok();
+    assert!(!names.iter().any(|n| n == "zeyrathreadx"), "{names:?}");
+}

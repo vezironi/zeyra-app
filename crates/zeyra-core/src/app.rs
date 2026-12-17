@@ -88,7 +88,7 @@ pub fn disks() -> Vec<DiskView> {
     let home = dirs::home_dir().and_then(|h| dunce::canonicalize(h).ok()).unwrap_or_default();
     let mut found: Vec<(usize, DiskView)> = list
         .iter()
-        .filter(|d| d.total_space() > 0 && is_user_disk(d.mount_point(), d.file_system()))
+        .filter(|d| d.total_space() > 0 && is_user_disk(d.mount_point(), d.file_system(), d.is_read_only()))
         .map(|d| {
             let mount = d.mount_point();
             let holds_home = if home.starts_with(mount) { mount.components().count() } else { 0 };
@@ -118,15 +118,17 @@ pub fn disks() -> Vec<DiskView> {
 }
 
 /// Açılış bölümü, Snap paketi veya bellekte duran dosya sistemi değil mi?
-fn is_user_disk(mount: &Path, file_system: &std::ffi::OsStr) -> bool {
+/// Salt okunur bağlamalar (WSL çekirdek başlıkları, CD/DVD) da dışarıda: temizlenemez, doluluk uyarısı anlamsızdır.
+fn is_user_disk(mount: &Path, file_system: &std::ffi::OsStr, read_only: bool) -> bool {
     let virtual_fs =
         ["squashfs", "tmpfs", "overlay", "efivarfs", "nfs", "nfs4", "cifs", "smb3", "9p", "davfs"];
     // rclone gibi bulut bağlantıları; okumak dosyaları indirirdi. NTFS `fuseblk` olarak görünür.
     let remote = file_system.to_string_lossy().starts_with("fuse.");
-    cfg!(windows)
-        || !(remote
-            || virtual_fs.iter().any(|f| file_system == *f)
-            || ["/boot", "/snap", "/var/lib", "/run/snapd"].iter().any(|p| mount.starts_with(p)))
+    !read_only
+        && (cfg!(windows)
+            || !(remote
+                || virtual_fs.iter().any(|f| file_system == *f)
+                || ["/boot", "/snap", "/var/lib", "/run/snapd"].iter().any(|p| mount.starts_with(p))))
 }
 
 /// Süren bir taramanın bileti; yenisi başlayınca iptal olur.
@@ -371,5 +373,21 @@ impl App {
     /// Yalnızca dosya yöneticisinde göstermek için.
     pub fn item_path(&self, scan: &str, id: &str) -> Option<PathBuf> {
         lock(&self.engine).item_path(scan, id)
+    }
+}
+
+#[cfg(test)]
+mod disk_filter {
+    use super::is_user_disk;
+    use std::ffi::OsStr;
+    use std::path::Path;
+
+    #[test]
+    fn read_only_mounts_are_not_user_disks() {
+        // WSL'nin çekirdek başlıkları ya da bir CD/DVD: temizlenemez, doluluk uyarısı anlamsız.
+        assert!(!is_user_disk(Path::new("/usr/src/linux-headers"), OsStr::new("ext4"), true));
+        assert!(!is_user_disk(Path::new(r"E:\"), OsStr::new("UDF"), true));
+        assert!(is_user_disk(Path::new("/"), OsStr::new("ext4"), false));
+        assert!(is_user_disk(Path::new(r"C:\"), OsStr::new("NTFS"), false));
     }
 }
