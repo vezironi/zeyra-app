@@ -29,4 +29,8 @@ lowSpacePercent: number,
 /**
  * Virüs tanımları bundan eskiyse (gün) uyarı.
  */
-definitionsMaxDays: number, };
+definitionsMaxDays: number, 
+/**
+ * Yeni sürüm açılışta kendiliğinden indirilip kurulsun.
+ */
+autoUpdate: boolean, };

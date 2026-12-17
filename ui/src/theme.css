@@ -397,3 +397,9 @@ nav button small.count { min-width: 18px; padding: 0 6px; border-radius: 999px; 
 .disk-group h2 { font-size: 13px; font-weight: 600; color: var(--fg-3); padding-left: 4px; }
 .file-disk { margin-left: 6px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; color: var(--fg-2); background: var(--subtle); }
 
+/* Güncelleme bildirimi: sağ altta, geri al bildirimiyle üst üste binmez. */
+.toast.update { left: auto; right: 22px; transform: none; min-width: 0; animation-name: update-in; }
+@keyframes update-in { from { opacity: 0; transform: translateY(10px); } }
+.toast.update[data-at="failed"] b { color: var(--amber); }
+.coffee { display: inline-flex; align-items: center; gap: 6px; }
+

@@ -27,6 +27,8 @@ import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
 import { useShortcuts } from "./useShortcuts";
 import { useStatus } from "./useStatus";
+import { useUpdate } from "./useUpdate";
+import { UpdateNotice } from "./components/UpdateNotice";
 
 const SCREEN_KEY = "zeyra.screen";
 
@@ -86,6 +88,7 @@ export function App() {
   const care = useCare(c, f, d);
   const status = useStatus(settings?.onboarded ?? false);
   useShortcuts(setScreen, settings?.onboarded ?? false);
+  const update = useUpdate(settings?.onboarded ?? false, settings?.autoUpdate ?? true);
   // Bakım kalıntıları da arar; özetteki sayı rozeti günceller.
   const careLeft = care.summary?.leftovers?.count;
   const { onLeftovers } = status;
@@ -205,9 +208,10 @@ export function App() {
               {screen === "apps" && <Apps onLeftovers={status.onLeftovers} />}
               {screen === "privacy" && <Privacy onSecurity={status.onSecurity} />}
               {screen === "history" && <History />}
-              {screen === "settings" && <Settings value={settings} onSave={change} />}
+              {screen === "settings" && <Settings value={settings} onSave={change} onInstall={(u) => void update.install(u)} />}
             </div>
             {host.view}
+            <UpdateNotice u={update} />
           </ToastContext>
         </main>
       </div>

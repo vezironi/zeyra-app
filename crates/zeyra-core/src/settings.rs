@@ -36,6 +36,8 @@ pub struct Settings {
     pub low_space_percent: u8,
     /// Virüs tanımları bundan eskiyse (gün) uyarı.
     pub definitions_max_days: u32,
+    /// Yeni sürüm açılışta kendiliğinden indirilip kurulsun.
+    pub auto_update: bool,
 }
 
 /// Eski ayar dosyasında olmayan alanlar bugünkü davranışla açılır.
@@ -51,6 +53,7 @@ impl Default for Settings {
             scan_on_start: true,
             low_space_percent: 10,
             definitions_max_days: 7,
+            auto_update: true,
         }
     }
 }

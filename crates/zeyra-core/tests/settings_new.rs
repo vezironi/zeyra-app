@@ -25,6 +25,7 @@ fn old_settings_file_gets_defaults() {
         (100, true, 10, 7)
     );
     assert_eq!(s.excluded.len(), 1, "eski ayarlar korunur");
+    assert!(s.auto_update, "otomatik güncelleme varsayılan açık");
     assert_eq!(Settings::default().large_threshold_mb, 100);
 }
 

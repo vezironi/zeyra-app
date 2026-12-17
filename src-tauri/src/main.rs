@@ -18,6 +18,11 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Ayarlar > Hakkında: destek bağlantısı ve yayınlar sayfası (izinler capabilities'te).
+        .plugin(tauri_plugin_opener::init())
+        // Güncellemeler: imzalı yayınlar, `tauri.conf.json` > plugins.updater.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // Pencerenin boyutu ve yeri kapanınca saklanır, açılınca geri gelir.
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {

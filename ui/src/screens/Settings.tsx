@@ -4,7 +4,9 @@ import type { Theme } from "../bindings/Theme";
 import { useEffect, useRef, useState } from "react";
 import { Select } from "../components/Select";
 import { Switch } from "../components/Switch";
+import { Coffee } from "lucide-react";
 import { toCoreError, useI18n } from "../i18n";
+import { appVersion, COFFEE_URL, findUpdate, openLink, type FoundUpdate } from "../updater";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const LARGE_MB = [50, 100, 500, 1024];
@@ -14,7 +16,16 @@ const DEFINITION_DAYS = [3, 7, 14];
 const SAVED_MS = 1500;
 
 /** `onSave` kaydedilince `true` döner. */
-export function Settings({ value, onSave }: { value: Values; onSave: (v: Values) => Promise<boolean> }) {
+export function Settings({
+  value,
+  onSave,
+  onInstall,
+}: {
+  value: Values;
+  onSave: (v: Values) => Promise<boolean>;
+  /** Bulunan sürümü kurar; ilerleme sağ alttaki bildirimde görünür. */
+  onInstall?: (u: FoundUpdate) => void;
+}) {
   const { t, size } = useI18n();
   const [selfStart, setSelfStart] = useState<boolean | null>(null);
   const [selfBusy, setSelfBusy] = useState(false);
@@ -171,7 +182,83 @@ export function Settings({ value, onSave }: { value: Values; onSave: (v: Values)
         value={value.excluded}
         onChange={(excluded) => onChange({ ...value, excluded })}
       />
+      <About autoUpdate={value.autoUpdate} onAuto={(autoUpdate) => onChange({ ...value, autoUpdate })} onInstall={onInstall} />
     </div>
+  );
+}
+
+type Check =
+  | { at: "idle" | "checking" | "current" | "unsupported" }
+  | { at: "found"; update: FoundUpdate }
+  | { at: "failed"; error: string };
+
+/** Sürüm, güncelleme denetimi ve gönüllü destek. */
+function About(props: { autoUpdate: boolean; onAuto: (on: boolean) => void; onInstall?: (u: FoundUpdate) => void }) {
+  const { t } = useI18n();
+  const [version, setVersion] = useState("");
+  const [check, setCheck] = useState<Check>({ at: "idle" });
+  useEffect(() => {
+    appVersion().then(setVersion, () => {});
+  }, []);
+  async function run() {
+    setCheck({ at: "checking" });
+    try {
+      const u = await findUpdate();
+      setCheck(u === "unsupported" ? { at: "unsupported" } : u ? { at: "found", update: u } : { at: "current" });
+    } catch (e) {
+      setCheck({ at: "failed", error: String(e) });
+    }
+  }
+  const status =
+    check.at === "checking"
+      ? t.settings.checking
+      : check.at === "current"
+        ? t.settings.upToDate
+        : check.at === "unsupported"
+          ? t.settings.devBuild
+          : check.at === "found"
+            ? t.update.ready(check.update.version)
+            : check.at === "failed"
+              ? t.settings.checkFailed(check.error)
+              : null;
+  return (
+    <section aria-label={t.settings.about}>
+      <h2>{t.settings.about}</h2>
+      <div className="box form">
+        <div>
+          <span>
+            <b>{version ? t.settings.version(version) : "Zeyra"}</b>
+            {status && <small aria-live="polite">{status}</small>}
+          </span>
+          {check.at === "found" ? (
+            <button className="primary" onClick={() => props.onInstall?.(check.update)}>
+              {t.update.install}
+            </button>
+          ) : (
+            <button className="plain" disabled={check.at === "checking"} onClick={() => void run()}>
+              {t.settings.check}
+            </button>
+          )}
+        </div>
+        <div>
+          <span>
+            <b>{t.settings.autoUpdate}</b>
+            <small>{t.settings.autoUpdateText}</small>
+          </span>
+          <Switch label={t.settings.autoUpdate} checked={props.autoUpdate} onChange={props.onAuto} />
+        </div>
+        <div>
+          <span>
+            <b>{t.settings.support}</b>
+            <small>{t.settings.supportText}</small>
+          </span>
+          <button className="plain coffee" onClick={() => void openLink(COFFEE_URL)}>
+            <Coffee size={15} aria-hidden="true" />
+            {t.settings.coffee}
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 

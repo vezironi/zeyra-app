@@ -22,6 +22,7 @@ export const settings: Settings = {
   scanOnStart: true,
   lowSpacePercent: 10,
   definitionsMaxDays: 7,
+  autoUpdate: true,
 };
 
 export const item = (o: Partial<ItemView> & { id: string }): ItemView => ({
