@@ -9,6 +9,7 @@ import type { DiskUsage } from "./bindings/DiskUsage";
 import type { DiskView } from "./bindings/DiskView";
 import type { CoreError } from "./bindings/CoreError";
 import type { Duplicates } from "./bindings/Duplicates";
+import type { Health } from "./bindings/Health";
 import type { LargeFiles } from "./bindings/LargeFiles";
 import type { MapPick } from "./bindings/MapPick";
 import type { MapView } from "./bindings/MapView";
@@ -19,6 +20,7 @@ import type { RestoreResult } from "./bindings/RestoreResult";
 import type { ScanEvent } from "./bindings/ScanEvent";
 import type { Settings } from "./bindings/Settings";
 import type { Startup } from "./bindings/Startup";
+import type { StartupItem } from "./bindings/StartupItem";
 
 export type ScanDone = { scanId: string } | { error: CoreError };
 
@@ -54,6 +56,11 @@ export const api = {
   clean: (scanId: string, itemIds: string[]) => invoke<CleanReport>("clean", { scanId, itemIds }),
   /** Güncel Temizlik taramasındaki bütün Güvenli öğeler; listeyi çekirdek seçer. */
   cleanSafe: (scanId: string) => invoke<CleanReport>("clean_safe", { scanId }),
+  health: () => invoke<Health>("health"),
+  openTaskManager: () => invoke<void>("open_task_manager"),
+  startupItems: () => invoke<StartupItem[]>("startup_items"),
+  /** Yalnızca son listedeki öğe; değişmişse `itemChanged` hatası gelir. */
+  setStartup: (id: string, enabled: boolean) => invoke<StartupItem>("set_startup", { id, enabled }),
   careSummary: () => invoke<CareSummary>("care_summary"),
   cleanSystemPackages: (scanId: string, itemId: string) =>
     invoke<number>("clean_system_packages", { scanId, itemId }),

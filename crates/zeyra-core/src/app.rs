@@ -10,6 +10,7 @@ use crate::rules;
 use crate::safety::SafetyPolicy;
 use crate::scan::{run_scan, CancelToken, KnownDirs, ScanContext, ScanEvent};
 use crate::settings::{set_aside, Settings};
+use crate::startup::{StartupBackend, StartupItem};
 use crate::trash::TrashBackend;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,9 @@ pub struct App {
     pub(crate) measuring: Mutex<()>,
     /// Bilgisayar Sağlığı'nın son örneği; işlemci oranı bir öncekine göre hesaplanır.
     pub(crate) system: Mutex<Option<sysinfo::System>>,
+    pub(crate) startup_items: Box<dyn StartupBackend>,
+    /// Arayüze verilen son başlangıç listesi; değiştirme yalnızca bundaki öğelere yapılır.
+    pub(crate) startup_listing: Mutex<Vec<StartupItem>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -190,6 +194,8 @@ impl App {
             usage_path: data_dir.join("disks.json"),
             measuring: Mutex::default(),
             system: Mutex::default(),
+            startup_items: crate::startup::default_backend(),
+            startup_listing: Mutex::default(),
         })
     }
 

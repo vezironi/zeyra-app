@@ -31,3 +31,8 @@ test("güvenli olanları taşırken öğe listesi gönderilmez", async () => {
   await api.cleanSafe("s1");
   expect(vi.mocked(invoke).mock.lastCall).toEqual(["clean_safe", { scanId: "s1" }]);
 });
+
+test("başlangıç öğesi kimlikle değiştirilir", async () => {
+  await api.setStartup("x", false);
+  expect(vi.mocked(invoke).mock.lastCall).toEqual(["set_startup", { id: "x", enabled: false }]);
+});
