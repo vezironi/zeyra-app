@@ -147,7 +147,16 @@ export function App() {
             {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
             {screen === "large" && <LargeFiles f={f} />}
             {screen === "duplicates" && <Duplicates f={f} />}
-            {screen === "home" && <Home c={c} care={care} d={d} onGo={setScreen} />}
+            {screen === "home" && <Home
+                c={c}
+                care={care}
+                d={d}
+                onGo={setScreen}
+                onMap={(m) => {
+                  setMount(m);
+                  setScreen("map");
+                }}
+              />}
             {screen === "health" && <Health />}
             {screen === "apps" && <Apps />}
             {screen === "privacy" && <Privacy />}

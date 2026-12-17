@@ -113,9 +113,9 @@ nav.trail button:last-child { margin-top: 0; }
 .alert .link { color: inherit; font-weight: 600; }
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
 .card { display: flex; flex-direction: column; }
-.card.wide { grid-column: 1 / -1; }
+.card.wide, .cards > .disks.wide { grid-column: 1 / -1; }
+.cards > .disks { margin: 0; }
 .card .row b, .card .row h3.name, .card .row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .mini.disk-cols { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 24px; padding-bottom: 14px; }
 .card .row.last-move { padding: 4px 14px 14px; }
 .card .row.last-move .actions { display: flex; gap: 8px; }
 .card .row.last-move .actions .buttons { margin: 0; }

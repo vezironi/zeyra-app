@@ -12,17 +12,24 @@ import type { Screen } from "../components/Sidebar";
 import { CategoryTile } from "../components/Tile";
 import { useI18n } from "../i18n";
 import type { CareState } from "../useCare";
-import type { CleanupState } from "../useCleanup";
+import { totalBytes, type CleanupState } from "../useCleanup";
 import { diskName, type DisksState } from "../useDisks";
 import { useIcons } from "../useIcons";
 import { movedRecords } from "./History";
+import { Disk, diskOf } from "./Overview";
 import { describeCheck } from "./Privacy";
 
 /** Diskte bundan az boş yer kalınca uyarılır. */
 const LOW_FREE = 0.1;
 
 /** Bütün sayfaların özeti. Hafif okumalar yapar; hiçbir şey taşımaz, ağır tarama başlatmaz. */
-export function Home(props: { c: CleanupState; care: CareState; d: DisksState; onGo: (s: Screen) => void }) {
+export function Home(props: {
+  c: CleanupState;
+  care: CareState;
+  d: DisksState;
+  onGo: (s: Screen) => void;
+  onMap: (mount: string) => void;
+}) {
   const { t, size, date } = useI18n();
   const { c, care, d } = props;
   const [health, setHealth] = useState<Health | null>(null);
@@ -111,28 +118,19 @@ export function Home(props: { c: CleanupState; care: CareState; d: DisksState; o
         )}
 
         <div className="cards">
-          <Card wide title={t.home.disks} link={t.nav.map} onGo={() => props.onGo("map")}>
-            <div className="mini disk-cols">
-              {(d.disks ?? []).map((x) => (
-                <div key={x.mount}>
-                  <p>
-                    <b>{diskName(x)}</b>
-                    <span>
-                      <b>{size(x.freeBytes)}</b> {t.overview.free(size(x.totalBytes))}
-                    </span>
-                  </p>
-                  <div className="bar" aria-hidden="true">
-                    {(d.usage[x.mount]?.parts ?? [{ kind: "other", bytes: x.totalBytes - x.freeBytes }])
-                      .filter((p) => p.kind !== "unmeasured")
-                      .map((p) => (
-                        <i key={p.kind} data-kind={p.kind} style={{ flexGrow: p.bytes }} />
-                      ))}
-                    <i className="free" style={{ flexGrow: x.freeBytes }} />
-                  </div>
-                </div>
+          {(d.disks?.length ?? 0) > 0 && (
+            <ul className="box disks wide" aria-label={t.home.disks}>
+              {d.disks!.map((x) => (
+                <Disk
+                  key={x.mount}
+                  disk={x}
+                  usage={d.usage[x.mount]}
+                  canFree={totalBytes(c.items.filter((i) => diskOf(i, d.disks!) === x))}
+                  onMap={() => props.onMap(x.mount)}
+                />
               ))}
-            </div>
-          </Card>
+            </ul>
+          )}
 
           <Card title={t.health.busiest} link={t.nav.health} onGo={() => props.onGo("health")}>
             {busiest.map((p) => (
