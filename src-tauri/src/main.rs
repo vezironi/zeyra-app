@@ -52,6 +52,7 @@ fn main() {
             commands::duplicates,
             commands::map_list,
             commands::map_pick,
+            commands::move_warnings,
             commands::map_reveal,
             commands::start_scan,
             commands::cancel_scan,

@@ -115,6 +115,7 @@ fn engine_cleans_and_restores_with_real_trash() {
         home: d.clone(),
         app_data: vec![],
         user_roots: vec![],
+        programs: vec![],
         excluded: vec![],
     };
     let mut e = Engine::new(policy, Box::new(SystemTrash::new()), history);

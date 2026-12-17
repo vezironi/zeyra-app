@@ -26,6 +26,9 @@ export function Dialog(props: { title: string; onCancel: () => void; children: R
 export function ConfirmDialog(props: {
   title: string;
   text: string;
+  /** Seçilen yerin yolu. */
+  path?: string;
+  warnings?: string[];
   cancel: string;
   confirm: string;
   /** Geri alınamayan işlem. */
@@ -37,6 +40,12 @@ export function ConfirmDialog(props: {
   const used = useRef(false);
   return (
     <Dialog title={props.title} onCancel={props.onCancel}>
+      {props.path && <p className="path">{props.path}</p>}
+      {props.warnings?.map((w) => (
+        <p key={w} className="notice">
+          {w}
+        </p>
+      ))}
       <p>{props.text}</p>
       <div className="buttons end">
         <button className="plain" autoFocus onClick={props.onCancel}>

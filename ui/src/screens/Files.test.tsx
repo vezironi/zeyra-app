@@ -40,6 +40,7 @@ function mockFiles() {
     duplicates: vi.spyOn(api, "duplicates").mockResolvedValue({ scanId: "D", groups: [] }),
     mapList: vi.spyOn(api, "mapList"),
     mapPick: vi.spyOn(api, "mapPick"),
+    warnings: vi.spyOn(api, "moveWarnings").mockResolvedValue([]),
     indexDone: () => act(async () => indexDone()),
     dupDone: (ok = true) => act(async () => dupDone(ok)),
   };
@@ -80,6 +81,7 @@ test("büyük dosyalar: türe göre süzer ve süzgeç dışındaki seçim taş�
   await user.click(screen.getByRole("option", { name: "Arşivler" }));
   expect(screen.queryByText("film.mkv")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+  await screen.findByRole("dialog");
   expect(dialog().getByText("1 öğe, 1,0 GB çöpe taşınsın mı?")).toBeInTheDocument();
   await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
   expect(m.clean).toHaveBeenCalledWith("L", ["yedek.zip"]);
@@ -132,9 +134,9 @@ const view = (over: Partial<MapView> = {}): MapView => ({
   trail: [{ id: 0, name: "C:\\" }],
   bytes: 10 * GB,
   entries: [
-    { id: "1-0", dir: 4, name: "Foto", bytes: 6 * GB, kind: null, protected: false },
-    { id: "1-1", dir: 5, name: "Windows", bytes: 3 * GB, kind: null, protected: true },
-    { id: "1-2", dir: null, name: "a.zip", bytes: GB, kind: "archives", protected: false },
+    { id: "1-0", dir: 4, name: "Foto", bytes: 6 * GB, kind: null, protected: false, unreadable: false },
+    { id: "1-1", dir: 5, name: "Windows", bytes: 3 * GB, kind: null, protected: true, unreadable: false },
+    { id: "1-2", dir: null, name: "a.zip", bytes: GB, kind: "archives", protected: false, unreadable: false },
   ],
   restCount: 0,
   restBytes: 0,
@@ -180,4 +182,75 @@ test("genel bakıştaki disk haritayı açar", async () => {
   await user.click(await screen.findByRole("button", { name: "Oyunlar (D:) haritasını aç" }));
   await m.indexDone();
   await waitFor(() => expect(m.mapList).toHaveBeenCalledWith("D:\\", 0));
+});
+
+test("kopyalar: tarihler eşitse kopya adı taşıyan değil özgün ad kalır", async () => {
+  const m = mockFiles();
+  const same = ["Foto (1).jpg", "Foto - Kopya.jpg", "Foto.jpg"].map((n) => file(n, { modified: 5 }));
+  m.duplicates.mockResolvedValue({ scanId: "D", groups: [{ bytesEach: GB, files: same }] });
+  const user = await go("Kopyalar");
+  await m.indexDone();
+  await m.dupDone();
+  for (const name of ["En eskisi kalsın", "En yenisi kalsın"]) {
+    await user.click(await screen.findByRole("button", { name }));
+    expect(box("Foto.jpg")).not.toBeChecked();
+    expect(box("Foto (1).jpg")).toBeChecked();
+    expect(box("Foto - Kopya.jpg")).toBeChecked();
+  }
+});
+
+test("kopyalar: toplu seçim ekranda olmayan grupları seçmez ve sayı söylenir", async () => {
+  const m = mockFiles();
+  const groups = Array.from({ length: 103 }, (_, i) => group(`a${i}`, `b${i}`));
+  m.duplicates.mockResolvedValue({ scanId: "D", groups });
+  const user = await go("Kopyalar");
+  await m.indexDone();
+  await m.dupDone();
+  await user.click(await screen.findByRole("button", { name: "En eskisi kalsın" }));
+  expect(screen.getByText("100 öğe,")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "3 grup daha var, devamını göster" }));
+  expect(box("a102")).not.toBeChecked();
+});
+
+test("taşımadan önce uyarılar onayda görünür", async () => {
+  const m = mockFiles();
+  m.mapList.mockResolvedValue(view());
+  m.mapPick.mockResolvedValue({ scanId: "M", item: item({ id: "z", label: "Foto", displayPath: "C:\\Foto" }) });
+  m.warnings.mockResolvedValue(["program", "synced", "noCopyLeft"]);
+  const user = await go("Disk Haritası");
+  await m.indexDone();
+  await user.click(await screen.findByRole("button", { name: "Çöpe taşı: Foto" }));
+  await screen.findByRole("dialog");
+  expect(m.warnings).toHaveBeenCalledWith("M", ["z"]);
+  expect(dialog().getByText("C:\\Foto")).toBeInTheDocument();
+  expect(dialog().getByText(/çalışan bir program var/)).toBeInTheDocument();
+  expect(dialog().getByText(/diğer cihazlarından da silinir/)).toBeInTheDocument();
+  expect(dialog().getByText(/kopyası kalmayacak/)).toBeInTheDocument();
+});
+
+test("okunamayan klasör gizlenmez", async () => {
+  const m = mockFiles();
+  m.mapList.mockResolvedValue(
+    view({ entries: [{ id: "1-0", dir: 4, name: "Kapalı", bytes: 0, kind: null, protected: false, unreadable: true }] }),
+  );
+  await go("Disk Haritası");
+  await m.indexDone();
+  expect(await screen.findByText("Okunamadı")).toBeInTheDocument();
+});
+
+test("geri alınca taşındı başlığı kalkar, yer açmayan taşıma da söylenir", async () => {
+  const m = mockFiles();
+  m.largeFiles.mockResolvedValue({ scanId: "L", files: [file("film.mkv")] });
+  m.clean.mockResolvedValue({ ...moved("film.mkv"), trashedBytes: 0 });
+  m.restore.mockResolvedValue([{ record: 1, displayPath: "x", outcome: { kind: "restored" } }]);
+  const user = await go("Büyük Dosyalar");
+  await m.indexDone();
+  await user.click(await screen.findByRole("checkbox", { name: "film.mkv" }));
+  await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+  await screen.findByRole("dialog");
+  await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
+  expect(await screen.findByText("1 öğe çöpe taşındı")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Geri al" }));
+  expect(await screen.findByText("1 öğe geri alındı.")).toBeInTheDocument();
+  expect(screen.queryByText("1 öğe çöpe taşındı")).toBeNull();
 });

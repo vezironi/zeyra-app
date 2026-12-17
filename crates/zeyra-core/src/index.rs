@@ -2,8 +2,10 @@
 //! kullanıcının büyükçe dosyaları. Dosya içeriği okunmaz; yalnızca yer, uzantı ve
 //! dizin listesindeki boyut kullanılır.
 use crate::platform;
+use crate::safety::{walk_tree, HOME_FOLDERS};
 use crate::scan::CancelToken;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -67,6 +69,8 @@ pub struct FileRec {
     pub kind: UsageKind,
     /// Bir yazılım projesinin içinde; oradaki kopyalar kasıtlıdır.
     pub in_project: bool,
+    /// Gizli bir klasörün içinde.
+    pub hidden: bool,
 }
 
 pub type DirId = u32;
@@ -78,8 +82,10 @@ struct Node {
     /// Klasörün doğrudan içindeki dosyalar; gezi bitince altındakiler de eklenir.
     bytes: u64,
     dirs: std::ops::Range<DirId>,
-    /// Kendisi ya da altındaki bir klasör oyun kitaplığı.
+    /// Kendisi ya da altındaki bir klasör kurulu program veya oyun kitaplığı.
     programs: bool,
+    /// Kendisi okunamadı.
+    unreadable: bool,
 }
 
 /// Klasör ağacı. Kök, diskin kendisidir ve kimliği 0'dır.
@@ -100,6 +106,9 @@ impl Tree {
     }
     pub fn holds_programs(&self, id: DirId) -> bool {
         self.nodes[id as usize].programs
+    }
+    pub fn unreadable(&self, id: DirId) -> bool {
+        self.nodes[id as usize].unreadable
     }
     pub fn parent(&self, id: DirId) -> Option<DirId> {
         (id != 0).then(|| self.nodes[id as usize].parent)
@@ -132,6 +141,12 @@ impl Tree {
         }
         Some((at, true))
     }
+    /// Geri gelen yerin boyutunu üst klasörlere ekler.
+    pub fn grow(&mut self, id: DirId, bytes: u64) {
+        for d in self.trail(id) {
+            self.nodes[d as usize].bytes += bytes;
+        }
+    }
     /// Çöpe giden yerin boyutunu üst klasörlerden düşer.
     pub fn shrink(&mut self, id: DirId, bytes: u64) {
         for d in self.trail(id) {
@@ -148,6 +163,20 @@ pub struct DiskIndex {
     pub files: Vec<FileRec>,
 }
 
+struct OnDrop<F: Fn()>(F);
+impl<F: Fn()> Drop for OnDrop<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
+/// Üst klasörlerden miras kalan durum.
+#[derive(Clone, Copy, Default)]
+struct Place {
+    in_project: bool,
+    hidden: bool,
+}
+
 struct Walk<'a> {
     mount: &'a Path,
     home: &'a Path,
@@ -155,6 +184,7 @@ struct Walk<'a> {
     totals: [AtomicU64; KINDS.len()],
     nodes: Mutex<Vec<Node>>,
     files: Mutex<Vec<FileRec>>,
+    main_folders: Vec<PathBuf>,
 }
 
 /// `mount` diskini gezer. İptalde `None`. `progress` yarım saniyede bir ara sonuç alır.
@@ -164,7 +194,14 @@ pub fn index_disk(
     cancel: &CancelToken,
     progress: &(dyn Fn(Vec<UsagePart>) + Sync),
 ) -> Option<DiskIndex> {
-    let root = Node { name: mount.as_os_str().to_owned(), parent: 0, bytes: 0, dirs: 0..0, programs: false };
+    let root = Node {
+        name: mount.as_os_str().to_owned(),
+        parent: 0,
+        bytes: 0,
+        dirs: 0..0,
+        programs: false,
+        unreadable: false,
+    };
     let walk = Walk {
         mount,
         home,
@@ -172,6 +209,7 @@ pub fn index_disk(
         totals: Default::default(),
         nodes: Mutex::new(vec![root]),
         files: Mutex::default(),
+        main_folders: main_folders(home),
     };
     let done = AtomicBool::new(false);
     // Bilgisayar kullanılabilir kalsın diye çekirdeklerin yarısı.
@@ -186,9 +224,12 @@ pub fn index_disk(
                 }
             }
         });
-        pool.scope(|s| walk.dir(0, mount.to_path_buf(), None, false, s));
-        done.store(true, Relaxed);
-        reporter.thread().unpark();
+        // Gezi paniklese bile raporlayan durmalı; yoksa beklenir ve ölçüm kilitli kalır.
+        let _stop = OnDrop(|| {
+            done.store(true, Relaxed);
+            reporter.thread().unpark();
+        });
+        pool.scope(|s| walk.dir(0, mount.to_path_buf(), None, Place::default(), s));
     });
     if cancel.is_cancelled() {
         return None;
@@ -220,14 +261,17 @@ impl Walk<'_> {
         id: DirId,
         dir: PathBuf,
         kind: Option<UsageKind>,
-        in_project: bool,
+        place: Place,
         scope: &rayon::Scope<'s>,
     ) {
         if self.cancel.is_cancelled() {
             return;
         }
         // Okunamayan klasör atlanır; payı `Unmeasured` içinde görünür.
-        let Ok(entries) = std::fs::read_dir(&dir) else { return };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            lock(&self.nodes)[id as usize].unreadable = true;
+            return;
+        };
         let mut files = Vec::new();
         let mut dirs = Vec::new();
         for entry in entries.flatten() {
@@ -238,16 +282,17 @@ impl Walk<'_> {
             if meta.is_file() {
                 files.push((entry.path(), meta));
             } else if meta.is_dir() && !platform::is_other_disk(&entry.path(), &meta) {
-                dirs.push(entry.file_name());
+                dirs.push((entry.file_name(), platform::is_hidden(&meta)));
             }
         }
-        let kind = kind.or_else(|| self.is_portable_program(&dir, &files).then_some(Apps));
+        let kind = kind.or_else(|| self.is_portable_program(&dir, &files, &dirs).then_some(Apps));
 
         // Proje işareti bulunan klasörün bütün altı projedir.
-        let in_project = in_project
+        let in_project = place.in_project
             || (!self.is_top_folder(&dir)
-                && (dirs.iter().any(|d| d == ".git")
+                && (dirs.iter().any(|(d, _)| d == ".git")
                     || files.iter().any(|(p, _)| p.file_name().is_some_and(is_project_file))));
+        let place = Place { in_project, ..place };
 
         let mut own = 0;
         let mut kept = Vec::new();
@@ -267,6 +312,7 @@ impl Walk<'_> {
                     modified: meta.modified().ok(),
                     kind: file_kind,
                     in_project,
+                    hidden: place.hidden,
                 });
             }
         }
@@ -278,30 +324,44 @@ impl Walk<'_> {
             let first = nodes.len() as DirId;
             nodes[id as usize].bytes = own;
             nodes[id as usize].dirs = first..first + dirs.len() as DirId;
-            nodes.extend(dirs.iter().map(|n| {
-                let programs = GAME_LIBRARIES.contains(&n.to_string_lossy().to_lowercase().as_str());
-                Node { name: n.clone(), parent: id, bytes: 0, dirs: 0..0, programs }
+            nodes.extend(dirs.iter().map(|(name, _)| Node {
+                name: name.clone(),
+                parent: id,
+                bytes: 0,
+                dirs: 0..0,
+                // Derleme çıktısındaki `AppData` benzeri adlar bir şey anlatmaz.
+                programs: kind != Some(Developer) && is_program_dir(&dir.join(name)),
+                unreadable: false,
             }));
             first
         };
-        for (child, name) in (first..).zip(dirs) {
+        for (child, (name, hidden)) in (first..).zip(dirs) {
+            let hidden = place.hidden || hidden || name.to_string_lossy().starts_with('.');
+            let place = Place { hidden, ..place };
             let path = dir.join(&name);
             let kind = self.dir_kind(&path, &name, kind);
-            scope.spawn(move |s| self.dir(child, path, kind, in_project, s));
+            scope.spawn(move |s| self.dir(child, path, kind, place, s));
         }
     }
 
     /// Disk kökü, ev klasörü veya İndirilenler gibi bir ana klasör mü?
     fn is_top_folder(&self, dir: &Path) -> bool {
-        dir == self.mount || dir == self.home || dir.parent() == Some(self.home)
+        dir == self.mount || dir == self.home || self.main_folders.iter().any(|m| m == dir)
     }
 
-    /// Kurulum gerektirmeyen program: `.exe` ile `.dll` yan yana. İndirilenler gibi
+    /// Kurulum gerektirmeyen program. İndirilenler gibi
     /// kullanıcının ana klasörleri öyle görünse de program değildir.
-    fn is_portable_program(&self, dir: &Path, files: &[(PathBuf, std::fs::Metadata)]) -> bool {
-        let has =
-            |ext: &str| files.iter().any(|(p, _)| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)));
-        cfg!(windows) && !self.is_top_folder(dir) && has("exe") && has("dll")
+    fn is_portable_program(
+        &self,
+        dir: &Path,
+        files: &[(PathBuf, std::fs::Metadata)],
+        dirs: &[(OsString, bool)],
+    ) -> bool {
+        !self.is_top_folder(dir)
+            && looks_like_program(
+                files.iter().filter_map(|f| f.0.file_name()),
+                dirs.iter().map(|d| d.0.as_os_str()),
+            )
     }
 
     fn dir_kind(&self, path: &Path, name: &OsStr, inherited: Option<UsageKind>) -> Option<UsageKind> {
@@ -312,7 +372,8 @@ impl Walk<'_> {
         }
         let parent = path.parent();
         if parent == Some(self.mount) {
-            if let Some(kind) = root_kind(&name) {
+            // Fedora Atomic: ev klasörü /var/home altındadır.
+            if let Some(kind) = root_kind(&name).filter(|_| !self.home.starts_with(path)) {
                 return Some(kind);
             }
         }
@@ -326,7 +387,8 @@ impl Walk<'_> {
             return inherited;
         }
         match name.as_str() {
-            n if GAME_LIBRARIES.contains(&n) => Some(Apps),
+            _ if is_program_dir(path) && name != "appdata" => Some(Apps),
+            "appdata" if cfg!(windows) => Some(AppData),
             "node_modules" | ".git" | ".venv" | "venv" | "__pycache__" | ".gradle" => Some(Developer),
             "target" if path.with_file_name("Cargo.toml").is_file() => Some(Developer),
             _ => None,
@@ -352,26 +414,110 @@ fn is_project_file(name: &OsStr) -> bool {
         "pom.xml",
         "build.gradle",
         "fxmanifest.lua",
+        "requirements.txt",
+        "CMakeLists.txt",
+        ".git",
     ]
     .iter()
     .any(|p| name == *p)
+        || Path::new(name)
+            .extension()
+            .is_some_and(|e| ["sln", "csproj", "vcxproj", "uproject", "xcodeproj"].iter().any(|x| e == *x))
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Kurulu program, oyun veya sistem klasörünün içi mi? Oradan tek tek silmek programı
-/// bozar; kaldırma Uygulamalar'ın işidir.
-pub fn in_program_area(mount: &Path, path: &Path) -> bool {
+/// Kurulu program, oyun, sistem veya kullanıcı profili alanı mı? Oradan tek tek silmek
+/// programı bozar; kaldırma Uygulamalar'ın işidir.
+pub fn in_program_area(mount: &Path, home: &Path, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(mount) else { return true };
-    if rel.components().count() == 1 && is_system_file(path) {
+    let names: Vec<String> = rel.iter().map(|n| n.to_string_lossy().to_lowercase()).collect();
+    let Some(first) = names.first() else { return true };
+    // Profil klasörlerinin kendisi; içindeki dosyalar seçilebilir.
+    let profiles = if cfg!(windows) { "users" } else { "home" };
+    if (names.len() == 1 && is_system_file(path)) || (names.len() <= 2 && first == profiles) {
         return true;
     }
-    let names = rel.iter().map(|n| n.to_string_lossy().to_lowercase());
-    names
-        .enumerate()
-        .any(|(i, n)| (i == 0 && root_kind(&n).is_some()) || GAME_LIBRARIES.contains(&n.as_str()))
+    if root_kind(first).is_some()
+        && !(home.starts_with(mount.join(rel.iter().next().unwrap_or_default())) && path.starts_with(home))
+    {
+        return true;
+    }
+    path.ancestors().take(names.len()).any(is_program_dir)
+}
+
+/// Adından tanınan kurulu program alanı, hangi diskte ve derinlikte olursa olsun.
+fn is_program_dir(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    if PROGRAM_DIRS.contains(&name.as_str()) {
+        return true;
+    }
+    // "windows" adı projelerde de geçer (Flutter); gerçek kurulumda System32 vardır.
+    cfg!(windows)
+        && (["program files", "program files (x86)", "appdata"].contains(&name.as_str())
+            || (name == "windows" && path.join("System32").is_dir()))
+}
+
+/// Geliştirici klasörü: içindeki program dosyaları derleme çıktısıdır, yeniden üretilir.
+fn is_build_output(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default();
+    ["node_modules", "target", ".git", "venv", ".venv", "bin", "obj"].iter().any(|n| name == *n)
+}
+
+/// Klasörün şu anki halinde kurulu program alanı var mı? Dizin eskimiş olabilir.
+pub fn holds_program_dir(path: &Path) -> bool {
+    let mut found = false;
+    let _ = walk_tree(path, &mut |p, meta| {
+        found |= meta.is_dir() && is_program_dir(p);
+        !found && meta.is_dir() && !is_build_output(p)
+    });
+    found
+}
+
+/// Klasörde, derleme çıktısı dışında, kurulum gerektirmeyen bir program var mı?
+pub fn holds_portable_program(path: &Path) -> bool {
+    let mut names: HashMap<PathBuf, (Vec<OsString>, Vec<OsString>)> = HashMap::new();
+    let _ = walk_tree(path, &mut |p, meta| {
+        if let (Some(dir), Some(name)) = (p.parent(), p.file_name()) {
+            let entry = names.entry(dir.to_owned()).or_default();
+            if meta.is_dir() { &mut entry.1 } else { &mut entry.0 }.push(name.to_owned());
+        }
+        !is_build_output(p)
+    });
+    names.values().any(|(files, dirs)| {
+        looks_like_program(files.iter().map(OsString::as_os_str), dirs.iter().map(OsString::as_os_str))
+    })
+}
+
+/// `.exe` ile yanında onun kitaplığı, veri dosyası veya veri klasörü.
+fn looks_like_program<'a>(
+    files: impl Iterator<Item = &'a OsStr>,
+    dirs: impl Iterator<Item = &'a OsStr>,
+) -> bool {
+    let files: Vec<String> = files.map(|f| f.to_string_lossy().to_lowercase()).collect();
+    let programs: Vec<&str> = files.iter().filter_map(|f| f.strip_suffix(".exe")).collect();
+    if !cfg!(windows) || programs.is_empty() {
+        return false;
+    }
+    files.iter().any(|f| f.ends_with(".dll") || f.ends_with(".pak"))
+        || dirs.map(|d| d.to_string_lossy().to_lowercase()).any(|d| {
+            programs.contains(&d.as_str())
+                || ["engine", "binaries", "content", "bin", "data"].contains(&d.as_str())
+        })
+}
+
+fn main_folders(home: &Path) -> Vec<PathBuf> {
+    let known = [
+        dirs::document_dir(),
+        dirs::picture_dir(),
+        dirs::desktop_dir(),
+        dirs::download_dir(),
+        dirs::audio_dir(),
+        dirs::video_dir(),
+    ];
+    HOME_FOLDERS.iter().map(|n| home.join(n)).chain(known.into_iter().flatten()).collect()
 }
 
 /// Diskin kökündeki sanal bellek ve uyku dosyaları.
@@ -380,8 +526,30 @@ fn is_system_file(path: &Path) -> bool {
     cfg!(windows) && ["pagefile.sys", "hiberfil.sys", "swapfile.sys"].contains(&name.as_str())
 }
 
-const GAME_LIBRARIES: [&str; 6] =
-    ["steamapps", "epic games", "riot games", "xboxgames", "gog games", "gog galaxy"];
+const PROGRAM_DIRS: [&str; 22] = [
+    "steamapps",
+    "epic games",
+    "riot games",
+    "xboxgames",
+    "gog games",
+    "gog galaxy",
+    "ea games",
+    "origin games",
+    "ubisoft",
+    "ubisoft game launcher",
+    "battle.net",
+    "rockstar games",
+    "windowsapps",
+    "wpsystem",
+    "msys64",
+    "cygwin64",
+    "scoop",
+    "anaconda3",
+    "miniconda3",
+    "xampp",
+    "wamp64",
+    "inetpub",
+];
 
 /// Diskin kökündeki klasörler.
 fn root_kind(name: &str) -> Option<UsageKind> {

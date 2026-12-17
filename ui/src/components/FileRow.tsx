@@ -37,12 +37,12 @@ export function FileRow(props: {
 }
 
 /** Seçimin toplamı ve taşıma düğmesi. */
-export function SelectionBar(props: { bytes: number; disabled: boolean; onMove: () => void }) {
+export function SelectionBar(props: { count: number; bytes: number; disabled: boolean; onMove: () => void }) {
   const { t, size } = useI18n();
   return (
     <footer className="bar-bottom">
       <span role="status">
-        {t.cleanup.selected} <b>{size(props.bytes)}</b>
+        {t.cleanup.selected} {props.count > 0 && <span>{t.cleanup.items(props.count)},</span>} <b>{size(props.bytes)}</b>
       </span>
       <button className="primary" disabled={props.disabled} onClick={props.onMove}>
         {t.cleanup.move}

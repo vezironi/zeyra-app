@@ -20,12 +20,8 @@ pub fn find(
     for f in files.into_iter().filter(|f| f.len > 0) {
         by_size.entry(f.len).or_default().push(f);
     }
-    let candidates: Vec<Vec<FileRec>> = by_size
-        .into_values()
-        .filter(|g| g.len() > 1)
-        .map(without_hard_links)
-        .filter(|g| g.len() > 1)
-        .collect();
+    let candidates: Vec<Vec<FileRec>> =
+        by_size.into_values().filter(|g| g.len() > 1).map(distinct_files).filter(|g| g.len() > 1).collect();
 
     // Diski boğmamak için az iş parçacığı; mekanik diskte fazlası yavaşlatır.
     let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build().ok()?;
@@ -63,7 +59,7 @@ fn split(
                 if cancel.is_cancelled() {
                     break;
                 }
-                if let Some(h) = hash(&f).ok().filter(|_| unchanged(&f)) {
+                if let Some(h) = unchanged(&f).then(|| hash(&f).ok()).flatten().filter(|_| unchanged(&f)) {
                     by_hash.entry(h).or_default().push(f);
                 }
             }
@@ -73,20 +69,21 @@ fn split(
     (!cancel.is_cancelled()).then_some(out)
 }
 
+/// Dizin eskimiş olabilir; açmadan önce ve okuduktan sonra bakılır. Buluta kaldırılmış
+/// dosyayı açmak indirmeyi başlatırdı.
 fn unchanged(f: &FileRec) -> bool {
-    std::fs::symlink_metadata(&f.path)
-        .is_ok_and(|m| m.is_file() && m.len() == f.len && m.modified().ok() == f.modified)
+    std::fs::symlink_metadata(&f.path).is_ok_and(|m| {
+        m.is_file() && m.len() == f.len && m.modified().ok() == f.modified && !platform::is_cloud_only(&m)
+    })
 }
 
-/// Aynı dosyanın ikinci adı kopya değildir; silinmesi yer açmaz.
-fn without_hard_links(group: Vec<FileRec>) -> Vec<FileRec> {
+/// Aynı dosyaya giden ikinci ad ya da yol kopya değildir: hard link veya iki yere bağlı
+/// disk. Kimliği okunamayan dosyanın gerçekten ayrı olduğu bilinemez; dışarıda kalır.
+fn distinct_files(group: Vec<FileRec>) -> Vec<FileRec> {
     let mut seen = HashSet::new();
     group
         .into_iter()
-        .filter(|f| {
-            let link = std::fs::symlink_metadata(&f.path).ok().and_then(|m| platform::hard_link(&f.path, &m));
-            link.is_none_or(|l| seen.insert(l.id))
-        })
+        .filter(|f| platform::file_identity(&f.path).is_some_and(|i| seen.insert(i.id)))
         .collect()
 }
 

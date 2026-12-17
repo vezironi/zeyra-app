@@ -145,3 +145,35 @@ fn downloads_with_installers_is_not_a_program() {
     }
     assert_eq!(index_disk(&root, &home, &CancelToken::new(), &|_| {}).unwrap().files.len(), 3);
 }
+
+#[test]
+fn project_or_program_directly_in_home_is_recognised() {
+    let (_d, root) = disk();
+    let home = root.join("ev/ben");
+    big(&root, "ev/ben/site/public/logo.png");
+    put(&root, "ev/ben/site/package.json");
+    big(&root, "ev/ben/dal/a.png");
+    fs::write(root.join("ev/ben/dal/.git"), "gitdir: x").unwrap();
+    big(&root, "ev/ben/Downloads/a.png");
+    put(&root, "ev/ben/Downloads/package.json");
+    if cfg!(windows) {
+        for f in [
+            "ev/ben/conda/p.exe",
+            "ev/ben/conda/p.dll",
+            "ev/ben/conda/veri.zip",
+            "O/Oyun.exe",
+            "O/Oyun/Content/a.pak",
+        ] {
+            big(&root, f);
+        }
+    }
+    let mut files: Vec<_> = index_disk(&root, &home, &CancelToken::new(), &|_| {})
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|f| (f.path.parent().unwrap().file_name().unwrap().to_string_lossy().into_owned(), f.in_project))
+        .collect();
+    files.sort();
+    let want = [("Downloads", false), ("dal", true), ("public", true)];
+    assert_eq!(files, want.map(|(n, p)| (n.to_string(), p)));
+}

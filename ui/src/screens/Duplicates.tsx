@@ -13,6 +13,13 @@ import { toggled } from "./LargeFiles";
 const PAGE = 100;
 const waste = (g: DuplicateGroup) => g.bytesEach * (g.files.length - 1);
 
+/** Kopyalamak çoğu zaman tarihi korur; tarih eşitse kopya adı taşımayan özgün sayılır. */
+const COPY_NAME = /( \(\d+\)|[ _-]+(kopya|copy)( ?\(?\d+\)?)?)(\.[^.]*)?$|^copy of /i;
+function original(a: FileView, b: FileView): boolean {
+  const copies = [a, b].map((x) => COPY_NAME.test(x.name));
+  return copies[0] !== copies[1] ? !copies[0] : a.name.length + a.folder.length < b.name.length + b.folder.length;
+}
+
 export function Duplicates({ f }: { f: FilesState }) {
   const { t, size } = useI18n();
   const [found, setFound] = useState<Found | null>(null);
@@ -40,12 +47,12 @@ export function Duplicates({ f }: { f: FilesState }) {
   const groups = duplicates.at === "ready" ? (found?.groups ?? []) : [];
   const chosen = groups.flatMap((g) => g.files).filter((x) => selected.has(x.id));
 
-  /** Her grupta `better` olanı bırakır, kalanını seçer. */
+  /** Ekrandaki her grupta `better` olanı bırakır, kalanını seçer. Görünmeyen gruba dokunmaz. */
   const keep = (better: (a: FileView, b: FileView) => boolean) =>
     setSelected(
       new Set(
-        groups.flatMap((g) => {
-          const stays = g.files.reduce((best, x) => (better(x, best) ? x : best));
+        groups.slice(0, limit).flatMap((g) => {
+          const stays = g.files.reduce((best, x) => (better(x, best) || (x.modified === best.modified && original(x, best)) ? x : best));
           return g.files.filter((x) => x !== stays).map((x) => x.id);
         }),
       ),
@@ -125,6 +132,7 @@ export function Duplicates({ f }: { f: FilesState }) {
       </div>
       {groups.length > 0 && (
         <SelectionBar
+          count={chosen.length}
           bytes={totalBytes(chosen)}
           disabled={moving.busy || chosen.length === 0}
           onMove={() =>

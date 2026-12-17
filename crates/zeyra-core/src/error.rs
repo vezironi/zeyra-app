@@ -21,6 +21,8 @@ pub enum CoreError {
     NotAllowed,
     #[error("contains files that exist only in the cloud")]
     CloudOnly,
+    #[error("part of this folder cannot be read")]
+    PartlyUnreadable,
     #[error("cancelled")]
     Cancelled,
     #[error("history file is damaged")]

@@ -57,7 +57,7 @@ export const tr = {
   files: {
     reading: "Diskler okunuyor",
     readingText: "Yarım dakika kadar sürebilir. Bu sırada başka ekranlara geçebilirsin.",
-    largeText: "Çok yer kaplayan kendi dosyaların.",
+    largeText: "Çok yer kaplayan dosyalar. Sistem ve kurulu program klasörleri listelenmez.",
     total: (n: number, size: string) => `${n} dosya, ${size}`,
     noLarge: "Bu süzgeçlere uyan büyük dosya yok.",
     kind: "Tür",
@@ -80,7 +80,14 @@ export const tr = {
     disk: "Disk",
     place: "Konum",
     contents: "İçindekiler",
-    protected: "Korunuyor: sistem, program veya ayar klasörü. Buradan taşınamaz.",
+    protected: "Korunuyor, buradan taşınamaz.",
+    unreadable: "Okunamadı",
+    movedItems: (n: number) => `${n} öğe çöpe taşındı`,
+    warning: {
+      program: "İçinde çalışan bir program var. Taşırsan program açılmaz.",
+      synced: "Bu yer eşitleniyor. Taşırsan buluttan ve diğer cihazlarından da silinir.",
+      noCopyLeft: "Seçtiklerin gidince bu dosyalardan en az birinin kopyası kalmayacak.",
+    },
     rest: (n: number, size: string) => `${n} küçük öğe daha, ${size}`,
     emptyFolder: "Bu klasörde yer kaplayan bir şey yok.",
     openHere: "Dosya yöneticisinde aç",
@@ -232,6 +239,8 @@ export const tr = {
         return `${bin("Geri Dönüşüm Kutusu", "Çöp")} okunamıyor. Geri alma çalışmayacağı için hiçbir şey taşınmadı.`;
       case "notAllowed":
         return "Bu yer korunuyor, buradan taşınamaz.";
+      case "partlyUnreadable":
+        return "Klasörün bir kısmı okunamıyor. İçinde ne olduğu bilinmediği için taşınmadı.";
       case "cloudOnly":
         return "İçinde yalnızca bulutta duran dosyalar var. Taşımak onları indirebileceği için dokunulmadı.";
       case "cancelled":

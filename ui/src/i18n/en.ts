@@ -47,7 +47,7 @@ export const en: Dict = {
   files: {
     reading: "Reading your disks",
     readingText: "This can take about half a minute. You can use other screens meanwhile.",
-    largeText: "Your own files that take up a lot of space.",
+    largeText: "Files that take up a lot of space. System and installed program folders are left out.",
     total: (n, size) => `${n === 1 ? "1 file" : `${n} files`}, ${size}`,
     noLarge: "No large files match these filters.",
     kind: "Type",
@@ -70,7 +70,14 @@ export const en: Dict = {
     disk: "Disk",
     place: "Location",
     contents: "Contents",
-    protected: "Protected: a system, program or settings folder. It can't be moved from here.",
+    protected: "Protected, can't be moved from here.",
+    unreadable: "Unreadable",
+    movedItems: (n) => `${items(n)} moved to trash`,
+    warning: {
+      program: "There is a working program inside. It won't open if you move it.",
+      synced: "This place is synced. Moving it also deletes it from the cloud and your other devices.",
+      noCopyLeft: "At least one of these files will have no copy left once your selection is gone.",
+    },
     rest: (n, size) => `${n} more small items, ${size}`,
     emptyFolder: "Nothing in this folder takes up space.",
     openHere: "Open in file manager",
@@ -221,6 +228,8 @@ export const en: Dict = {
         return `The ${bin()} can't be read. Undo would not work, so nothing was moved.`;
       case "notAllowed":
         return "This place is protected and can't be moved from here.";
+      case "partlyUnreadable":
+        return "Part of this folder can't be read. It was left alone because its contents are unknown.";
       case "cloudOnly":
         return "It contains files that exist only in the cloud. Moving them could download them, so it was left alone.";
       case "cancelled":

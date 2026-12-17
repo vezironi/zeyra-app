@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::reveal_item_in_dir;
 use zeyra_core::app::{App, DiskView, OperationView, Startup};
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
-use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView};
+use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView, MoveWarning};
 use zeyra_core::index::DiskUsage;
 use zeyra_core::settings::Settings;
 use zeyra_core::CoreError;
@@ -125,6 +125,11 @@ pub fn map_list(app: State<App>, mount: String, dir: u32) -> Res<MapView> {
 #[tauri::command(async)]
 pub fn map_pick(app: State<App>, id: String) -> Res<MapPick> {
     app.map_pick(&id)
+}
+
+#[tauri::command(async)]
+pub fn move_warnings(app: State<App>, scan_id: String, item_ids: Vec<String>) -> Vec<MoveWarning> {
+    app.move_warnings(&scan_id, &item_ids)
 }
 
 #[tauri::command(async)]

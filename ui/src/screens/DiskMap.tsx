@@ -53,7 +53,7 @@ export function DiskMap(props: { f: FilesState; d: DisksState; mount: string | n
     setError(null);
     try {
       const { scanId, item } = await api.mapPick(e.id);
-      moving.ask({ scanId, ids: [item.id], title: t.files.confirmOne(item.label, size(item.bytes)) });
+      moving.ask({ scanId, ids: [item.id], title: t.files.confirmOne(item.label, size(item.bytes)), path: item.displayPath });
     } catch (err) {
       setError(t.error(toCoreError(err)));
       load();
@@ -98,7 +98,7 @@ export function DiskMap(props: { f: FilesState; d: DisksState; mount: string | n
                   <span>
                     <b>{e.name}</b>
                   </span>
-                  <em>{size(e.bytes)}</em>
+                  <em>{e.unreadable && e.bytes === 0 ? t.files.unreadable : size(e.bytes)}</em>
                   {e.dir !== null && <ChevronRight size={15} aria-hidden="true" />}
                 </Opener>
                 {e.protected ? (

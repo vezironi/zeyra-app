@@ -258,7 +258,9 @@ dialog { margin: auto; border: 0; border-radius: 14px; padding: 20px; width: min
 dialog:focus-visible { outline: none; border-radius: 14px; }
 dialog::backdrop { background: rgb(0 0 0 / 0.22); backdrop-filter: blur(3px); }
 dialog h2 { font-size: 16px; letter-spacing: -0.01em; text-wrap: balance; }
-dialog > p { margin: 6px 0 18px; }
+dialog > p { margin: 6px 0 12px; }
+dialog > .buttons { margin-top: 18px; }
+dialog .notice { color: var(--amber); }
 
 @media (max-width: 1040px) { .window { grid-template-columns: 190px minmax(0, 1fr); } .panes { grid-template-columns: 310px minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { *:not(.spinner) { transition: none !important; animation: none !important; } }

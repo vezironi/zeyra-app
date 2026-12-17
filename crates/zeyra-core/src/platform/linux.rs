@@ -15,6 +15,27 @@ pub fn disk_usage(_path: &Path, meta: &Metadata) -> u64 {
     meta.blocks() * 512
 }
 
+/// Dosyanın diskteki kimliği: hangi yoldan bakılırsa bakılsın aynıdır.
+pub fn file_identity(path: &Path) -> Option<HardLink> {
+    let meta = path.symlink_metadata().ok()?;
+    Some(HardLink { id: (meta.dev(), meta.ino()), links: meta.nlink() })
+}
+
+/// Aynı dosya sistemi iki yere bağlıysa ikisinde de aynıdır.
+pub fn volume_id(mount: &Path) -> Option<String> {
+    mount.metadata().ok().map(|m| m.dev().to_string())
+}
+
+/// Linux'ta gizlilik addadır; çağıran ayrıca bakar.
+pub fn is_hidden(_meta: &Metadata) -> bool {
+    false
+}
+
+/// Programlar sistem klasörlerindedir; ayrı bir liste gerekmez.
+pub fn installed_locations() -> Vec<PathBuf> {
+    Vec::new()
+}
+
 pub fn hard_link(_path: &Path, meta: &Metadata) -> Option<HardLink> {
     (meta.nlink() > 1).then(|| HardLink { id: (meta.dev(), meta.ino()), links: meta.nlink() })
 }

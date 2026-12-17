@@ -21,8 +21,26 @@ pub struct SafetyPolicy {
     pub home: PathBuf,
     pub app_data: Vec<PathBuf>,
     pub user_roots: Vec<PathBuf>,
+    /// Kurulu programların klasörleri; gezilerek seçilenlere kapalıdır.
+    pub programs: Vec<PathBuf>,
     pub excluded: Vec<PathBuf>,
 }
+
+/// Ev klasöründeki ana klasörler: içleri kullanıcının, kendileri korunur.
+pub(crate) const HOME_FOLDERS: [&str; 12] = [
+    "Documents",
+    "Pictures",
+    "Desktop",
+    "Downloads",
+    "Music",
+    "Videos",
+    "Saved Games",
+    "Contacts",
+    "Favorites",
+    "Links",
+    "Searches",
+    "3D Objects",
+];
 
 /// Karşılaştırılabilir yol: Windows'ta harf büyüklüğü ve `\\?\` öneki fark yaratmaz.
 #[derive(Debug, PartialEq, Eq)]
@@ -83,15 +101,20 @@ impl SafetyPolicy {
         .into_iter()
         .flatten()
         .collect();
-        let names = ["Documents", "Pictures", "Desktop", "Downloads", "Music", "Videos"];
-        user_roots.extend(names.map(|n| home.join(n)));
+        user_roots.extend(HOME_FOLDERS.map(|n| home.join(n)));
         user_roots.extend(
             ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
                 .iter()
                 .filter_map(std::env::var_os)
                 .map(PathBuf::from),
         );
-        Self { system, app_data: platform::app_data_dirs(&home), home, user_roots, excluded }
+        // Bozuk kayıt diskin tamamını ya da ev klasörünü gösterebilir; o zaman her şey kilitlenirdi.
+        let programs = platform::installed_locations()
+            .into_iter()
+            .filter(|p| p.is_absolute() && p.components().count() > 2)
+            .filter(|p| !std::iter::once(&home).chain(&user_roots).any(|d| Key::new(d).within(&Key::new(p))))
+            .collect();
+        Self { system, app_data: platform::app_data_dirs(&home), home, user_roots, programs, excluded }
     }
 
     /// `path` bu araçla silinebilir mi?
@@ -108,6 +131,7 @@ impl SafetyPolicy {
             home: keys(&self.home),
             app_data: all(&self.app_data),
             user_roots: all(&self.user_roots),
+            programs: all(&self.programs),
             excluded: all(&self.excluded),
         }
     }
@@ -120,6 +144,7 @@ pub struct Checker {
     home: Vec<Key>,
     app_data: Vec<Vec<Key>>,
     user_roots: Vec<Vec<Key>>,
+    programs: Vec<Vec<Key>>,
     excluded: Vec<Vec<Key>>,
 }
 
@@ -161,6 +186,7 @@ impl Checker {
         let blocked = contains(&self.home)
             || self.user_roots.iter().any(|d| contains(d))
             || self.app_data.iter().any(|d| contains(d) || (tool == Tool::Browse && inside(d)))
+            || (tool == Tool::Browse && self.programs.iter().any(|d| contains(d) || inside(d)))
             || self.system.iter().any(|d| contains(d) || inside_system(d))
             || self.excluded.iter().any(|d| contains(d) || inside(d));
         if blocked {

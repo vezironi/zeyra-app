@@ -91,6 +91,7 @@ export function LargeFiles({ f }: { f: FilesState }) {
       </div>
       {index === "ready" && found && (
         <SelectionBar
+          count={chosen.length}
           bytes={totalBytes(chosen)}
           disabled={moving.busy || chosen.length === 0}
           onMove={() =>

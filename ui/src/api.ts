@@ -11,6 +11,7 @@ import type { Duplicates } from "./bindings/Duplicates";
 import type { LargeFiles } from "./bindings/LargeFiles";
 import type { MapPick } from "./bindings/MapPick";
 import type { MapView } from "./bindings/MapView";
+import type { MoveWarning } from "./bindings/MoveWarning";
 import type { OperationView } from "./bindings/OperationView";
 import type { PurgeReport } from "./bindings/PurgeReport";
 import type { RestoreResult } from "./bindings/RestoreResult";
@@ -41,6 +42,8 @@ export const api = {
   onDuplicatesDone: (f: (found: boolean) => void) => listen<boolean>("duplicates://done", (e) => f(e.payload)),
   mapList: (mount: string, dir: number) => invoke<MapView>("map_list", { mount, dir }),
   mapPick: (id: string) => invoke<MapPick>("map_pick", { id }),
+  moveWarnings: (scanId: string, itemIds: string[]) =>
+    invoke<MoveWarning[]>("move_warnings", { scanId, itemIds }),
   mapReveal: (id: string) => invoke<void>("map_reveal", { id }),
   startScan: () => {
     currentScan = Math.max(Date.now(), currentScan + 1);

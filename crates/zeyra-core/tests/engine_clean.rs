@@ -200,3 +200,30 @@ fn scans_of_different_tools_live_side_by_side() {
     r.engine.clean(&cleanup, &[item(&a).id], &mut |_, _| {}).unwrap();
     assert!(!a.exists() && !b.exists());
 }
+
+#[test]
+fn the_same_file_under_another_path_does_not_count_as_a_copy() {
+    let mut r = rig();
+    let real = r.w.file("gercek/a", "aynı");
+    link_dir(real.parent().unwrap(), &r.w.home.join("baska"));
+    let items = vec![
+        ScanItem { group: Some(1), ..item(&real) },
+        ScanItem { group: Some(1), ..item(&r.w.home.join("baska/a")) },
+    ];
+    let scan = r.engine.register_scan(items.clone());
+    let rep = r.engine.clean(&scan, &[items[0].id.clone()], &mut |_, _| {}).unwrap();
+    assert_eq!(rep.results[0].outcome, Outcome::Skipped(Reason::LastCopy));
+    assert!(real.exists());
+}
+
+#[test]
+fn installed_program_folder_is_protected_for_browsing() {
+    use zeyra_core::safety::Tool;
+    let r = rig();
+    let f = r.w.file("Programlar/X/x.bin", "x");
+    let mut p = r.w.policy();
+    p.programs = vec![f.parent().unwrap().to_path_buf()];
+    assert_eq!(p.check(&f, Tool::Browse), Err(Reason::Protected));
+    assert_eq!(p.check(&r.w.home.join("Programlar"), Tool::Browse), Err(Reason::Protected));
+    assert_eq!(p.check(&f, Tool::Cleanup), Ok(()));
+}

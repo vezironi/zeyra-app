@@ -2,6 +2,7 @@
 use crate::error::CoreError;
 use crate::history::{History, Record, RecordState};
 use crate::model::{Category, ItemId, ItemResult, OpId, Outcome, Reason, ScanId, ScanItem};
+use crate::platform;
 use crate::rules::syspkg::PkgCache;
 use crate::rules::{is_running, running_processes};
 use crate::safety::{fingerprint, resolve, revalidate, same_path, SafetyPolicy};
@@ -139,6 +140,12 @@ impl Engine {
         id
     }
 
+    /// Taramadaki seçili öğeler; tarama eskiyse boş.
+    pub fn items(&self, scan: &str, ids: &[ItemId]) -> Vec<ScanItem> {
+        let scan = self.scans.iter().find(|s| s.id == scan);
+        scan.map(|s| s.items.iter().filter(|i| ids.contains(&i.id)).cloned().collect()).unwrap_or_default()
+    }
+
     pub fn item_path(&self, scan: &str, id: &str) -> Option<PathBuf> {
         let scan = self.scans.iter().find(|s| s.id == scan)?;
         scan.items.iter().find(|i| i.id == id).map(|i| i.path.clone())
@@ -182,9 +189,11 @@ impl Engine {
         let total = selected.len();
         let mut trashed = Vec::new();
         let mut moved: HashSet<&str> = HashSet::new();
+        let mut moved_files: HashSet<(u64, u64)> = HashSet::new();
         let mut trashed_bytes = 0;
         for (n, (item, record)) in selected.iter().zip(&op.records).enumerate() {
-            let outcome = if item.group.is_some() && !another_copy_stays(item, &items, &moved) {
+            let identity = item.group.and_then(|_| platform::file_identity(&item.path)).map(|i| i.id);
+            let outcome = if item.group.is_some() && !another_copy_stays(item, &items, &moved, &moved_files) {
                 Outcome::Skipped(Reason::LastCopy)
             } else {
                 self.move_to_trash(item, record.id, &quotas)
@@ -194,6 +203,7 @@ impl Engine {
                     trashed_bytes += item.fingerprint.bytes;
                     trashed.push((record.id, resolve(&item.path)));
                     moved.insert(item.id.as_str());
+                    moved_files.extend(identity);
                 }
                 Outcome::Skipped(r) => self.mark(record.id, RecordState::Skipped, r),
                 Outcome::Failed(r) => self.mark(record.id, RecordState::Failed, r),
@@ -446,11 +456,20 @@ impl Engine {
 }
 
 /// Grupta, taşınmamış ve taramadan beri değişmemiş başka bir kopya var mı?
-fn another_copy_stays(item: &ScanItem, all: &[ScanItem], moved: &HashSet<&str>) -> bool {
+/// Aynı dosyaya başka yoldan bakmak kopya değildir; kimlik okunamıyorsa hayır sayılır.
+fn another_copy_stays(
+    item: &ScanItem,
+    all: &[ScanItem],
+    moved: &HashSet<&str>,
+    moved_files: &HashSet<(u64, u64)>,
+) -> bool {
+    let Some(own) = platform::file_identity(&item.path) else { return false };
     all.iter().any(|o| {
         o.group == item.group
             && o.id != item.id
             && !moved.contains(o.id.as_str())
+            && platform::file_identity(&o.path)
+                .is_some_and(|i| i.id != own.id && !moved_files.contains(&i.id))
             && fingerprint(&o.path).is_ok_and(|now| now == o.fingerprint)
     })
 }

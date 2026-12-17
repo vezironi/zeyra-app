@@ -16,6 +16,7 @@ fn rec(p: &Path) -> FileRec {
         modified: m.modified().ok(),
         kind: UsageKind::Photos,
         in_project: false,
+        hidden: false,
     }
 }
 

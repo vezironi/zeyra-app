@@ -41,6 +41,7 @@ impl World {
             home: self.home.clone(),
             app_data: vec![self.appdata.clone()],
             user_roots: vec![self.home.join("Documents")],
+            programs: vec![],
             excluded: vec![self.excluded.clone()],
         }
     }

@@ -2,10 +2,13 @@
 //! silme yine `Engine::clean` üzerinden, tarama ve öğe kimliğiyle yapılır.
 use crate::app::{lock, App, DiskView};
 use crate::duplicates;
-use crate::engine::{CleanReport, ScanSlot};
+use crate::engine::{CleanReport, RestoreOutcome, RestoreResult, ScanSlot};
 use crate::error::CoreError;
-use crate::index::{extension_kind, in_program_area, DirId, DiskIndex, DiskUsage, FileRec, UsageKind};
-use crate::model::{Category, ItemView, Outcome, Safety, ScanId, ScanItem};
+use crate::index::{
+    extension_kind, holds_portable_program, holds_program_dir, in_program_area, DirId, DiskIndex, DiskUsage,
+    FileRec, UsageKind,
+};
+use crate::model::{Category, ItemId, ItemKind, ItemView, Outcome, Safety, ScanId, ScanItem};
 use crate::safety::{fingerprint, Checker, Tool};
 use crate::scan::CancelToken;
 use serde::Serialize;
@@ -99,6 +102,8 @@ pub struct MapEntry {
     pub kind: Option<UsageKind>,
     /// Sistem, program veya ayar klasörü; buradan taşınamaz.
     pub protected: bool,
+    /// İçi okunamadı; boyutu bilinmiyor.
+    pub unreadable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -138,7 +143,7 @@ fn item(
     {
         return None;
     }
-    let item = scan_item(&f.path, category, group)?;
+    let item = scan_item(&f.path, category, group).filter(|i| i.fingerprint.cloud_only == 0)?;
     let view = FileView {
         id: item.id.clone(),
         name: item.label.clone(),
@@ -175,10 +180,6 @@ fn is_content(kind: UsageKind) -> bool {
     matches!(kind, Documents | Photos | Videos | Music | Archives)
 }
 
-fn is_hidden(mount: &str, path: &Path) -> bool {
-    path.strip_prefix(mount).is_ok_and(|rel| rel.iter().any(|n| n.to_string_lossy().starts_with('.')))
-}
-
 impl App {
     pub(crate) fn store_index(&self, mount: &str, index: DiskIndex) {
         lock(&self.files.indexes).insert(mount.to_owned(), index);
@@ -210,12 +211,9 @@ impl App {
         std::mem::replace(&mut *lock(&self.files.cancel), cancel.clone()).cancel();
         let excluded = self.startup().settings.excluded;
         let files: Vec<FileRec> = lock(&self.files.indexes)
-            .iter()
-            .flat_map(|(mount, i)| {
-                i.files
-                    .iter()
-                    .filter(move |f| is_content(f.kind) && !f.in_project && !is_hidden(mount, &f.path))
-            })
+            .values()
+            .flat_map(|i| &i.files)
+            .filter(|f| is_content(f.kind) && !f.in_project && !f.hidden)
             .filter(|f| !excluded.iter().any(|e| f.path.starts_with(e)))
             .cloned()
             .collect();
@@ -240,7 +238,11 @@ impl App {
             if found.len() > 1 {
                 let (group_items, files): (Vec<_>, Vec<FileView>) = found.into_iter().unzip();
                 items.extend(group_items);
-                groups.push(DuplicateGroup { bytes_each: files[0].bytes, files });
+                groups.push(DuplicateGroup {
+                    // Hard link'i olan kopya yer açmaz görünür; grubun boyutu en büyüğüdür.
+                    bytes_each: files.iter().map(|f| f.bytes).max().unwrap_or(0),
+                    files,
+                });
             }
         }
         Duplicates { scan_id: lock(&self.engine).register_scan_in(ScanSlot::Duplicates, items), groups }
@@ -256,10 +258,11 @@ impl App {
             return Err(CoreError::ScanExpired);
         }
         let path = tree.path(dir);
+        let home = policy.home.clone();
         let mut found: Vec<(PathBuf, MapEntry)> = Vec::new();
         for d in tree.dirs(dir) {
             let path = path.join(tree.name(d));
-            if tree.bytes(d) > 0 && path.symlink_metadata().is_ok() {
+            if (tree.bytes(d) > 0 || tree.unreadable(d)) && path.symlink_metadata().is_ok() {
                 let name = tree.name(d).to_string_lossy().into_owned();
                 let protected = tree.holds_programs(d);
                 let entry = MapEntry {
@@ -269,6 +272,7 @@ impl App {
                     bytes: tree.bytes(d),
                     kind: None,
                     protected,
+                    unreadable: tree.unreadable(d),
                 };
                 found.push((path, entry));
             }
@@ -283,7 +287,15 @@ impl App {
                 let kind = Some(extension_kind(&ext));
                 found.push((
                     e.path(),
-                    MapEntry { id: String::new(), dir: None, name, bytes, kind, protected: false },
+                    MapEntry {
+                        id: String::new(),
+                        dir: None,
+                        name,
+                        bytes,
+                        kind,
+                        protected: false,
+                        unreadable: false,
+                    },
                 ));
             }
         }
@@ -298,7 +310,7 @@ impl App {
         for (i, (path, entry)) in found.iter_mut().enumerate() {
             entry.id = format!("{number}-{i}");
             entry.protected |=
-                in_program_area(Path::new(mount), path) || checker.check(path, Tool::Browse).is_err();
+                in_program_area(Path::new(mount), &home, path) || checker.check(path, Tool::Browse).is_err();
         }
         let (entries, views) = found.into_iter().map(|(p, e)| ((p, e.protected), e)).unzip();
         listing.entries = entries;
@@ -328,10 +340,15 @@ impl App {
     /// Haritadaki öğeyi ölçüp taşınmaya hazırlar.
     pub fn map_pick(&self, id: &str) -> Result<MapPick, CoreError> {
         let (path, protected) = self.listed(id)?;
-        if protected || self.current_policy().check(&path, Tool::Browse).is_err() {
+        if protected || self.current_policy().check(&path, Tool::Browse).is_err() || holds_program_dir(&path)
+        {
             return Err(CoreError::NotAllowed);
         }
         let item = scan_item(&path, Category::MapItem, None).ok_or(CoreError::ScanExpired)?;
+        if item.fingerprint.unreadable > 0 {
+            // İçinde ne olduğu bilinmeyen klasörü taşıtmak, boyutu ve içeriği yanlış söylemek olur.
+            return Err(CoreError::PartlyUnreadable);
+        }
         if item.fingerprint.cloud_only > 0 {
             // Taşımak, bulutta duran dosyaları indirtebilir.
             return Err(CoreError::CloudOnly);
@@ -349,12 +366,92 @@ impl App {
         let mut indexes = lock(&self.files.indexes);
         for r in report.results.iter().filter(|r| r.outcome == Outcome::Trashed) {
             let path = Path::new(&r.display_path);
-            for index in indexes.values_mut() {
-                if let Some((dir, exact)) = index.tree.find(path) {
-                    let bytes = if exact { index.tree.bytes(dir) } else { r.bytes };
-                    index.tree.shrink(dir, bytes);
-                }
+            if let Some((tree, dir, exact)) = owner(&mut indexes, path) {
+                let bytes = if exact { tree.bytes(dir) } else { r.bytes };
+                tree.shrink(dir, bytes);
             }
         }
     }
+
+    /// Geri alınanlar haritada yeniden görünsün.
+    pub(crate) fn remember_restored(&self, results: &[RestoreResult]) {
+        let mut indexes = lock(&self.files.indexes);
+        for r in results.iter().filter(|r| r.outcome == RestoreOutcome::Restored) {
+            let path = Path::new(&r.display_path);
+            let bytes = fingerprint(path).map_or(0, |f| f.bytes);
+            if let Some((tree, dir, _)) = owner(&mut indexes, path) {
+                tree.grow(dir, bytes);
+            }
+        }
+    }
+
+    /// Taşımadan önce söylenmesi gerekenler. Engel değildir; karar kullanıcınındır.
+    pub fn move_warnings(&self, scan: &str, ids: &[ItemId]) -> Vec<MoveWarning> {
+        let items = lock(&self.engine).items(scan, ids);
+        let mut out = Vec::new();
+        if items.iter().any(|i| i.fingerprint.kind == ItemKind::Dir && holds_portable_program(&i.path)) {
+            out.push(MoveWarning::Program);
+        }
+        if items.iter().any(|i| is_synced(&i.path)) {
+            out.push(MoveWarning::Synced);
+        }
+        // Kopyalar'ın bulduğu bir grubun son sağlam üyesi başka araçla da gidebilir.
+        let going = |p: &Path| items.iter().any(|i| p.starts_with(&i.path));
+        let stays = |f: &FileRec| {
+            !going(&f.path)
+                && std::fs::symlink_metadata(&f.path)
+                    .is_ok_and(|m| m.len() == f.len && m.modified().ok() == f.modified)
+        };
+        if lock(&self.files.duplicates)
+            .iter()
+            .any(|g| g.iter().any(|f| going(&f.path)) && !g.iter().any(stays))
+        {
+            out.push(MoveWarning::NoCopyLeft);
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum MoveWarning {
+    /// Klasörde çalışan bir program var.
+    Program,
+    /// Eşitlenen klasör: öğe diğer cihazlardan da silinir.
+    Synced,
+    /// Bilinen kopyaların hiçbiri kalmıyor.
+    NoCopyLeft,
+}
+
+/// Yolu içeren en özgül diskin ağacı; `/home` ayrıysa `/` değil.
+fn owner<'a>(
+    indexes: &'a mut HashMap<String, DiskIndex>,
+    path: &Path,
+) -> Option<(&'a mut crate::index::Tree, DirId, bool)> {
+    let index = indexes
+        .iter_mut()
+        .filter(|(mount, _)| path.starts_with(mount))
+        .max_by_key(|(mount, _)| Path::new(mount).components().count())?
+        .1;
+    let (dir, exact) = index.tree.find(path)?;
+    Some((&mut index.tree, dir, exact))
+}
+
+fn is_synced(path: &Path) -> bool {
+    path.iter().map(|n| n.to_string_lossy().to_lowercase()).any(|n| {
+        [
+            "dropbox",
+            "google drive",
+            "googledrive",
+            "my drive",
+            "icloud drive",
+            "iclouddrive",
+            "mega",
+            "pcloud",
+        ]
+        .contains(&n.as_str())
+            || n == "onedrive"
+            || n.starts_with("onedrive - ")
+    })
 }

@@ -14,9 +14,9 @@ use windows::Win32::Foundation::{
 use windows::Win32::Storage::FileSystem::{
     GetCompressedFileSizeW, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle,
     GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, MoveFileExW, BY_HANDLE_FILE_INFORMATION,
-    FILE_ATTRIBUTE_COMPRESSED, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
-    FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SPARSE_FILE, FILE_ATTRIBUTE_SYSTEM, INVALID_FILE_SIZE,
-    MOVE_FILE_FLAGS,
+    FILE_ATTRIBUTE_COMPRESSED, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_OFFLINE,
+    FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SPARSE_FILE,
+    FILE_ATTRIBUTE_SYSTEM, INVALID_FILE_SIZE, MOVE_FILE_FLAGS,
 };
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::Shell::{
@@ -63,18 +63,63 @@ pub fn hard_link(path: &Path, meta: &Metadata) -> Option<HardLink> {
     if meta.len() < HARD_LINK_MIN || is_cloud_only(meta) {
         return None;
     }
+    file_identity(path).filter(|l| l.links > 1)
+}
+
+/// Dosyanın diskteki kimliği: hangi yoldan bakılırsa bakılsın aynıdır.
+pub fn file_identity(path: &Path) -> Option<HardLink> {
     // Erişim hakkı istemeden açmak içeriği okumaz ve kullanımdaki dosyada da çalışır.
     let file = OpenOptions::new().access_mode(0).share_mode(7).open(path).ok()?;
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: tanıtıcı `file` yaşadıkça geçerlidir.
     unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }.ok()?;
-    (info.nNumberOfLinks > 1).then(|| HardLink {
+    Some(HardLink {
         id: (
             u64::from(info.dwVolumeSerialNumber),
             (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
         ),
         links: u64::from(info.nNumberOfLinks),
     })
+}
+
+/// Diskin değişmeyen kimliği; iki yere bağlı disk ikisinde de aynıdır.
+pub fn volume_id(mount: &Path) -> Option<String> {
+    let mut name = wide(mount);
+    if name.len() >= 2 && name[name.len() - 2] != u16::from(b'\\') {
+        name.insert(name.len() - 1, u16::from(b'\\'));
+    }
+    let mut id = [0u16; 64];
+    // SAFETY: ad sıfırla biter, tampon çağrı boyunca yaşar.
+    unsafe { GetVolumeNameForVolumeMountPointW(PCWSTR(name.as_ptr()), &mut id) }.ok()?;
+    Some(text(&id))
+}
+
+pub fn is_hidden(meta: &Metadata) -> bool {
+    meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN.0 != 0
+}
+
+/// Kurulu programların kaldırma kayıtlarında yazan klasörleri.
+pub fn installed_locations() -> Vec<PathBuf> {
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+    let keys = [
+        (LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+    ];
+    let mut out = Vec::new();
+    for (root, path) in keys {
+        let Ok(list) = root.open(path) else { continue };
+        for name in list.keys().into_iter().flatten() {
+            let location = list.open(&name).and_then(|k| k.get_string("InstallLocation")).unwrap_or_default();
+            let location = location.trim().trim_matches('"').trim_end_matches('\\');
+            if !location.is_empty() {
+                out.push(PathBuf::from(location));
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// Windows'ta diskler klasöre junction ile bağlanır; kabuk junction'ın içini silmez.

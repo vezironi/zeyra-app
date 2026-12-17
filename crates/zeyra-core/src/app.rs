@@ -5,6 +5,7 @@ use crate::files::FileTools;
 use crate::history::{now, History, Operation, RecordState};
 use crate::index::{complete, index_disk, DiskUsage};
 use crate::model::{Category, ItemId, OpId, ScanId, ScanItem};
+use crate::platform;
 use crate::rules;
 use crate::safety::SafetyPolicy;
 use crate::scan::{run_scan, CancelToken, KnownDirs, ScanContext, ScanEvent};
@@ -84,15 +85,27 @@ pub fn disks() -> Vec<DiskView> {
     // En özgül bağlama noktası kazanır: `/home` ayrıysa `/` değil.
     let best = found.iter().map(|f| f.0).max().unwrap_or(0);
     found.sort_by(|a, b| (a.0 != best, &a.1.mount).cmp(&(b.0 != best, &b.1.mount)));
-    found.dedup_by(|a, b| a.1.mount == b.1.mount);
-    found.into_iter().map(|f| f.1).collect()
+    // Aynı disk iki yere bağlı olabilir; iki kez okunursa her dosyanın "kopyası" görünür.
+    let mut seen = std::collections::HashSet::new();
+    found
+        .into_iter()
+        .map(|f| f.1)
+        .filter(|d| {
+            let id = platform::volume_id(Path::new(&d.mount)).unwrap_or_else(|| d.mount.clone());
+            seen.insert(id)
+        })
+        .collect()
 }
 
 /// Açılış bölümü, Snap paketi veya bellekte duran dosya sistemi değil mi?
 fn is_user_disk(mount: &Path, file_system: &std::ffi::OsStr) -> bool {
-    let virtual_fs = ["squashfs", "tmpfs", "overlay", "efivarfs"];
+    let virtual_fs =
+        ["squashfs", "tmpfs", "overlay", "efivarfs", "nfs", "nfs4", "cifs", "smb3", "9p", "davfs"];
+    // rclone gibi bulut bağlantıları; okumak dosyaları indirirdi. NTFS `fuseblk` olarak görünür.
+    let remote = file_system.to_string_lossy().starts_with("fuse.");
     cfg!(windows)
-        || !(virtual_fs.iter().any(|f| file_system == *f)
+        || !(remote
+            || virtual_fs.iter().any(|f| file_system == *f)
             || ["/boot", "/snap", "/var/lib", "/run/snapd"].iter().any(|p| mount.starts_with(p)))
 }
 
@@ -245,7 +258,9 @@ impl App {
     }
 
     pub fn restore(&self, op: OpId, on_collision: CollisionChoice) -> Result<Vec<RestoreResult>, CoreError> {
-        lock(&self.engine).restore(op, on_collision)
+        let results = lock(&self.engine).restore(op, on_collision)?;
+        self.remember_restored(&results);
+        Ok(results)
     }
 
     pub fn purge(&self, op: OpId) -> Result<PurgeReport, CoreError> {

@@ -169,3 +169,137 @@ fn copies_inside_projects_are_left_alone() {
     a.find_duplicates(&|_, _| {}).unwrap();
     assert!(a.duplicates().groups.is_empty());
 }
+
+fn pick_err(a: &App, d: &DiskView, name: &str) -> Option<CoreError> {
+    let root = a.map_list(&d.mount, 0).unwrap();
+    let e = root.entries.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{name} listede yok"));
+    let err = a.map_pick(&e.id).err();
+    assert_eq!(
+        e.protected,
+        err == Some(CoreError::NotAllowed),
+        "{name}: liste ile çekirdek aynı şeyi söylemeli"
+    );
+    err
+}
+
+#[test]
+fn same_file_seen_through_two_mounts_is_not_a_copy() {
+    let (w, a, d) = setup();
+    let only = put(&d, "Foto/tek.jpg", 2 * MB, 3);
+    let second = w.root.join("ikinci-baglama");
+    link_dir(Path::new(&d.mount), &second);
+    let twin = DiskView { mount: second.display().to_string(), ..d.clone() };
+    a.build_index(&[d, twin], false, &|_| {});
+    a.find_duplicates(&|_, _| {}).unwrap();
+    assert!(a.duplicates().groups.is_empty());
+    assert!(only.exists());
+}
+
+#[test]
+fn programs_and_profiles_are_protected_on_every_disk() {
+    let (_w, a, d) = setup();
+    for f in [
+        "Oyunlar/Program Files/X/a.bin",
+        "Eski/Windows/System32/a.bin",
+        "Yedek/ali/AppData/a.bin",
+        "Users/ali/a.bin",
+    ] {
+        put(&d, f, MB, 1);
+    }
+    put(&d, "Belgelerim/a.bin", MB, 1);
+    index(&a, &d);
+    if cfg!(windows) {
+        for name in ["Oyunlar", "Eski", "Yedek", "Users"] {
+            assert_eq!(pick_err(&a, &d, name), Some(CoreError::NotAllowed), "{name}");
+        }
+    }
+    assert_eq!(pick_err(&a, &d, "Belgelerim"), None);
+}
+
+#[test]
+fn library_added_after_indexing_is_still_protected() {
+    let (_w, a, d) = setup();
+    put(&d, "Depo/a.bin", MB, 1);
+    index(&a, &d);
+    let root = a.map_list(&d.mount, 0).unwrap();
+    put(&d, "Depo/steamapps/b.bin", MB, 1);
+    assert_eq!(a.map_pick(&root.entries[0].id).unwrap_err(), CoreError::NotAllowed);
+}
+
+#[test]
+fn restored_folder_returns_to_the_map() {
+    let (_w, a, d) = setup();
+    put(&d, "Foto/a.jpg", 2 * MB, 1);
+    index(&a, &d);
+    let before = a.map_list(&d.mount, 0).unwrap();
+    let pick = a.map_pick(&before.entries[0].id).unwrap();
+    let op = a.clean(&pick.scan_id, &[pick.item.id], &mut |_, _| {}).unwrap().op;
+    assert!(a.map_list(&d.mount, 0).unwrap().entries.is_empty());
+    a.restore(op, CollisionChoice::Skip).unwrap();
+    let after = a.map_list(&d.mount, 0).unwrap();
+    assert_eq!((after.bytes, after.entries.len()), (before.bytes, 1));
+}
+
+#[test]
+fn warnings_before_moving() {
+    use zeyra_core::files::MoveWarning;
+    let (_w, a, d) = setup();
+    put(&d, "F/a.mkv", 60 * MB, 4);
+    put(&d, "G/b.mkv", 60 * MB, 4);
+    put(&d, "Dropbox/c.mkv", 70 * MB, 5);
+    index(&a, &d);
+    a.find_duplicates(&|_, _| {}).unwrap();
+    let l = a.large_files();
+    let id = |name: &str| l.files.iter().find(|f| f.name == name).unwrap().id.clone();
+    assert_eq!(a.move_warnings(&l.scan_id, &[id("a.mkv")]), []);
+    // İkisi birden seçilirse geriye kopya kalmaz.
+    assert_eq!(a.move_warnings(&l.scan_id, &[id("a.mkv"), id("b.mkv")]), [MoveWarning::NoCopyLeft]);
+    assert_eq!(a.move_warnings(&l.scan_id, &[id("c.mkv")]), [MoveWarning::Synced]);
+    if cfg!(windows) {
+        put(&d, "Araç/p.exe", MB, 1);
+        put(&d, "Araç/p.dll", MB, 1);
+        a.build_index(std::slice::from_ref(&d), true, &|_| {});
+        let e = a.map_list(&d.mount, 0).unwrap().entries.into_iter().find(|e| e.name == "Araç").unwrap();
+        let pick = a.map_pick(&e.id).unwrap();
+        assert_eq!(a.move_warnings(&pick.scan_id, &[pick.item.id]), [MoveWarning::Program]);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn file_that_moved_to_the_cloud_is_neither_read_nor_offered() {
+    let (_w, a, d) = setup();
+    let files = [put(&d, "F/a.mkv", 60 * MB, 4), put(&d, "F/b.mkv", 60 * MB, 4)];
+    index(&a, &d);
+    for f in files {
+        let arg = f.to_string_lossy().replace('/', "\\");
+        assert!(std::process::Command::new("attrib").args(["+O", &arg]).status().unwrap().success());
+    }
+    a.find_duplicates(&|_, _| {}).unwrap();
+    assert!(a.duplicates().groups.is_empty());
+    assert!(a.large_files().files.is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn unreadable_folder_is_shown_and_not_moved() {
+    let (_w, a, d) = setup();
+    put(&d, "Kutu/a.bin", MB, 1);
+    put(&d, "Kutu/kapali/b.bin", MB, 1);
+    let closed = Path::new(&d.mount).join("Kutu").join("kapali");
+    let acl = |args: &[&str]| std::process::Command::new("icacls").arg(&closed).args(args).output().unwrap();
+    let me = std::env::var("USERNAME").unwrap();
+    acl(&["/deny", &format!("{me}:(RD)")]);
+    index(&a, &d);
+    let root = a.map_list(&d.mount, 0).unwrap();
+    let inside = a.map_list(&d.mount, root.entries[0].dir.unwrap()).unwrap();
+    let pick = a.map_pick(&root.entries[0].id).map(|_| ());
+    acl(&["/remove:d", &me]);
+    assert!(inside.entries.iter().any(|e| e.name == "kapali" && e.unreadable), "{inside:?}");
+    let _ = pick; // eski listenin kimliği; aşağıda yeniden denenir
+    acl(&["/deny", &format!("{me}:(RD)")]);
+    let root = a.map_list(&d.mount, 0).unwrap();
+    let pick = a.map_pick(&root.entries[0].id).map(|_| ());
+    acl(&["/remove:d", &me]);
+    assert_eq!(pick.unwrap_err(), CoreError::PartlyUnreadable);
+}

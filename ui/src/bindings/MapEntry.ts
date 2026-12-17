@@ -9,4 +9,8 @@ dir: number | null, name: string, bytes: number, kind: UsageKind | null,
 /**
  * Sistem, program veya ayar klasörü; buradan taşınamaz.
  */
-protected: boolean, };
+protected: boolean, 
+/**
+ * İçi okunamadı; boyutu bilinmiyor.
+ */
+unreadable: boolean, };
