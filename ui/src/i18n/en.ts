@@ -281,6 +281,7 @@ export const en: Dict = {
     },
   },
   settings: {
+    saved: "Saved",
     scanning: "Scanning",
     scanOnStart: "Scan on start",
     scanOnStartText: "Zeyra scans caches when it opens. Scanning changes nothing.",

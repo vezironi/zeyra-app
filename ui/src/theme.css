@@ -379,3 +379,10 @@ nav button small.count { min-width: 18px; padding: 0 6px; border-radius: 999px; 
 .badge-dot { flex: none; width: 8px; height: 8px; margin-left: auto; margin-right: 4px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px color-mix(in oklab, var(--amber) 25%, transparent); }
 .badge-dot[data-level="problem"] { background: var(--red); box-shadow: 0 0 0 2px color-mix(in oklab, var(--red) 25%, transparent); }
 .home .empty-scan { padding: 16px 18px; }
+
+/* Ayar kaydedilince başlığın yanında kısa onay. */
+.saved { align-self: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--green); background: color-mix(in oklab, var(--green) 14%, transparent); animation: saved-in 1.5s ease forwards; }
+@keyframes saved-in { 0% { opacity: 0; transform: translateY(2px); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .saved { animation: none; } }
+.form .notice { margin: 0; padding: 0 14px 12px; color: var(--red); }
+

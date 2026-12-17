@@ -74,7 +74,7 @@ export function App() {
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
 
-  async function change(next: Values) {
+  async function change(next: Values): Promise<boolean> {
     const old = settings;
     setSettings(next);
     setError(null);
@@ -82,9 +82,11 @@ export function App() {
       await api.saveSettings(next);
       // Eşik çekirdekte okunur; özetteki büyük dosya sayısı yeni eşikle yeniden istenir.
       if (next.largeThresholdMb !== old?.largeThresholdMb) care.refresh();
+      return true;
     } catch (e) {
       setSettings(old);
       setError(t.error(toCoreError(e)));
+      return false;
     }
   }
 
@@ -182,7 +184,7 @@ export function App() {
               {screen === "apps" && <Apps onLeftovers={status.onLeftovers} />}
               {screen === "privacy" && <Privacy onSecurity={status.onSecurity} />}
               {screen === "history" && <History />}
-              {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
+              {screen === "settings" && <Settings value={settings} onSave={change} />}
             </div>
             {host.view}
           </ToastContext>

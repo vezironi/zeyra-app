@@ -293,6 +293,7 @@ export const tr = {
     } satisfies Record<RecordState, string>,
   },
   settings: {
+    saved: "Kaydedildi",
     scanning: "Tarama",
     scanOnStart: "Açılışta tara",
     scanOnStartText: "Zeyra açılınca önbellekleri kendiliğinden tarar. Tarama hiçbir şeyi değiştirmez.",
