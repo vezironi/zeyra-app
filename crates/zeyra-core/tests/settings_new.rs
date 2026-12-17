@@ -85,3 +85,46 @@ fn windows_self_startup_roundtrip() {
     assert_eq!(key.get_string("Komsu").unwrap(), "x.exe", "komşu değer kalır");
     let _ = CURRENT_USER.remove_tree(base.trim_end_matches(r"\Run"));
 }
+
+#[test]
+fn linux_self_startup_hidden_counts_as_off() {
+    let t = tempfile::tempdir().unwrap();
+    let s = SelfStartup { run_key: None, autostart: t.path().join("autostart") };
+    s.set(true, Path::new("/opt/zeyra/zeyra")).unwrap();
+    let f = t.path().join("autostart/zeyra.desktop");
+    let text = fs::read_to_string(&f).unwrap();
+    fs::write(&f, format!("{text}Hidden=true\n")).unwrap();
+    assert!(!s.enabled(), "Başlangıç ekranında kapatılan kayıt kapalı görünür");
+    s.set(true, Path::new("/opt/zeyra/zeyra")).unwrap();
+    assert!(s.enabled());
+}
+
+#[test]
+fn appimage_path_is_used_for_self_startup() {
+    use zeyra_core::startup::self_entry::launch_path;
+    let exe = Path::new("/tmp/.mount_abc/usr/bin/zeyra");
+    assert_eq!(launch_path(exe, Some("/home/u/Zeyra.AppImage".into())), Path::new("/home/u/Zeyra.AppImage"));
+    assert_eq!(launch_path(exe, None), exe);
+    assert_eq!(launch_path(exe, Some("".into())), exe);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_self_startup_respects_startup_approved() {
+    use windows_registry::{Type, CURRENT_USER};
+    let root = format!(r"Software\ZeyraTest-{}", uuid::Uuid::new_v4());
+    let run = format!(r"{root}\Run");
+    let approved = format!(r"{root}\Explorer\StartupApproved\Run");
+    let s = SelfStartup { run_key: Some(run.clone()), autostart: Default::default() };
+    let exe = Path::new(r"C:\Program Files\Zeyra\zeyra.exe");
+    s.set(true, exe).unwrap();
+    let mut off = [0u8; 12];
+    off[0] = 3;
+    CURRENT_USER.create(&approved).unwrap().set_bytes("Zeyra", Type::Bytes, &off).unwrap();
+    let off_seen = !s.enabled();
+    s.set(true, exe).unwrap();
+    let on_again = s.enabled();
+    let _ = CURRENT_USER.remove_tree(&root);
+    assert!(off_seen, "Başlangıç ekranında kapatılan kayıt kapalı görünür");
+    assert!(on_again, "Ayarlardan açınca kapalı işareti kalkar");
+}

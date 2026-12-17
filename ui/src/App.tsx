@@ -65,6 +65,8 @@ export function App() {
     setError(null);
     try {
       await api.saveSettings(next);
+      // Eşik çekirdekte okunur; özetteki büyük dosya sayısı yeni eşikle yeniden istenir.
+      if (next.largeThresholdMb !== old?.largeThresholdMb) care.refresh();
     } catch (e) {
       setSettings(old);
       setError(t.error(toCoreError(e)));
