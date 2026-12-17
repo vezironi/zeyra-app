@@ -19,6 +19,8 @@ fn cx(w: &World) -> ScanContext {
             cache: if cfg!(windows) { local_data.clone() } else { w.home.join(".cache") },
             temp: Some(w.home.join("tmp")),
             cargo_home: w.home.join(".cargo"),
+            npm_cache: None,
+            pip_cache: None,
             home: w.home.clone(),
             local_data,
         },
@@ -260,4 +262,24 @@ fn missing_project_folder_is_reported() {
     let events = std::sync::Mutex::new(vec![]);
     run_scan(&default_rules(), &c, &|e| events.lock().unwrap().push(e)).unwrap();
     assert!(events.into_inner().unwrap().iter().any(|e| matches!(e, ScanEvent::Unreadable(_))));
+}
+
+#[test]
+fn custom_cache_locations_from_environment() {
+    let w = world();
+    w.file("ozel-npm/_cacache/x/y", "x");
+    w.file("ozel-npm/ayarlar.txt", "dokunulmaz");
+    w.file("ozel-pip/http-v2/a", "x");
+    w.file("ozel-pip/wheels/b", "x");
+    let mut c = cx(&w);
+    c.dirs.npm_cache = Some(w.home.join("ozel-npm"));
+    c.dirs.pip_cache = Some(w.home.join("ozel-pip"));
+    let mut want = vec![w.home.join("ozel-npm/_cacache"), w.home.join("ozel-pip")];
+    want.sort();
+    assert_eq!(of(&scan(&c), Category::PackageCache), want);
+
+    // pip önbelleği gibi görünmeyen klasör (yanlış ayarlanmış değişken) önerilmez.
+    w.file("belgeler/tez.docx", "emek");
+    c.dirs.pip_cache = Some(w.home.join("belgeler"));
+    assert_eq!(of(&scan(&c), Category::PackageCache), vec![w.home.join("ozel-npm/_cacache")]);
 }

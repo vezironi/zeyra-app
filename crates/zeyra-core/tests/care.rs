@@ -67,8 +67,10 @@ fn safe_and_review_are_split() {
     let s = a.care_summary();
     assert_eq!(s.scan_id, Some(scan));
     assert_eq!(s.safe, amount(1, on_disk(&fa)));
-    assert_eq!(s.review, amount(2, on_disk(&fb) + on_disk(&fc)));
-    assert_eq!(s.freeable_bytes, on_disk(&fa) + on_disk(&fb) + on_disk(&fc));
+    // Tarayıcı açıkken taşınamayan öğe ne incelemeye ne toplama girer; ayrı söylenir.
+    assert_eq!(s.review, amount(1, on_disk(&fb)));
+    assert_eq!(s.blocked, amount(1, on_disk(&fc)));
+    assert_eq!(s.freeable_bytes, on_disk(&fa) + on_disk(&fb));
 }
 
 #[test]

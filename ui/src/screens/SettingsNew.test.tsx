@@ -107,3 +107,17 @@ test("bilgisayarla başlama hata verirse yazılır ve gerçek durum yeniden okun
   expect(sw).toHaveAttribute("aria-checked", "false");
   expect(sw).not.toBeDisabled();
 });
+
+test("klasör seçme penceresi açıkken ikinci kez açılamaz", async () => {
+  const m = mockApi();
+  let pick!: (v: string | null) => void;
+  m.pickFolder.mockImplementation(() => new Promise((r) => (pick = r)));
+  const user = await openHome();
+  await goSettings(user);
+  const add = within(screen.getByRole("region", { name: "Proje klasörleri" })).getByRole("button", { name: "Klasör ekle" });
+  await user.click(add);
+  await user.click(add);
+  expect(m.pickFolder).toHaveBeenCalledTimes(1);
+  pick("C:\\kod");
+  await waitFor(() => expect(add).toBeEnabled());
+});

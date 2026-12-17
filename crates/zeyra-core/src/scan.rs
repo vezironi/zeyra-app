@@ -48,7 +48,17 @@ pub struct KnownDirs {
     pub local_data: PathBuf,
     /// `None`: geçici klasör bellekte duruyor ya da güvenle tanınamadı.
     pub temp: Option<PathBuf>,
+    /// `CARGO_HOME`; yoksa `~/.cargo`.
     pub cargo_home: PathBuf,
+    /// `npm_config_cache` ile değiştirilmiş npm önbelleği; yalnızca içindeki `_cacache` alınır.
+    pub npm_cache: Option<PathBuf>,
+    /// `PIP_CACHE_DIR`; yalnızca pip'in kendi klasörlerini içeriyorsa önbellek sayılır.
+    pub pip_cache: Option<PathBuf>,
+}
+
+/// Ortam değişkenindeki mutlak yol; göreli ya da boş değer yok sayılır.
+fn env_dir(names: &[&str]) -> Option<PathBuf> {
+    names.iter().filter_map(std::env::var_os).map(PathBuf::from).find(|p| p.is_absolute())
 }
 
 impl KnownDirs {
@@ -58,7 +68,9 @@ impl KnownDirs {
             cache: dirs::cache_dir()?,
             local_data: dirs::data_local_dir()?,
             temp: platform::temp_dir(),
-            cargo_home: home.join(".cargo"),
+            cargo_home: env_dir(&["CARGO_HOME"]).unwrap_or_else(|| home.join(".cargo")),
+            npm_cache: env_dir(&["npm_config_cache", "NPM_CONFIG_CACHE"]),
+            pip_cache: env_dir(&["PIP_CACHE_DIR"]),
             home,
         })
     }

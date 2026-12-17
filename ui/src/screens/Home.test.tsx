@@ -107,3 +107,16 @@ test("boyutu bilinmeyen uygulamalar (Linux) Ana Sayfa kartında ada göre listel
   const names = await screen.findAllByRole("heading", { level: 3 });
   expect(names.map((h) => h.textContent)).toEqual(["ImageMagick", "TeXInfo", "Vim"]);
 });
+
+test("disk dizini bitse de Temizlik taraması yoksa Ana Sayfa taramayı önermeyi sürdürür", async () => {
+  const m = mockApi({ scanOnStart: false });
+  m.careSummary.mockResolvedValue({ ...summaryOf([]), scanId: null });
+  const { api } = await import("../api");
+  let indexDone = () => {};
+  vi.spyOn(api, "onIndexDone").mockImplementation((f) => ((indexDone = f), Promise.resolve(() => {})));
+  await openHome();
+  const { act } = await import("@testing-library/react");
+  await act(async () => indexDone());
+  await waitFor(() => expect(m.careSummary).toHaveBeenCalled());
+  expect(screen.getByRole("region", { name: "Henüz taranmadı" })).toBeInTheDocument();
+});

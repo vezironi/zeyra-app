@@ -28,7 +28,8 @@ test("yalnızca güvenli ve engelsiz öğeler işaretli gelir", async () => {
   expect(box(/^npm/)).toBeChecked();
   await user.click(screen.getByRole("button", { name: /^Geçici dosyalar/ }));
   expect(box(/^eski/)).not.toBeChecked();
-  expect(screen.getByText("4,0 GB yer açılabilir")).toBeInTheDocument();
+  // Tarayıcı açıkken taşınamayan öğe yer açılabilir toplamına girmez.
+  expect(screen.getByText("3,0 GB yer açılabilir")).toBeInTheDocument();
 });
 
 test("engelli öğe seçilemez, kategoriyle de seçilmez", async () => {

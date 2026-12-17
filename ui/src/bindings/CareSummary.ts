@@ -15,6 +15,10 @@ safe: Amount,
  */
 review: Amount, 
 /**
+ * Açık bir program (ör. tarayıcı) yüzünden şimdilik taşınamayanlar; toplama girmez.
+ */
+blocked: Amount, 
+/**
  * Grup sayısı ve her grupta biri kalınca açılacak yer; kopyalar aranmadıysa `None`.
  */
 duplicates: Amount | null, 

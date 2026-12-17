@@ -31,6 +31,7 @@ export function Settings({
   const [selfBusy, setSelfBusy] = useState(false);
   const [selfError, setSelfError] = useState<string | null>(null);
   const [saved, setSaved] = useState(0);
+  const [picking, setPicking] = useState(false);
   const hide = useRef<ReturnType<typeof setTimeout>>(undefined);
   const readSelf = () => api.selfStartup().then(setSelfStart, () => setSelfStart(null));
   useEffect(() => {
@@ -175,12 +176,16 @@ export function Settings({
         text={t.settings.scanFoldersText}
         value={value.scanFolders}
         onChange={(scanFolders) => onChange({ ...value, scanFolders })}
+        picking={picking}
+        setPicking={setPicking}
       />
       <Folders
         title={t.settings.excluded}
         text={t.settings.excludedText}
         value={value.excluded}
         onChange={(excluded) => onChange({ ...value, excluded })}
+        picking={picking}
+        setPicking={setPicking}
       />
       <About autoUpdate={value.autoUpdate} onAuto={(autoUpdate) => onChange({ ...value, autoUpdate })} onInstall={onInstall} />
     </div>
@@ -262,11 +267,24 @@ function About(props: { autoUpdate: boolean; onAuto: (on: boolean) => void; onIn
   );
 }
 
-function Folders(props: { title: string; text: string; value: string[]; onChange: (v: string[]) => void }) {
+function Folders(props: {
+  title: string;
+  text: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+  /** Bir seçme penceresi açıkken (iki bölümden herhangi birinde) ikincisi açılmaz. */
+  picking: boolean;
+  setPicking: (on: boolean) => void;
+}) {
   const { t } = useI18n();
   async function add() {
-    const picked = await api.pickFolder();
-    if (picked && !props.value.includes(picked)) props.onChange([...props.value, picked]);
+    props.setPicking(true);
+    try {
+      const picked = await api.pickFolder();
+      if (picked && !props.value.includes(picked)) props.onChange([...props.value, picked]);
+    } finally {
+      props.setPicking(false);
+    }
   }
   return (
     <section aria-label={props.title}>
@@ -285,7 +303,7 @@ function Folders(props: { title: string; text: string; value: string[]; onChange
           </li>
         ))}
         <li>
-          <button className="link" onClick={() => void add()}>
+          <button className="link" disabled={props.picking} onClick={() => void add()}>
             {t.settings.add}
           </button>
         </li>

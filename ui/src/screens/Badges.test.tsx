@@ -40,3 +40,13 @@ test("Uygulamalar'da kalıntı kalmayınca rozet kalkar", async () => {
   await user.click(navButton(/^Uygulamalar/));
   await waitFor(() => expect(navButton(/^Uygulamalar/)).toHaveAccessibleName("Uygulamalar"));
 });
+
+test("kenar çubuğundaki Temizlik boyutu tarayıcı yüzünden taşınamayanları saymaz", async () => {
+  const { GB, scanned } = await import("../test-app");
+  const m = mockApi();
+  await scanned(m, [
+    item({ id: "a", category: "packageCache", bytes: GB }),
+    item({ id: "c", category: "browserCache", bytes: GB, blockedBy: "chrome" }),
+  ]);
+  expect(within(navButton(/^Temizlik/)).getByText("1,0 GB")).toBeInTheDocument();
+});

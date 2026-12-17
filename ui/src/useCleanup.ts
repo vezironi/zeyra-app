@@ -17,6 +17,10 @@ export type Phase =
 
 export const totalBytes = (items: { bytes: number }[]) => items.reduce((sum, i) => sum + i.bytes, 0);
 
+/** Şimdi taşınabilenler: açık bir program (ör. tarayıcı) yüzünden engellenenler "yer açılabilir"e girmez. */
+export const movableBytes = (items: ItemView[]) =>
+  totalBytes(items.filter((i) => !i.blockedBy && i.reversible));
+
 /** Tarama ve taşıma durumu. Akıllı Bakım ile Temizlik aynı sonucu paylaşır.
  *  `enabled` olunca bir kez kendiliğinden tarar; taramak hiçbir şeyi değiştirmez. */
 /** `autoScan` yanlışsa açılışta kendiliğinden taramaz (Ayarlar: "Açılışta tara"). */

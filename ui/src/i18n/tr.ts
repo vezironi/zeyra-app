@@ -130,7 +130,8 @@ export const tr = {
     split: (safe: string, review: string) => `${safe} güvenli · ${review} incelemeni bekliyor`,
     moveSafe: "Güvenli olanları çöpe taşı",
     confirmText: () =>
-      `Öğeler ${bin("Geri Dönüşüm Kutusu'na", "Çöp'e")} gider ve geri alınabilir. İncelenecekler, kopyalar ve büyük dosyalar taşınmaz.`,
+      `Öğeler ${bin("Geri Dönüşüm Kutusu'na", "Çöp'e")} gider ve geri alınabilir. İncelenecekler, kopyalar ve büyük dosyalar taşınmaz. Temizlik ekranındaki seçim dikkate alınmaz; bütün güvenli öğeler taşınır.`,
+    blocked: (size: string) => `${size} tarayıcı kapanınca taşınabilir.`,
     duplicates: "Kopyalar",
     notSearched: "Aranmadı",
     alsoLarge: (n: number) => `Ayrıca ${n} büyük dosya var`,

@@ -22,7 +22,7 @@ import { Privacy } from "./screens/Privacy";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { useCare } from "./useCare";
-import { totalBytes, useCleanup, type CleanupState } from "./useCleanup";
+import { movableBytes, useCleanup, type CleanupState } from "./useCleanup";
 import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
 import { useShortcuts } from "./useShortcuts";
@@ -154,7 +154,7 @@ export function App() {
       <div className="window">
         <Sidebar
           current={screen}
-          found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(totalBytes(c.items), lang) : null}
+          found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(movableBytes(c.items), lang) : null}
           badges={status.badges}
           onGo={setScreen}
         />

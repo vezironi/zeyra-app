@@ -119,7 +119,8 @@ export const en: Dict = {
     split: (safe, review) => `${safe} safe · ${review} waiting for your review`,
     moveSafe: "Move safe items to the trash",
     confirmText: () =>
-      `Items go to the ${bin()} and can be undone. Items to review, duplicates and large files are not moved.`,
+      `Items go to the ${bin()} and can be undone. Items to review, duplicates and large files are not moved. The selection on the Cleanup screen is not used; every safe item is moved.`,
+    blocked: (size: string) => `${size} can be moved once the browser is closed.`,
     duplicates: "Duplicates",
     notSearched: "Not searched",
     alsoLarge: (n) => `Also ${n === 1 ? "1 large file" : `${n} large files`}`,

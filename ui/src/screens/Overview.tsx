@@ -13,7 +13,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CategoryTile, Tile } from "../components/Tile";
 import { useI18n } from "../i18n";
 import type { CareState } from "../useCare";
-import { totalBytes, type CleanupState } from "../useCleanup";
+import { movableBytes, totalBytes, type CleanupState } from "../useCleanup";
 import { diskName, type DisksState } from "../useDisks";
 import { movedRecords } from "./History";
 
@@ -40,7 +40,7 @@ export function Overview(props: {
     );
   }, []);
 
-  const total = totalBytes(c.items);
+  const total = movableBytes(c.items);
   const scanning = c.phase.at === "scanning";
   const busy = c.phase.at === "moving" || c.phase.at === "deletingPackages";
   const done = c.phase.at === "done" ? c.phase.report : null;
@@ -57,7 +57,8 @@ export function Overview(props: {
   else if (s)
     [title, text] =
       s.freeableBytes > 0
-        ? [t.cleanup.total(size(s.freeableBytes)), t.care.split(size(s.safe.bytes), size(s.review.bytes))]
+        ? // Güvenli olmayan her şey (incele, kopyalar, kalıntılar) incelemeni bekler; iki parça başlığı tutar.
+          [t.cleanup.total(size(s.freeableBytes)), t.care.split(size(s.safe.bytes), size(s.freeableBytes - s.safe.bytes))]
         : [t.cleanup.nothing, t.cleanup.nothingText];
   else if (c.phase.at !== "idle")
     [title, text] =
@@ -101,6 +102,7 @@ export function Overview(props: {
           <div aria-live="polite">
             <h2>{title}</h2>
             <p>{text}</p>
+            {s && s.blocked.count > 0 && <p className="note">{t.care.blocked(size(s.blocked.bytes))}</p>}
             {care.step === "disks" && (care.progress.files > 0 || care.progress.bytes > 0) && (
               <ReadProgress {...care.progress} />
             )}

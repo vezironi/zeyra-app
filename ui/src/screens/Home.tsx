@@ -52,7 +52,7 @@ export function Home(props: {
 
   const s = care.summary;
   // Açılışta tarama kapalıysa ve henüz hiçbir şey taranmadıysa.
-  const notScanned = !s && c.phase.at === "idle" && care.step === "idle";
+  const notScanned = !s?.scanId && c.phase.at === "idle" && (care.step === "idle" || care.step === "ready");
   const busiest = (health?.programs ?? []).slice(0, 5);
   // Boyutu bilinenler büyükten küçüğe; hiçbirinin boyutu bilinmiyorsa (Linux paketleri) ada göre.
   const sized = (apps ?? []).filter((a) => a.bytes !== null);
