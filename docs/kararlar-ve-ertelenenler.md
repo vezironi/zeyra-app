@@ -42,3 +42,12 @@
 | Özetteki büyük dosya eşiği 100 MB | 5.4'teki varsayılan ve Büyük Dosyalar ekranının açılış eşiği | Ekranda başka eşik seçilirse sayı farklıdır |
 | Kopya araması yalnızca düğmeyle başlar | Açılışı ağırlaştırmasın | İlk açılışta kopya satırı "Aranmadı" der |
 | Kalıntılar ertelendi | Uygulamalar (paket 4) henüz yok | Bu sürümde özet kalıntı göstermez |
+
+### Akıllı Bakım denetiminden ertelenen küçük işler
+
+1. Bakım durdurulunca sonradan gelen dizin ve kopya sonuçları özeti yenilemez.
+2. Başka ekranın başlattığı disk gezisi önce biterse kopya araması o dizinle başlar.
+3. Taramada açık tarayıcı yüzünden engellenen Güvenli öğe, alt satırda "incelemeni bekliyor"a sayılır.
+4. Kopyalar varken alt satırdaki güvenli ve incele toplamı başlıktaki toplamı tutmaz.
+5. Onay penceresi, Temizlik ekranındaki seçimin dikkate alınmadığını söylemez.
+6. Özetteki tekrar denetimi her kopyayı her Temizlik öğesiyle karşılaştırır; çok öğede yavaşlayabilir.
