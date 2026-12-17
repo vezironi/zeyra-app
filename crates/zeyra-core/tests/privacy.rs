@@ -137,7 +137,6 @@ fn linked_profile_not_followed() {
     let real = w.root.join("baska-yer/Default");
     put(real.join("History"), "x");
     fs::create_dir_all(chrome.parent().unwrap()).unwrap();
-    fs::create_dir_all(&chrome.parent().unwrap()).unwrap();
     link_dir(&real, &chrome);
     assert!(a.privacy_scan().items.is_empty());
 }
