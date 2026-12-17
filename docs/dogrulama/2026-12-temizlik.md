@@ -6,7 +6,7 @@ Tarih: 2026-12-17 · Dal: `cekirdek-ve-temizlik` · Sistem: Windows 11 Pro
 
 | Denetim | Sonuç |
 |---|---|
-| Çekirdek testleri (`cargo test -p zeyra-core -- --test-threads=1`) | 122/122; gerçek Geri Dönüşüm Kutusu testleri dahil |
+| Çekirdek testleri (`cargo test -p zeyra-core -- --test-threads=1`) | 125/125; gerçek Geri Dönüşüm Kutusu testleri dahil |
 | Arayüz testleri (`pnpm test`) | 37/37 |
 | `cargo fmt --check`, `cargo clippy -D warnings` | Temiz |
 | Üretim kodunda `remove_file` / `remove_dir` | Yok |
