@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { App } from "./App";
 import { api, type ScanDone } from "./api";
+import { clearIcons } from "./useIcons";
 import type { CareSummary } from "./bindings/CareSummary";
 import type { DiskUsage } from "./bindings/DiskUsage";
 import type { ItemView } from "./bindings/ItemView";
@@ -25,6 +26,7 @@ export const item = (o: Partial<ItemView> & { id: string }): ItemView => ({
 });
 
 export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
+  clearIcons();
   let onEvent: (e: ScanEvent) => void = () => {};
   let onDone: (e: ScanDone) => void = () => {};
   let onUsage: (u: DiskUsage) => void = () => {};
@@ -69,6 +71,7 @@ export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
     openSecurity: vi.spyOn(api, "openSecurity").mockResolvedValue(),
     privacyScan: vi.spyOn(api, "privacyScan").mockResolvedValue({ scanId: "P", items: [] }),
     moveWarnings: vi.spyOn(api, "moveWarnings").mockResolvedValue([]),
+    icons: vi.spyOn(api, "icons").mockImplementation(async (_kind, ids) => ids.map(() => null)),
     cancelScan: vi.spyOn(api, "cancelScan").mockResolvedValue(),
     clean: vi.spyOn(api, "clean"),
     cleanSystemPackages: vi.spyOn(api, "cleanSystemPackages").mockResolvedValue(GB),

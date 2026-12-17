@@ -27,7 +27,7 @@ async function go(m = mockApi(), list = LIST) {
   m.removalPlan.mockResolvedValue({ removes: ["Deneme"], blockedBy: null });
   const user = await open();
   await user.click(nav(/^Uygulamalar/));
-  await screen.findByText("Spotify");
+  await screen.findByText(list[1]!.name);
   return { user, m };
 }
 
@@ -127,3 +127,22 @@ test("kalıntılar, kaldırıcı dosyalarını silmeyi bitirsin diye biraz sonra
   expect(m.leftovers.mock.calls.length).toBe(before);
   await waitFor(() => expect(m.leftovers.mock.calls.length).toBe(before + 1), { timeout: 4000 });
 }, 10_000);
+
+test("uygulamaların simgeleri gösterilir, olmayanın harfli karesi", async () => {
+  const m = mockApi();
+  m.icons.mockImplementation(async (_k, ids) => ids.map((id) => (id === "hkcu:b" ? "data:image/png;base64,QQ==" : null)));
+  await go(m);
+  const spotify = rows().find((r) => r.textContent?.includes("Spotify"))!;
+  expect(await within(spotify).findByRole("presentation")).toHaveAttribute("src", "data:image/png;base64,QQ==");
+  const deneme = rows().find((r) => r.textContent?.includes("Deneme"))!;
+  expect(within(deneme).getByText("D")).toBeInTheDocument();
+});
+
+test("çok uygulama için simgeler tek istekle alınır", async () => {
+  const m = mockApi();
+  const many = Array.from({ length: 40 }, (_, n) => entry({ id: `hkcu:${n}`, name: `Uygulama ${n}` }));
+  await go(m, many);
+  await waitFor(() => expect(m.icons).toHaveBeenCalled());
+  expect(m.icons).toHaveBeenCalledTimes(1);
+  expect(m.icons.mock.calls[0]![1]).toHaveLength(40);
+});

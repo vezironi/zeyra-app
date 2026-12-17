@@ -98,3 +98,15 @@ test("önceki ölçüm bitmeden yenisi başlamaz", async () => {
   await new Promise((r) => setTimeout(r, 2300));
   expect(m.health.mock.calls.length).toBe(before);
 }, 10_000);
+
+test("başlangıç öğeleri ve programlar simgeleriyle gösterilir", async () => {
+  const m = mockApi();
+  m.health.mockResolvedValue({ memoryTotal: 16 * GB, memoryUsed: 6 * GB, cpu: 5, programs: [program("brave", GB, 1)], taskManager: true });
+  m.startupItems.mockResolvedValue([startup({ id: "hkcu-run:Slack", name: "Slack" })]);
+  m.icons.mockImplementation(async (kind, ids) => ids.map(() => `data:image/png;base64,${kind}`));
+  await go(m);
+  const busiest = within(screen.getByRole("list", { name: "Çok kaynak kullananlar" }));
+  expect(await busiest.findByRole("presentation")).toHaveAttribute("src", "data:image/png;base64,process");
+  const slack = screen.getByRole("switch", { name: "Slack" }).closest(".row") as HTMLElement;
+  expect(await within(slack).findByRole("presentation")).toHaveAttribute("src", "data:image/png;base64,startup");
+});

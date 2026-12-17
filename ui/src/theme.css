@@ -97,6 +97,8 @@ nav.trail button:last-child { margin-top: 0; }
 .row[data-level="warning"] .dot { background: var(--amber); }
 .row[data-level="problem"] .dot { background: var(--red); }
 .row[data-level="problem"] em { color: var(--red); }
+.appicon { flex: none; border-radius: 7px; object-fit: contain; }
+.appicon.letter { display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700; }
 .row h3.name { font-size: inherit; font-weight: 600; margin: 0; }
 .search { flex: 1; min-width: 160px; height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
 .search:focus-visible { outline: 2px solid var(--brand); outline-offset: -1px; }

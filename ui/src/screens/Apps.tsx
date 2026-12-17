@@ -6,9 +6,11 @@ import type { RemovalPlan } from "../bindings/RemovalPlan";
 import { Dialog } from "../components/ConfirmDialog";
 import { SelectionBar } from "../components/FileRow";
 import { useMoving } from "../components/Moving";
+import { AppIcon } from "../components/AppIcon";
 import { CategoryTile } from "../components/Tile";
 import { toCoreError, useI18n } from "../i18n";
 import { totalBytes } from "../useCleanup";
+import { useIcons } from "../useIcons";
 import { toggled } from "./LargeFiles";
 
 /** Kaldırıcı kapandıktan sonra kaydın gitmesi için: 2 sn'de bir, en çok 2 dakika. */
@@ -91,6 +93,7 @@ export function Apps() {
     .filter((a) => !q || a.name.toLowerCase().includes(q) || a.publisher.toLowerCase().includes(q))
     .sort((a, b) => (by === "name" ? a.name.localeCompare(b.name) : (b.bytes ?? -1) - (a.bytes ?? -1)));
   const busy = flow.at === "running" || flow.at === "checking";
+  const icons = useIcons("app", shown.map((a) => a.id));
   const chosen = left?.items.filter((i) => selected.has(i.id)) ?? [];
 
   return (
@@ -175,6 +178,7 @@ export function Apps() {
         <ul className="box flat" aria-label={t.apps.list}>
           {shown.map((a) => (
             <li key={a.id} className="row">
+              <AppIcon src={icons[a.id]} name={a.name} />
               <span>
                 <h3 className="name">{a.name}</h3>
                 <small>{[a.publisher, a.installed].filter(Boolean).join(" · ")}</small>

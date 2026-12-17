@@ -11,6 +11,7 @@ use zeyra_core::care::CareSummary;
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
 use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView, MoveWarning};
 use zeyra_core::health::Health;
+use zeyra_core::icons::IconKind;
 use zeyra_core::index::DiskUsage;
 use zeyra_core::privacy::PrivacyScan;
 use zeyra_core::security::SecurityStatus;
@@ -187,6 +188,12 @@ pub fn open_security(app: State<App>) -> Res<()> {
 #[tauri::command(async)]
 pub fn privacy_scan(app: State<App>) -> PrivacyScan {
     app.privacy_scan()
+}
+
+/// Yol değil kimlik alır; kaynağı çekirdek kendi listesinden bulur.
+#[tauri::command(async)]
+pub fn icons(app: State<App>, kind: IconKind, ids: Vec<String>) -> Vec<Option<String>> {
+    app.icons(kind, &ids)
 }
 
 #[tauri::command(async)]

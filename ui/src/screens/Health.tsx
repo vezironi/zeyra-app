@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { Health as Values } from "../bindings/Health";
 import type { StartupItem } from "../bindings/StartupItem";
+import { AppIcon } from "../components/AppIcon";
 import { Switch } from "../components/Switch";
 import { toCoreError, useI18n } from "../i18n";
+import { useIcons } from "../useIcons";
 
 const SHOWN = 8;
 const EVERY_MS = 2000;
@@ -52,6 +54,8 @@ export function Health() {
   const programs = [...(now?.programs ?? [])]
     .sort((a, b) => (by === "memory" ? b.memory - a.memory : (b.cpu ?? 0) - (a.cpu ?? 0)))
     .slice(0, SHOWN);
+  const programIcons = useIcons("process", programs.map((p) => p.name));
+  const startupIcons = useIcons("startup", (items ?? []).map((i) => i.id));
 
   return (
     <div className="page">
@@ -94,6 +98,7 @@ export function Health() {
         <ul className="flat" aria-label={t.health.busiest}>
           {programs.map((p) => (
             <li key={p.name} className="row">
+              <AppIcon src={programIcons[p.name]} name={p.name} size={24} />
               <span>
                 <b>{p.name}</b>
               </span>
@@ -118,6 +123,7 @@ export function Health() {
         {items?.length === 0 && <p className="row">{t.health.noStartup}</p>}
         {items?.map((i) => (
           <div key={i.id} className="row">
+            <AppIcon src={startupIcons[i.id]} name={i.name} />
             <span>
               <b>{i.name}</b>
               <small>

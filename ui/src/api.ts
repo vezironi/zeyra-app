@@ -11,6 +11,7 @@ import type { DiskView } from "./bindings/DiskView";
 import type { CoreError } from "./bindings/CoreError";
 import type { Duplicates } from "./bindings/Duplicates";
 import type { Health } from "./bindings/Health";
+import type { IconKind } from "./bindings/IconKind";
 import type { LargeFiles } from "./bindings/LargeFiles";
 import type { Leftovers } from "./bindings/Leftovers";
 import type { MapPick } from "./bindings/MapPick";
@@ -64,6 +65,8 @@ export const api = {
   security: () => invoke<SecurityStatus>("security"),
   openSecurity: () => invoke<void>("open_security"),
   privacyScan: () => invoke<PrivacyScan>("privacy_scan"),
+  /** Yol değil kimlik gönderilir. */
+  icons: (kind: IconKind, ids: string[]) => invoke<(string | null)[]>("icons", { kind, ids }),
   apps: () => invoke<AppEntry[]>("apps"),
   removalPlan: (id: string) => invoke<RemovalPlan>("removal_plan", { id }),
   /** Kaldırıcı kapanınca döner; uygulama gerçekten gitti mi, `stillInstalled` söyler. */
