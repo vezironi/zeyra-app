@@ -1,5 +1,6 @@
 //! Zeyra'nın Tauri'den bağımsız çekirdeği: tarama, güvenlik, çöp ve geçmiş.
 pub mod app;
+pub mod apps;
 pub mod care;
 pub mod duplicates;
 pub mod engine;
