@@ -136,7 +136,8 @@ impl StartupBackend for Autostart {
 
     fn set(&self, it: &StartupItem, enabled: bool) -> Result<(), CoreError> {
         let name = it.id.strip_prefix(PREFIX).ok_or(CoreError::NotAllowed)?;
-        if name.contains(['/', '\\']) || !name.ends_with(".desktop") {
+        // Ev klasörü bulunamadıysa çalışma klasörüne yazılmasın.
+        if !self.user.is_absolute() || name.contains(['/', '\\']) || !name.ends_with(".desktop") {
             return Err(CoreError::NotAllowed);
         }
         let target = self.user.join(name);

@@ -124,3 +124,12 @@ fn symlink_is_not_touched() {
     assert!(b.set(&item, false).is_err());
     assert_eq!(fs::read_to_string(&target).unwrap(), entry("hedef", ""));
 }
+
+#[test]
+fn relative_user_dir_is_refused() {
+    let d = dirs();
+    put(&d.system, "b.desktop", &entry("b", ""));
+    let b = Autostart { user: PathBuf::from("göreli"), system: vec![d.system.clone()] };
+    assert!(b.set(&find(&b, "autostart:b.desktop"), false).is_err());
+    assert!(!Path::new("göreli").exists());
+}
