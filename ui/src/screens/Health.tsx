@@ -18,15 +18,24 @@ export function Health() {
   const [by, setBy] = useState<"memory" | "cpu">("memory");
   const [items, setItems] = useState<StartupItem[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** İsteği süren öğeler; ikinci tıklama "öğe değişmiş" uyarısı verirdi. */
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     let live = true;
+    let first = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Bir sonraki ölçüm, öncekinin bitmesinden 2 sn sonra: yavaş bilgisayarda istekler birikmez.
     const tick = () =>
       api
         .health()
-        .then((h) => live && setNow(h), () => {})
+        .then((h) => {
+          if (!live) return;
+          // İlk ölçümdeki işlemci oranı, ekranın son açılışından bu yana geçen sürenin ortalamasıdır;
+          // ekranda o anki değer gibi görünmesin.
+          setNow(first ? { ...h, cpu: null, programs: h.programs.map((p) => ({ ...p, cpu: null })) } : h);
+          first = false;
+        }, () => {})
         .finally(() => {
           if (live) timer = setTimeout(tick, EVERY_MS);
         });
@@ -42,12 +51,19 @@ export function Health() {
 
   async function toggle(item: StartupItem, on: boolean) {
     setNote(null);
+    setBusy((old) => new Set(old).add(item.id));
     try {
       const next = await api.setStartup(item.id, on);
       setItems((old) => old?.map((i) => (i.id === next.id ? next : i)) ?? null);
     } catch (e) {
       setNote(t.error(toCoreError(e)));
       void load();
+    } finally {
+      setBusy((old) => {
+        const next = new Set(old);
+        next.delete(item.id);
+        return next;
+      });
     }
   }
 
@@ -135,7 +151,12 @@ export function Health() {
                   .join(" · ")}
               </small>
             </span>
-            <Switch label={i.name} checked={i.enabled} disabled={!i.canToggle} onChange={(on) => void toggle(i, on)} />
+            <Switch
+              label={i.name}
+              checked={i.enabled}
+              disabled={!i.canToggle || busy.has(i.id)}
+              onChange={(on) => void toggle(i, on)}
+            />
           </div>
         ))}
       </div>

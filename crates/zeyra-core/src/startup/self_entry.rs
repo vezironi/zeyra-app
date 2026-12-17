@@ -31,12 +31,16 @@ impl SelfStartup {
         }
     }
 
-    pub fn enabled(&self) -> bool {
+    /// `exe`: bu programın yolu. Kayıt başka bir programı (eski kurulum, geliştirme sürümü)
+    /// gösteriyorsa açık sayılmaz; o program başlardı, bu değil.
+    pub fn enabled(&self, exe: &Path) -> bool {
         match &self.run_key {
             #[cfg(windows)]
             Some(key) => {
                 let user = windows_registry::CURRENT_USER;
-                let present = user.open(key).and_then(|k| k.get_string(NAME)).is_ok();
+                let present = user.open(key).and_then(|k| k.get_string(NAME)).is_ok_and(|v| {
+                    v.trim().trim_matches('"').eq_ignore_ascii_case(&exe.display().to_string())
+                });
                 // Başlangıç ekranı (ve Görev Yöneticisi) kapatınca değeri silmez, işaret koyar.
                 let approved = user
                     .open(approved_key(key))
@@ -47,13 +51,17 @@ impl SelfStartup {
             #[cfg(not(windows))]
             Some(_) => false,
             None => std::fs::read_to_string(self.autostart.join(FILE)).is_ok_and(|text| {
+                let ours = exec_line(exe).is_some_and(|want| {
+                    text.lines()
+                        .any(|l| l.strip_prefix("Exec=").is_some_and(|v| v.trim_end_matches('\r') == want))
+                });
                 let off = |k: &str, v: &str| {
                     text.lines().any(|l| {
                         l.split_once('=')
                             .is_some_and(|(a, b)| a.trim() == k && b.trim().eq_ignore_ascii_case(v))
                     })
                 };
-                !off("Hidden", "true") && !off("X-GNOME-Autostart-enabled", "false")
+                ours && !off("Hidden", "true") && !off("X-GNOME-Autostart-enabled", "false")
             }),
         }
     }
@@ -84,9 +92,9 @@ impl SelfStartup {
                 let file = self.autostart.join(FILE);
                 if on {
                     std::fs::create_dir_all(&self.autostart).map_err(io)?;
+                    let exec = exec_line(exe).ok_or(CoreError::NotAllowed)?;
                     let text = format!(
-                        "[Desktop Entry]\nType=Application\nName={NAME}\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\n",
-                        exe.display()
+                        "[Desktop Entry]\nType=Application\nName={NAME}\nExec={exec}\nX-GNOME-Autostart-enabled=true\n"
                     );
                     std::fs::write(&file, text).map_err(io)
                 } else if file.is_file() {
@@ -97,6 +105,23 @@ impl SelfStartup {
             }
         }
     }
+}
+
+/// desktop-entry kuralları: program tırnak içinde; içinde `"`, `` ` ``, `$`, `\` ters bölüyle,
+/// `%` ise `%%` olarak yazılır; sonra değerin kendisinde ters bölü ikilenir. UTF-8 olmayan yol `None`.
+fn exec_line(exe: &Path) -> Option<String> {
+    let mut inner = String::new();
+    for c in exe.to_str()?.chars() {
+        match c {
+            '"' | '`' | '$' | '\\' => {
+                inner.push('\\');
+                inner.push(c);
+            }
+            '%' => inner.push_str("%%"),
+            _ => inner.push(c),
+        }
+    }
+    Some(format!("\"{inner}\"").replace('\\', "\\\\"))
 }
 
 /// `...\CurrentVersion\Run` için `...\CurrentVersion\Explorer\StartupApproved\Run`.
@@ -117,13 +142,18 @@ pub fn launch_path(exe: &Path, appimage: Option<std::ffi::OsString>) -> PathBuf 
 
 impl App {
     pub fn self_startup(&self) -> bool {
-        SelfStartup::current().enabled()
+        self_path().is_ok_and(|exe| SelfStartup::current().enabled(&exe))
     }
 
     /// Çalışan programın kendi yolu yazılır.
     pub fn set_self_startup(&self, on: bool) -> Result<(), CoreError> {
-        let exe = std::env::current_exe().map_err(|e| CoreError::Io(e.to_string()))?;
-        let appimage = if cfg!(windows) { None } else { std::env::var_os("APPIMAGE") };
-        SelfStartup::current().set(on, &launch_path(&exe, appimage))
+        SelfStartup::current().set(on, &self_path()?)
     }
+}
+
+/// Başlangıca yazılan ve orada aranan yol.
+fn self_path() -> Result<PathBuf, CoreError> {
+    let exe = std::env::current_exe().map_err(|e| CoreError::Io(e.to_string()))?;
+    let appimage = if cfg!(windows) { None } else { std::env::var_os("APPIMAGE") };
+    Ok(launch_path(&exe, appimage))
 }

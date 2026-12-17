@@ -35,14 +35,15 @@ test("en çok kullanan sekiz programı gösterir ve işlemciye göre sıralar", 
   const programs = Array.from({ length: 10 }, (_, n) => program(`p${n}`, (100 - n) * MB, n));
   m.health.mockResolvedValue({ memoryTotal: 16 * GB, memoryUsed: 6 * GB, cpu: 25, programs, taskManager: true });
   const { user } = await go(m);
-  expect(await screen.findByText("%25")).toBeInTheDocument();
+  // İlk ölçümün işlemci oranı gösterilmez; ikinci ölçüm 2 sn sonra gelir.
+  expect(await screen.findByText("%25", {}, { timeout: 3000 })).toBeInTheDocument();
   const list = () => within(screen.getByRole("list", { name: "Çok kaynak kullananlar" })).getAllByRole("listitem");
   expect(list()).toHaveLength(8);
   expect(list()[0]).toHaveTextContent("p0");
   await user.click(screen.getByRole("radio", { name: "İşlemci" }));
   expect(list()[0]).toHaveTextContent("p9");
   expect(list()[0]).toHaveTextContent("%9");
-});
+}, 8000);
 
 test("yalnızca ekran açıkken iki saniyede bir ölçer", async () => {
   const m = mockApi();
@@ -109,4 +110,26 @@ test("başlangıç öğeleri ve programlar simgeleriyle gösterilir", async () =
   expect(await busiest.findByRole("presentation")).toHaveAttribute("src", "data:image/png;base64,process");
   const slack = screen.getByRole("switch", { name: "Slack" }).closest(".row") as HTMLElement;
   expect(await within(slack).findByRole("presentation")).toHaveAttribute("src", "data:image/png;base64,startup");
+});
+
+test("ekrana dönülünce ilk işlemci değeri gösterilmez; uzun aralığın ortalamasıdır", async () => {
+  const m = mockApi();
+  m.health.mockResolvedValue({ memoryTotal: 16 * GB, memoryUsed: 6 * GB, cpu: 37, programs: [], taskManager: true });
+  await go(m);
+  await screen.findByText("6,0 GB / 16,0 GB");
+  expect(within(screen.getByRole("group", { name: "İşlemci" })).getByText("—")).toBeInTheDocument();
+});
+
+test("aç/kapa isteği sürerken anahtar kilitlidir", async () => {
+  const m = mockApi();
+  let done!: (i: StartupItem) => void;
+  m.startupItems.mockResolvedValue([startup({ id: "hkcu-run:A" })]);
+  m.setStartup.mockImplementation(() => new Promise((r) => (done = r)));
+  const { user } = await go(m);
+  const sw = await screen.findByRole("switch", { name: "hkcu-run:A" });
+  await user.click(sw);
+  expect(sw).toBeDisabled();
+  done(startup({ id: "hkcu-run:A", enabled: false }));
+  await waitFor(() => expect(sw).toBeEnabled());
+  expect(m.setStartup).toHaveBeenCalledTimes(1);
 });

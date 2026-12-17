@@ -29,15 +29,42 @@ pub struct Settings {
     pub onboarded: bool,
     /// Büyük Dosyalar ve Ana Sayfa sayımının başladığı boyut (MB).
     #[ts(type = "number")]
+    #[serde(deserialize_with = "large_mb")]
     pub large_threshold_mb: u64,
     /// Açılınca önbellek taraması kendiliğinden yapılsın.
     pub scan_on_start: bool,
     /// Diskte bundan az boş yer kalınca (yüzde) Ana Sayfa uyarır.
+    #[serde(deserialize_with = "low_space")]
     pub low_space_percent: u8,
     /// Virüs tanımları bundan eskiyse (gün) uyarı.
+    #[serde(deserialize_with = "definition_days")]
     pub definitions_max_days: u32,
     /// Yeni sürüm açılışta kendiliğinden indirilip kurulsun.
     pub auto_update: bool,
+}
+
+/// Ayarlar ekranının sunduğu değerler. Elle düzenlenmiş dosyadaki başka bir değer en yakınına çekilir;
+/// sınır dışı bir sayı bütün ayarları bozuk saydırmaz.
+pub const LARGE_MB: [u64; 4] = [50, 100, 500, 1024];
+pub const LOW_SPACE: [u64; 4] = [5, 10, 15, 20];
+pub const DEFINITION_DAYS: [u64; 3] = [3, 7, 14];
+
+fn nearest(v: u64, allowed: &[u64]) -> u64 {
+    *allowed.iter().min_by_key(|a| a.abs_diff(v)).unwrap_or(&v)
+}
+fn number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    // Negatif ya da kesirli sayı da en yakın değere çekilir.
+    let v = f64::deserialize(d)?;
+    Ok(if v.is_finite() && v > 0.0 { v.round() as u64 } else { 0 })
+}
+fn large_mb<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    number(d).map(|v| nearest(v, &LARGE_MB))
+}
+fn low_space<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    number(d).map(|v| nearest(v, &LOW_SPACE) as u8)
+}
+fn definition_days<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    number(d).map(|v| nearest(v, &DEFINITION_DAYS) as u32)
 }
 
 /// Eski ayar dosyasında olmayan alanlar bugünkü davranışla açılır.

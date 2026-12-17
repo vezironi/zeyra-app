@@ -177,3 +177,46 @@ fn stale_temp_file_does_not_block_and_read_only_file_is_kept() {
     perm.set_readonly(false);
     fs::set_permissions(&p, perm).unwrap();
 }
+
+#[test]
+fn crlf_file_keeps_its_line_endings() {
+    let d = dirs();
+    put(&d.user, "w.desktop", "[Desktop Entry]\r\nType=Application\r\nName=W\r\nExec=w\r\n");
+    let b = backend(&d);
+    b.set(&find(&b, "autostart:w.desktop"), false).unwrap();
+    let text = fs::read_to_string(d.user.join("w.desktop")).unwrap();
+    assert_eq!(text, "[Desktop Entry]\r\nType=Application\r\nName=W\r\nExec=w\r\nHidden=true\r\n");
+}
+
+#[test]
+fn only_the_first_desktop_entry_section_changes() {
+    let d = dirs();
+    put(&d.user, "z.desktop", "[Desktop Entry]\nName=Z\nExec=z\n\n[Desktop Entry]\nName=Kopya\n");
+    let b = backend(&d);
+    b.set(&find(&b, "autostart:z.desktop"), false).unwrap();
+    let text = fs::read_to_string(d.user.join("z.desktop")).unwrap();
+    assert_eq!(text, "[Desktop Entry]\nName=Z\nExec=z\nHidden=true\n\n[Desktop Entry]\nName=Kopya\n");
+}
+
+// Yollar Linux'a göre: Windows'ta `/etc/xdg` mutlak sayılmaz.
+#[cfg(unix)]
+#[test]
+fn relative_config_dirs_are_ignored() {
+    std::env::set_var("XDG_CONFIG_DIRS", "goreli:/etc/xdg::./nokta");
+    let a = Autostart::current().unwrap();
+    std::env::remove_var("XDG_CONFIG_DIRS");
+    assert_eq!(a.system, vec![PathBuf::from("/etc/xdg/autostart")]);
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_name_cannot_be_toggled() {
+    use std::os::unix::ffi::OsStrExt;
+    let d = dirs();
+    let name = std::ffi::OsStr::from_bytes(b"bozuk\xff.desktop");
+    fs::write(d.user.join(name), entry("b", "")).unwrap();
+    let b = backend(&d);
+    let items = b.list();
+    assert_eq!(items.len(), 1);
+    assert!(!items[0].can_toggle, "kimlik bozuk; işaret yanlış dosyaya yazılırdı");
+}

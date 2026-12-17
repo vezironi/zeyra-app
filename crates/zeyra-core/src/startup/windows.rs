@@ -65,6 +65,8 @@ impl Place<'_> {
         let Ok(key) = self.root.open(format!(r"{key_base}\Run")) else { return vec![] };
         let Ok(values) = key.values() else { return vec![] };
         values
+            // Adsız varsayılan değer Windows'ta çalıştırılmaz; öğe değildir.
+            .filter(|(name, _)| !name.is_empty())
             .filter_map(|(name, v)| String::try_from(v).ok().map(|cmd| (name, cmd)))
             .map(|(name, cmd)| {
                 // Komuttaki program; ortam değişkeni ve tırnak açılır.
@@ -78,8 +80,10 @@ impl Place<'_> {
     fn folder(&self, dir: &PathBuf) -> Vec<StartupItem> {
         let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
         rd.flatten()
-            .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()))
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            // Klasörler ve klasöre giden bağlantılar (junction) başlangıçta çalışmaz.
+            .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()) && !e.path().is_dir())
+            // UTF-16 olarak okunamayan ad bozuk bir kimlik verirdi; işaret yanlış ada yazılırdı.
+            .filter_map(|e| e.file_name().into_string().ok())
             .filter(|n| !n.eq_ignore_ascii_case("desktop.ini"))
             .map(|n| {
                 let label =

@@ -72,3 +72,31 @@ fn threads_are_not_listed_as_programs() {
     worker.join().unwrap().ok();
     assert!(!names.iter().any(|n| n == "zeyrathreadx"), "{names:?}");
 }
+
+#[test]
+fn exe_suffix_is_merged_in_any_case() {
+    let g = group(vec![s("Oyun.Exe", 100 * MB, 1.0), s("oyun.exe", 50 * MB, 1.0)], 1, true);
+    assert_eq!(g.len(), 1, "{g:?}");
+    assert_eq!(g[0].name, "Oyun");
+    assert_eq!(g[0].memory, 150 * MB);
+}
+
+#[test]
+fn task_manager_is_found_by_full_path_only() {
+    use zeyra_core::health::find_task_manager;
+    let tmp = tempfile::tempdir().unwrap();
+    let sys32 = tmp.path().join("System32");
+    std::fs::create_dir_all(&sys32).unwrap();
+    std::fs::write(sys32.join("Taskmgr.exe"), "x").unwrap();
+    let rel = std::path::PathBuf::from("goreli");
+    if cfg!(windows) {
+        let found = find_task_manager(None, Some(tmp.path().as_os_str().to_owned())).unwrap();
+        assert!(found.is_absolute() && found.ends_with("System32/Taskmgr.exe"), "{found:?}");
+    } else {
+        std::fs::write(tmp.path().join("gnome-system-monitor"), "x").unwrap();
+        let path = std::env::join_paths([rel, tmp.path().to_owned()]).unwrap();
+        assert_eq!(find_task_manager(Some(path), None), Some(tmp.path().join("gnome-system-monitor")));
+        // Yalnızca göreli girdi varsa bulunmaz.
+        assert_eq!(find_task_manager(Some("goreli".into()), None), None);
+    }
+}
