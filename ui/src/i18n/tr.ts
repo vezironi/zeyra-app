@@ -1,6 +1,7 @@
 import type { CoreError } from "../bindings/CoreError";
 import type { Reason } from "../bindings/Reason";
 import type { RecordState } from "../bindings/RecordState";
+import type { StartupSource } from "../bindings/StartupSource";
 import type { UsageKind } from "../bindings/UsageKind";
 
 export const onWindows = () => navigator.userAgent.includes("Windows");
@@ -14,7 +15,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", overview: "Akıllı Bakım", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -27,6 +28,27 @@ export const tr = {
     measuring: "Ölçülüyor",
     lastMove: "Son taşıma",
     openMap: (disk: string) => `${disk} haritasını aç`,
+  },
+  health: {
+    memory: "Bellek",
+    cpu: "İşlemci",
+    of: (used: string, total: string) => `${used} / ${total}`,
+    percent: (n: number) => `%${n}`,
+    busiest: "Çok kaynak kullananlar",
+    sortBy: "Sıralama",
+    openTaskManager: (): string => (onWindows() ? "Görev Yöneticisi'nde aç" : "Sistem İzleyicisi'nde aç"),
+    startup: "Başlangıç öğeleri",
+    startupText: "Kapatılan öğe silinmez; istediğin zaman yeniden açabilirsin.",
+    noStartup: "Başlangıçta açılan bir öğe bulunamadı.",
+    needsAdmin: "Yönetici izni gerekir",
+    source: {
+      userRegistry: "Bu kullanıcı",
+      userFolder: "Bu kullanıcı",
+      userAutostart: "Bu kullanıcı",
+      machineRegistry: "Bütün kullanıcılar",
+      commonFolder: "Bütün kullanıcılar",
+      systemAutostart: "Bütün kullanıcılar",
+    } satisfies Record<StartupSource, string>,
   },
   care: {
     start: "Bakımı başlat",

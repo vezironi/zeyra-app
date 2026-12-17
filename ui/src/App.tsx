@@ -11,6 +11,7 @@ import { LangContext, resolveLang, toCoreError } from "./i18n";
 import { Cleanup } from "./screens/Cleanup";
 import { DiskMap } from "./screens/DiskMap";
 import { Duplicates } from "./screens/Duplicates";
+import { Health } from "./screens/Health";
 import { History } from "./screens/History";
 import { LargeFiles } from "./screens/LargeFiles";
 import { Overview } from "./screens/Overview";
@@ -142,6 +143,7 @@ export function App() {
             {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
             {screen === "large" && <LargeFiles f={f} />}
             {screen === "duplicates" && <Duplicates f={f} />}
+            {screen === "health" && <Health />}
             {screen === "history" && <History />}
             {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
           </div>

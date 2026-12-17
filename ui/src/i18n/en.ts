@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", overview: "Smart Care", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", overview: "Smart Care", health: "Computer Health", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
@@ -17,6 +17,27 @@ export const en: Dict = {
     measuring: "Measuring",
     lastMove: "Last move",
     openMap: (disk) => `Open the map of ${disk}`,
+  },
+  health: {
+    memory: "Memory",
+    cpu: "Processor",
+    of: (used, total) => `${used} / ${total}`,
+    percent: (n) => `${n}%`,
+    busiest: "Using the most",
+    sortBy: "Sort by",
+    openTaskManager: () => (onWindows() ? "Open Task Manager" : "Open System Monitor"),
+    startup: "Startup items",
+    startupText: "Turning an item off does not delete it; you can turn it back on any time.",
+    noStartup: "No items start with the computer.",
+    needsAdmin: "Needs administrator permission",
+    source: {
+      userRegistry: "This user",
+      userFolder: "This user",
+      userAutostart: "This user",
+      machineRegistry: "All users",
+      commonFolder: "All users",
+      systemAutostart: "All users",
+    },
   },
   care: {
     start: "Start care",

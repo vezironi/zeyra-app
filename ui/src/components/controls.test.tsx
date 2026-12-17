@@ -55,3 +55,19 @@ test("dışarı tıklayınca seçmeden kapanır", async () => {
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(pick).not.toHaveBeenCalled();
 });
+
+test("aç/kapa düğmesi Boşluk ile değişir, kapalıyken değişmez", async () => {
+  const { Switch } = await import("./Switch");
+  const change = vi.fn();
+  const user = userEvent.setup();
+  const { rerender } = render(<Switch label="Slack" checked onChange={change} />);
+  const sw = screen.getByRole("switch", { name: "Slack" });
+  expect(sw).toHaveAttribute("aria-checked", "true");
+  sw.focus();
+  await user.keyboard(" ");
+  expect(change).toHaveBeenCalledWith(false);
+  change.mockClear();
+  rerender(<Switch label="Slack" checked disabled onChange={change} />);
+  await user.click(screen.getByRole("switch", { name: "Slack" }));
+  expect(change).not.toHaveBeenCalled();
+});

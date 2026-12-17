@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../api";
+import type { Health as Values } from "../bindings/Health";
+import type { StartupItem } from "../bindings/StartupItem";
+import { Switch } from "../components/Switch";
+import { toCoreError, useI18n } from "../i18n";
+
+const SHOWN = 8;
+const EVERY_MS = 2000;
+
+/** Bellek, işlemci ve başlangıç öğeleri. Ölçüm yalnızca ekran açıkken sürer; program kapatılmaz. */
+export function Health() {
+  const { t, size } = useI18n();
+  const [now, setNow] = useState<Values | null>(null);
+  const [by, setBy] = useState<"memory" | "cpu">("memory");
+  const [items, setItems] = useState<StartupItem[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const tick = () => api.health().then((h) => live && setNow(h), () => {});
+    void tick();
+    const timer = setInterval(tick, EVERY_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const load = useCallback(() => api.startupItems().then(setItems, () => setItems([])), []);
+  useEffect(() => void load(), [load]);
+
+  async function toggle(item: StartupItem, on: boolean) {
+    setNote(null);
+    try {
+      const next = await api.setStartup(item.id, on);
+      setItems((old) => old?.map((i) => (i.id === next.id ? next : i)) ?? null);
+    } catch (e) {
+      setNote(t.error(toCoreError(e)));
+      void load();
+    }
+  }
+
+  const percent = (v: number | null) => (v === null ? "—" : t.health.percent(Math.round(v)));
+  const programs = [...(now?.programs ?? [])]
+    .sort((a, b) => (by === "memory" ? b.memory - a.memory : (b.cpu ?? 0) - (a.cpu ?? 0)))
+    .slice(0, SHOWN);
+
+  return (
+    <div className="page">
+      <header className="head">
+        <h1>{t.nav.health}</h1>
+      </header>
+
+      <div className="meters">
+        <div className="box" role="group" aria-label={t.health.memory}>
+          <p>{t.health.memory}</p>
+          <b>{now ? t.health.of(size(now.memoryUsed), size(now.memoryTotal)) : "—"}</b>
+          <Meter share={now && now.memoryTotal > 0 ? now.memoryUsed / now.memoryTotal : 0} />
+        </div>
+        <div className="box" role="group" aria-label={t.health.cpu}>
+          <p>{t.health.cpu}</p>
+          <b>{percent(now?.cpu ?? null)}</b>
+          <Meter share={(now?.cpu ?? 0) / 100} />
+        </div>
+      </div>
+
+      <div className="box">
+        <div className="lead">
+          <h2>{t.health.busiest}</h2>
+          <span className="lead-buttons">
+            <div className="segments" role="radiogroup" aria-label={t.health.sortBy}>
+              {(["memory", "cpu"] as const).map((k) => (
+                <label key={k}>
+                  <input type="radio" name="by" checked={by === k} onChange={() => setBy(k)} />
+                  {k === "memory" ? t.health.memory : t.health.cpu}
+                </label>
+              ))}
+            </div>
+            {now?.taskManager && (
+              <button className="plain" onClick={() => void api.openTaskManager()}>
+                {t.health.openTaskManager()}
+              </button>
+            )}
+          </span>
+        </div>
+        <ul aria-label={t.health.busiest}>
+          {programs.map((p) => (
+            <li key={p.name} className="row">
+              <span>
+                <b>{p.name}</b>
+              </span>
+              <em>{by === "memory" ? size(p.memory) : percent(p.cpu)}</em>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="box">
+        <div className="lead">
+          <div>
+            <h2>{t.health.startup}</h2>
+            <p>{t.health.startupText}</p>
+          </div>
+        </div>
+        {note && (
+          <p role="alert" className="row">
+            {note}
+          </p>
+        )}
+        {items?.length === 0 && <p className="row">{t.health.noStartup}</p>}
+        {items?.map((i) => (
+          <div key={i.id} className="row">
+            <span>
+              <b>{i.name}</b>
+              <small>
+                {[i.command, t.health.source[i.source], i.canToggle ? null : t.health.needsAdmin]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            </span>
+            <Switch label={i.name} checked={i.enabled} disabled={!i.canToggle} onChange={(on) => void toggle(i, on)} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Meter({ share }: { share: number }) {
+  const used = Math.min(1, Math.max(0, share));
+  return (
+    <div className="bar" aria-hidden="true">
+      <i data-kind="used" style={{ flexGrow: used }} />
+      <i className="free" style={{ flexGrow: 1 - used }} />
+    </div>
+  );
+}
