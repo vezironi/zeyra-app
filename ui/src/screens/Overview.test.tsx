@@ -99,10 +99,3 @@ test("ölçüm sürerken bunu söyler ve canlı güncellenir", async () => {
   m.usage({ mount: "D:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 250 * GB }] });
   expect(d.queryByText("Ölçülüyor")).toBeNull();
 });
-
-test("yeniden tara diskleri de baştan ölçer", async () => {
-  const m = mockApi();
-  const user = await ready(m);
-  await user.click(screen.getByRole("button", { name: "Yeniden tara" }));
-  expect(m.measureDisks).toHaveBeenLastCalledWith(true);
-});

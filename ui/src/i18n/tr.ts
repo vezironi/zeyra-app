@@ -14,7 +14,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", overview: "Genel Bakış", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", overview: "Akıllı Bakım", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -27,6 +27,19 @@ export const tr = {
     measuring: "Ölçülüyor",
     lastMove: "Son taşıma",
     openMap: (disk: string) => `${disk} haritasını aç`,
+  },
+  care: {
+    start: "Bakımı başlat",
+    step: { cleanup: "Önbellekler taranıyor", disks: "Diskler okunuyor", duplicates: "Kopyalar karşılaştırılıyor" },
+    stepText: "Bu sırada başka ekranlara geçebilirsin.",
+    split: (safe: string, review: string) => `${safe} güvenli · ${review} incelemeni bekliyor`,
+    moveSafe: "Güvenli olanları çöpe taşı",
+    confirmText: () =>
+      `Öğeler ${bin("Geri Dönüşüm Kutusu'na", "Çöp'e")} gider ve geri alınabilir. İncelenecekler, kopyalar ve büyük dosyalar taşınmaz.`,
+    duplicates: "Kopyalar",
+    notSearched: "Aranmadı",
+    alsoLarge: (n: number) => `Ayrıca ${n} büyük dosya var`,
+    largeText: "Büyük olmak gereksiz olmak değildir; toplama katılmaz.",
   },
   usage: {
     system: "Sistem",

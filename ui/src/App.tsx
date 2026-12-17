@@ -16,6 +16,7 @@ import { LargeFiles } from "./screens/LargeFiles";
 import { Overview } from "./screens/Overview";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
+import { useCare } from "./useCare";
 import { totalBytes, useCleanup } from "./useCleanup";
 import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
@@ -50,6 +51,7 @@ export function App() {
   const d = useDisks(settings?.onboarded ?? false);
   const f = useFiles(settings?.onboarded ?? false);
   const c = useCleanup(settings?.onboarded ?? false, t, lang);
+  const care = useCare(c, f, d);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
 
@@ -115,6 +117,9 @@ export function App() {
               <Overview
                 c={c}
                 d={d}
+                care={care}
+                onDuplicates={() => setScreen("duplicates")}
+                onLarge={() => setScreen("large")}
                 onOpen={(category) => {
                   setActive(category ?? null);
                   setScreen("cleanup");

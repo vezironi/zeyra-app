@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Copy, FileStack } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Category } from "../bindings/Category";
@@ -8,8 +8,10 @@ import type { ItemView } from "../bindings/ItemView";
 import type { OperationView } from "../bindings/OperationView";
 import type { UsagePart } from "../bindings/UsagePart";
 import { isSafe } from "../components/CategoryGroup";
-import { CategoryTile } from "../components/Tile";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { CategoryTile, Tile } from "../components/Tile";
 import { useI18n } from "../i18n";
+import type { CareState } from "../useCare";
 import { totalBytes, type CleanupState } from "../useCleanup";
 import { diskName, type DisksState } from "../useDisks";
 import { movedRecords } from "./History";
@@ -17,14 +19,18 @@ import { movedRecords } from "./History";
 export function Overview(props: {
   c: CleanupState;
   d: DisksState;
+  care: CareState;
   onOpen: (category?: Category) => void;
+  onDuplicates: () => void;
+  onLarge: () => void;
   onHistory: () => void;
   onMap: (mount: string) => void;
 }) {
   const { t, size, date } = useI18n();
-  const { c } = props;
-  const { disks, usage, remeasure } = props.d;
+  const { c, care } = props;
+  const { disks, usage } = props.d;
   const [last, setLast] = useState<OperationView | null>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     api.listHistory().then(
       (ops) => setLast(ops.find((o) => movedRecords(o).length > 0) ?? null),
@@ -37,36 +43,39 @@ export function Overview(props: {
   const busy = c.phase.at === "moving" || c.phase.at === "deletingPackages";
   const done = c.phase.at === "done" ? c.phase.report : null;
   const safe = totalBytes(c.items.filter((i) => i.safety === "safe"));
+  const working = care.step === "cleanup" || care.step === "disks" || care.step === "duplicates";
+  // Özet çekirdekten gelir; bu taramanınki gelene kadar Temizlik'in kendi sonucu gösterilir.
+  const s = c.phase.at === "ready" && care.summary?.scanId === c.phase.scanId ? care.summary : null;
 
   let title = t.overview.notScanned;
   let text = t.cleanup.idleText;
-  if (scanning) [title, text] = [t.cleanup.scanning, t.cleanup.found(size(total))];
+  if (working) [title, text] = [t.care.step[care.step as keyof typeof t.care.step], t.care.stepText];
+  else if (scanning) [title, text] = [t.cleanup.scanning, t.cleanup.found(size(total))];
   else if (done) [title, text] = [t.result.title(size(done.trashedBytes)), t.result.text];
+  else if (s)
+    [title, text] =
+      s.freeableBytes > 0
+        ? [t.cleanup.total(size(s.freeableBytes)), t.care.split(size(s.safe.bytes), size(s.review.bytes))]
+        : [t.cleanup.nothing, t.cleanup.nothingText];
   else if (c.phase.at !== "idle")
     [title, text] =
       total > 0
         ? [t.cleanup.total(size(total)), t.cleanup.safeShare(size(safe))]
         : [t.cleanup.nothing, t.cleanup.nothingText];
   const groups = done ? [] : c.groups;
+  const canMove = !working && s !== null && s.safe.count > 0;
 
   return (
     <div className="page">
       <header className="head">
         <h1>{t.nav.overview}</h1>
-        {scanning ? (
+        {scanning && !working ? (
           <button className="plain" onClick={c.stop}>
             {t.cleanup.stop}
           </button>
         ) : (
-          <button
-            className="plain"
-            disabled={busy}
-            onClick={() => {
-              remeasure();
-              void c.scan();
-            }}
-          >
-            {c.phase.at === "idle" ? t.cleanup.scan : t.cleanup.rescan}
+          <button className="plain" disabled={busy || working} onClick={care.start}>
+            {t.care.start}
           </button>
         )}
       </header>
@@ -87,10 +96,17 @@ export function Overview(props: {
             <h2>{title}</h2>
             <p>{text}</p>
           </div>
-          {!scanning && (total > 0 || done) && (
-            <button className="primary" onClick={() => props.onOpen()}>
-              {done ? t.overview.seeResult : t.overview.review}
-            </button>
+          {!scanning && ((s ? s.freeableBytes : total) > 0 || done) && (
+            <span className="lead-buttons">
+              <button className={canMove ? "plain" : "primary"} onClick={() => props.onOpen()}>
+                {done ? t.overview.seeResult : t.overview.review}
+              </button>
+              {canMove && (
+                <button className="primary" onClick={() => setAsking(true)}>
+                  {t.care.moveSafe}
+                </button>
+              )}
+            </span>
           )}
         </div>
         {groups.map((g) => (
@@ -104,7 +120,45 @@ export function Overview(props: {
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         ))}
+        {!done && (
+          <button className="row" onClick={props.onDuplicates}>
+            <Tile icon={Copy} color="#3fa35b" size={30} />
+            <span>
+              <b>{t.care.duplicates}</b>
+              <small>
+                {care.summary?.duplicates
+                  ? t.files.waste(care.summary.duplicates.count, size(care.summary.duplicates.bytes))
+                  : t.care.notSearched}
+              </small>
+            </span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        )}
+        {!done && care.summary?.large && care.summary.large.count > 0 && (
+          <button className="row" onClick={props.onLarge}>
+            <Tile icon={FileStack} color="#2e9bc6" size={30} />
+            <span>
+              <b>{t.care.alsoLarge(care.summary.large.count)}</b>
+              <small>{t.care.largeText}</small>
+            </span>
+            <em>{size(care.summary.large.bytes)}</em>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        )}
       </div>
+      {asking && s && (
+        <ConfirmDialog
+          title={t.cleanup.confirm(s.safe.count, size(s.safe.bytes))}
+          text={t.care.confirmText()}
+          cancel={t.cancel}
+          confirm={t.cleanup.move}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void c.moveSafe(s.safe.count);
+          }}
+        />
+      )}
 
       {last && (
         <div className="box">

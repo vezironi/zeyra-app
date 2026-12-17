@@ -17,7 +17,7 @@ export type Phase =
 
 export const totalBytes = (items: { bytes: number }[]) => items.reduce((sum, i) => sum + i.bytes, 0);
 
-/** Tarama ve taşıma durumu. Genel Bakış ile Temizlik aynı sonucu paylaşır.
+/** Tarama ve taşıma durumu. Akıllı Bakım ile Temizlik aynı sonucu paylaşır.
  *  `enabled` olunca bir kez kendiliğinden tarar; taramak hiçbir şeyi değiştirmez. */
 export function useCleanup(enabled: boolean, t: Dict, lang: Lang) {
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
@@ -83,6 +83,20 @@ export function useCleanup(enabled: boolean, t: Dict, lang: Lang) {
   const chosen = items.filter((i) => selected.has(i.id));
   const scanId = phase.at === "ready" ? phase.scanId : null;
 
+  async function run(total: number, clean: (scanId: string) => Promise<CleanReport>) {
+    if (!scanId) return;
+    setError(null);
+    setPhase({ at: "moving", scanId, done: 0, total });
+    try {
+      const report = await clean(scanId);
+      setUndoable(report.results.some((r) => r.outcome.status === "trashed"));
+      setPhase({ at: "done", report });
+    } catch (e) {
+      setPhase({ at: "ready", scanId });
+      fail(e);
+    }
+  }
+
   return {
     phase,
     items,
@@ -104,19 +118,10 @@ export function useCleanup(enabled: boolean, t: Dict, lang: Lang) {
       });
     },
 
-    async move() {
-      if (!scanId) return;
-      setError(null);
-      setPhase({ at: "moving", scanId, done: 0, total: chosen.length });
-      try {
-        const report = await api.clean(scanId, chosen.map((i) => i.id));
-        setUndoable(report.results.some((r) => r.outcome.status === "trashed"));
-        setPhase({ at: "done", report });
-      } catch (e) {
-        setPhase({ at: "ready", scanId });
-        fail(e);
-      }
-    },
+    move: () => run(chosen.length, (id) => api.clean(id, chosen.map((i) => i.id))),
+
+    /** Bütün Güvenli öğeler; listeyi çekirdek seçer. */
+    moveSafe: (count: number) => run(count, (id) => api.cleanSafe(id)),
 
     async deletePackages(item: ItemView) {
       if (!scanId) return;

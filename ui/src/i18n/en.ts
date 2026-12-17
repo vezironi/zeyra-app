@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", overview: "Overview", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", overview: "Smart Care", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
@@ -17,6 +17,19 @@ export const en: Dict = {
     measuring: "Measuring",
     lastMove: "Last move",
     openMap: (disk) => `Open the map of ${disk}`,
+  },
+  care: {
+    start: "Start care",
+    step: { cleanup: "Scanning caches", disks: "Reading disks", duplicates: "Comparing duplicates" },
+    stepText: "You can switch to other screens meanwhile.",
+    split: (safe, review) => `${safe} safe · ${review} waiting for your review`,
+    moveSafe: "Move safe items to the trash",
+    confirmText: () =>
+      `Items go to the ${bin()} and can be undone. Items to review, duplicates and large files are not moved.`,
+    duplicates: "Duplicates",
+    notSearched: "Not searched",
+    alsoLarge: (n) => `Also ${n === 1 ? "1 large file" : `${n} large files`}`,
+    largeText: "Being large is not the same as being unneeded; not counted in the total.",
   },
   usage: {
     system: "System",

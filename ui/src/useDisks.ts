@@ -29,12 +29,7 @@ export function useDisks(enabled: boolean) {
     return () => void sub.then((off) => off());
   }, [enabled, load]);
 
-  const remeasure = useCallback(() => {
-    void load();
-    void api.measureDisks(true);
-  }, [load]);
-
-  return { disks, usage, remeasure };
+  return { disks, usage, reload: load };
 }
 
 export type DisksState = ReturnType<typeof useDisks>;
