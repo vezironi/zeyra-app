@@ -25,6 +25,9 @@ pub enum CoreError {
     PartlyUnreadable,
     #[error("{0} is an essential system package")]
     Blocked(String),
+    /// Başka bir kaldırıcı açık; adı.
+    #[error("the uninstaller of {0} is still running")]
+    Busy(String),
     #[error("the item changed since it was listed")]
     ItemChanged,
     #[error("cancelled")]

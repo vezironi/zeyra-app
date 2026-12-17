@@ -5,7 +5,7 @@ import { CategoryDetail, CategoryRow } from "../components/CategoryGroup";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ResultView } from "../components/ResultView";
 import { useI18n } from "../i18n";
-import { totalBytes, type CleanupState } from "../useCleanup";
+import { movableBytes, totalBytes, type CleanupState } from "../useCleanup";
 
 export function Cleanup(props: {
   c: CleanupState;
@@ -52,7 +52,7 @@ export function Cleanup(props: {
           <div>
             <h1>{t.nav.cleanup}</h1>
             <p role="status">
-              {scanning ? t.cleanup.found(size(totalBytes(items))) : t.cleanup.total(size(totalBytes(items)))}
+              {scanning ? t.cleanup.found(size(movableBytes(items))) : t.cleanup.total(size(movableBytes(items)))}
             </p>
           </div>
           {scanning ? (

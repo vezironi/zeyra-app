@@ -52,9 +52,24 @@ pub trait TrashBackend: Send + Sync {
 
 type Job = Box<dyn FnOnce() + Send>;
 
-/// Gerçek çöp. COM tek iş parçacığına bağlı olduğu için bütün çağrılar aynı yerde çalışır.
+/// Gerçek çöp. Kabuk ve COM çağrıları aynı anda birden çok iş parçacığından yapılınca yığın bozuluyordu
+/// (`STATUS_HEAP_CORRUPTION`); bu yüzden süreçteki bütün örnekler tek bir işçiyi paylaşır.
 pub struct SystemTrash {
-    jobs: Mutex<Sender<Job>>,
+    jobs: &'static Mutex<Sender<Job>>,
+}
+
+fn worker() -> &'static Mutex<Sender<Job>> {
+    static JOBS: std::sync::OnceLock<Mutex<Sender<Job>>> = std::sync::OnceLock::new();
+    JOBS.get_or_init(|| {
+        let (jobs, rx) = channel::<Job>();
+        // Bir iş paniklese de işçi yaşar; yoksa uygulama yeniden başlayana kadar çöp kullanılamazdı.
+        std::thread::spawn(move || {
+            rx.into_iter().for_each(|job| {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+            })
+        });
+        Mutex::new(jobs)
+    })
 }
 
 impl Default for SystemTrash {
@@ -65,9 +80,7 @@ impl Default for SystemTrash {
 
 impl SystemTrash {
     pub fn new() -> Self {
-        let (jobs, rx) = channel::<Job>();
-        std::thread::spawn(move || rx.into_iter().for_each(|job| job()));
-        Self { jobs: Mutex::new(jobs) }
+        Self { jobs: worker() }
     }
 
     fn run<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
@@ -133,7 +146,7 @@ fn place(mut item: TrashItem, staging: &Path, target: &Path) -> Result<(), Resto
     finish(staging, target).or_else(|e| match e {
         // Hedef tam bu sırada oluştu. Öğe çöpten çıktığı için kopya adıyla verilir.
         RestoreError::Collision(_) => (1..=99)
-            .map(|n| finish(staging, &copy_name(target, n)))
+            .map(|n| finish(staging, &numbered(target, n)))
             .find(|r| !matches!(r, Err(RestoreError::Collision(_))))
             .unwrap_or(Err(e)),
         e => Err(e),
@@ -172,10 +185,26 @@ fn place(item: TrashItem, _staging: &Path, _target: &Path) -> Result<(), Restore
     })
 }
 
-/// `a.txt` → `a (geri alınan).txt`, sonra `a (geri alınan 2).txt`.
-pub(crate) fn copy_name(path: &Path, n: u32) -> PathBuf {
+/// `a.txt` → `a (geri alınan).txt`, sonra `a (geri alınan 2).txt`. `label` arayüz dilindedir.
+/// `a (geri alınan).txt` → `a (geri alınan) (2).txt`: hedefin adı zaten arayüz dilindedir; yalnızca
+/// sayı eklenir (geri alma sürerken aynı adda dosya belirdiyse).
+#[cfg(windows)]
+fn numbered(path: &Path, n: u32) -> PathBuf {
     let mut name = path.file_stem().unwrap_or_default().to_owned();
-    name.push(if n == 1 { " (geri alınan)".to_string() } else { format!(" (geri alınan {n})") });
+    name.push(format!(" ({})", n + 1));
+    if let Some(ext) = path.extension() {
+        name.push(".");
+        name.push(ext);
+    }
+    path.with_file_name(name)
+}
+
+/// Arayüz dili bilinmezse.
+pub const DEFAULT_COPY_LABEL: &str = "geri alınan";
+
+pub(crate) fn copy_name(path: &Path, n: u32, label: &str) -> PathBuf {
+    let mut name = path.file_stem().unwrap_or_default().to_owned();
+    name.push(if n == 1 { format!(" ({label})") } else { format!(" ({label} {n})") });
     if let Some(ext) = path.extension() {
         name.push(".");
         name.push(ext);
@@ -224,15 +253,18 @@ fn stopped() -> Reason {
 impl TrashBackend for SystemTrash {
     fn put(&self, path: &Path) -> Result<(), Reason> {
         path.symlink_metadata().map_err(|e| reason_from_io(&e))?;
-        if !platform::trash_available(path) {
-            return Err(Reason::TrashUnavailable);
-        }
         // Windows çöpü baştaki boşluğu kırpar; öğe bir daha kendi adıyla bulunamaz.
         if cfg!(windows) && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(' ')) {
             return Err(Reason::TrashUnavailable);
         }
         let path = path.to_owned();
-        self.run(move || trash::delete(path).map_err(reason)).unwrap_or_else(|| Err(stopped()))
+        self.run(move || {
+            if !platform::trash_available(&path) {
+                return Err(Reason::TrashUnavailable);
+            }
+            trash::delete(path).map_err(reason)
+        })
+        .unwrap_or_else(|| Err(stopped()))
     }
 
     fn list(&self) -> Result<Vec<TrashEntry>, Reason> {
@@ -260,7 +292,8 @@ impl TrashBackend for SystemTrash {
     }
 
     fn quota(&self, path: &Path) -> Option<VolumeQuota> {
-        platform::trash_quota(path)
+        let path = path.to_owned();
+        self.run(move || platform::trash_quota(&path)).flatten()
     }
 }
 

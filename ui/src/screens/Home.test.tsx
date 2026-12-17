@@ -98,3 +98,45 @@ test("henüz tarama yoksa Ana Sayfa taramayı önerir", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Akıllı Bakım" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Henüz taranmadı" })).toBeNull();
 });
+
+test("boyutu bilinmeyen uygulamalar (Linux) Ana Sayfa kartında ada göre listelenir", async () => {
+  const m = mockApi();
+  const entry = (id: string, name: string) => ({ id, name, publisher: "", bytes: null, installed: null, kind: "apt" as const });
+  m.apps.mockResolvedValue([entry("apt:vim", "Vim"), entry("apt:im", "ImageMagick"), entry("apt:tex", "TeXInfo")]);
+  await openHome();
+  const names = await screen.findAllByRole("heading", { level: 3 });
+  expect(names.map((h) => h.textContent)).toEqual(["ImageMagick", "TeXInfo", "Vim"]);
+});
+
+test("disk dizini bitse de Temizlik taraması yoksa Ana Sayfa taramayı önermeyi sürdürür", async () => {
+  const m = mockApi({ scanOnStart: false });
+  m.careSummary.mockResolvedValue({ ...summaryOf([]), scanId: null });
+  const { api } = await import("../api");
+  let indexDone = () => {};
+  vi.spyOn(api, "onIndexDone").mockImplementation((f) => ((indexDone = f), Promise.resolve(() => {})));
+  await openHome();
+  const { act } = await import("@testing-library/react");
+  await act(async () => indexDone());
+  await waitFor(() => expect(m.careSummary).toHaveBeenCalled());
+  expect(screen.getByRole("region", { name: "Henüz taranmadı" })).toBeInTheDocument();
+});
+
+test("kart bağlantıları hangi karta ait olduklarını adlarında söyler", async () => {
+  mockApi();
+  await openHome();
+  const card = screen.getByRole("region", { name: "Çok kaynak kullananlar" });
+  expect(within(card).getByRole("button", { name: "Bilgisayar Sağlığı: Çok kaynak kullananlar" })).toBeInTheDocument();
+});
+
+test("açılışta tarama açıkken otomatik tarama başlamadan 'Henüz taranmadı' kartı görünmez", async () => {
+  mockApi();
+  const { api } = await import("../api");
+  // Olay dinleyicisi kurulana kadar tarama başlamaz; bu arada kart yanıp sönmemeli.
+  vi.spyOn(api, "onScanDone").mockImplementation(() => new Promise(() => {}));
+  const { render } = await import("@testing-library/react");
+  const { App } = await import("../App");
+  render(<App />);
+  await screen.findByRole("main");
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.queryByRole("region", { name: "Henüz taranmadı" })).toBeNull();
+});

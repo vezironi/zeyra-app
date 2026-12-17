@@ -40,8 +40,11 @@ export function useToastHost(onHistory: () => void) {
 
   const dismiss = useCallback((op: number) => setShown((s) => (s?.op === op && s.at !== "undoing" ? null : s)), []);
   const toast = useMemo<ToastApi>(() => ({ moved, dismiss }), [moved, dismiss]);
-  const view = shown && (
-    <ToastView key={shown.key} shown={shown} set={setShown} onHistory={onHistory} />
+  // Canlı bölge hep sayfada durur; ekran okuyucular yeni eklenen bölgeyi her zaman duyurmaz.
+  const view = (
+    <div className="toast-slot" role="status">
+      {shown && <ToastView key={shown.key} shown={shown} set={setShown} onHistory={onHistory} />}
+    </div>
   );
   return { toast, view };
 }
@@ -53,7 +56,12 @@ function ToastView(props: {
 }) {
   const { t, size } = useI18n();
   const { shown, set } = props;
-  const [held, setHeld] = useState(false);
+  // Fare üstündeyken ya da odak içindeyken süre durur. Durum değişince (ör. Geri al düğmesi kalktı)
+  // odak gitmiş olabilir ve blur gelmez; yalnızca odak bilgisi sıfırlanır, fare hâlâ üstündeyse süre durur.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => setFocused(false), [shown.at]);
+  const held = hovered || focused;
   const close = useCallback(() => set((s) => (s?.key === shown.key ? null : s)), [set, shown.key]);
   const update = (patch: Partial<Shown>) => set((s) => (s?.key === shown.key ? { ...s, ...patch } : s));
 
@@ -65,7 +73,13 @@ function ToastView(props: {
   }, [held, shown.at, close]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Esc önce açık pencereyi ya da yazılan kutuyu kapatır; geri alma şansı kaybolmasın.
+      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]");
+      if (typing || document.querySelector("dialog[open]")) return;
+      close();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [close]);
@@ -95,13 +109,13 @@ function ToastView(props: {
   return (
     <div
       className="toast"
-      role="status"
+      role="group"
       aria-label={t.toast.label}
       data-at={shown.at}
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={() => setHeld(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       <span>
         <b>{title}</b>

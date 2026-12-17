@@ -195,3 +195,36 @@ test("kaldırıcı açıkken bekleme bırakılırsa kaldırıcı kapanınca dene
   expect(m.stillInstalled).not.toHaveBeenCalled();
   expect(screen.getByText("Deneme hâlâ kurulu görünüyor.")).toBeInTheDocument();
 });
+
+test("ekran kapanırken süren denetim yeni yoklama başlatmaz", async () => {
+  const m = mockApi();
+  await go(m);
+  let answer!: (still: boolean) => void;
+  m.stillInstalled.mockImplementation(() => new Promise((r) => (answer = r)));
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" }));
+  await waitFor(() => expect(m.stillInstalled).toHaveBeenCalledTimes(1));
+  fireEvent.click(nav(/^Geçmiş/));
+  vi.useFakeTimers();
+  await act(async () => answer(true));
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(m.stillInstalled).toHaveBeenCalledTimes(1);
+});
+
+test("yeniden kontrol, geçen süreyi sıfırdan başlatır", async () => {
+  const m = mockApi();
+  await go(m);
+  m.stillInstalled.mockResolvedValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  const remove = within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" });
+  vi.useFakeTimers();
+  fireEvent.click(remove);
+  await act(async () => {
+    for (let n = 0; n < 30; n++) await vi.advanceTimersByTimeAsync(1000);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Beklemeyi bırak" }));
+  m.stillInstalled.mockImplementation(() => new Promise(() => {}));
+  fireEvent.click(screen.getByRole("button", { name: "Yeniden kontrol et" }));
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByText("0:01")).toBeInTheDocument();
+});

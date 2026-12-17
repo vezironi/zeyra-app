@@ -11,6 +11,8 @@ fn file(p: &str, index: i32) -> IconSource {
     IconSource::File { path: PathBuf::from(p), index }
 }
 
+// DisplayIcon yalnızca Windows kayıt defterinde vardır; sürücü harfli yollar Linux'ta göreli sayılır.
+#[cfg(windows)]
 #[test]
 fn display_icon_forms() {
     assert_eq!(parse_display_icon(r#""C:\a b\x.exe",0"#), Some(file(r"C:\a b\x.exe", 0)));
@@ -210,4 +212,91 @@ fn file_uri_decoding_never_panics() {
     assert_eq!(decode_file_uri("file:///C:/a%41"), Some(PathBuf::from(r"C:\aA")));
     assert_eq!(decode_file_uri("file://sunucu/pay/a.png"), None, "ağ yolu");
     assert_eq!(decode_file_uri("https://x/a.png"), None);
+}
+
+fn write_png(p: &Path, side: u32, rgb: [u8; 3]) {
+    let rgba: Vec<u8> = (0..side * side).flat_map(|_| [rgb[0], rgb[1], rgb[2], 255]).collect();
+    let mut buf = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut buf, side, side);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(&rgba).unwrap();
+    }
+    fs::write(p, &buf).unwrap();
+}
+
+fn decoded(url: &str) -> (u32, Vec<u8>) {
+    use base64::Engine;
+    let b64 = url.strip_prefix("data:image/png;base64,").unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).unwrap();
+    let mut r = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+    let mut buf = vec![0; r.output_buffer_size().unwrap()];
+    let info = r.next_frame(&mut buf).unwrap();
+    (info.width, buf[..4].to_vec())
+}
+
+#[test]
+fn large_image_icons_are_shrunk() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("buyuk.png");
+    write_png(&p, 256, [200, 30, 30]);
+    let url = render(&IconSource::Image(p)).unwrap();
+    assert_eq!(decoded(&url).0, 64, "arayüz en çok 30 px gösterir; 64 px yüksek çözünürlüğe yeter");
+}
+
+#[test]
+fn icon_cache_follows_a_changed_file() {
+    let t = tempfile::tempdir().unwrap();
+    let png = t.path().join("a.png");
+    write_png(&png, 8, [200, 30, 30]);
+    let rec = AppRecord {
+        entry: AppEntry {
+            id: "hkcu:a".into(),
+            name: "A".into(),
+            publisher: String::new(),
+            bytes: None,
+            installed: None,
+            kind: AppKind::Desktop,
+        },
+        uninstall: Uninstall::Command(r"C:\a.exe".into()),
+        install_location: None,
+        family: None,
+        icon: Some(IconSource::Image(png.clone())),
+    };
+    let a = App::open(
+        &t.path().join("veri"),
+        Box::new(FakeTrash::new(t.path())),
+        Box::new(SafetyPolicy::for_current_user),
+    )
+    .unwrap()
+    .with_apps(vec![Box::new(Fixed(vec![rec]))]);
+    a.apps();
+    let id = ["hkcu:a".to_string()];
+    let first = a.icons(IconKind::App, &id)[0].clone().unwrap();
+    // Uygulama güncellendi, simgesi değişti; liste yeniden okununca yeni simge gelir.
+    write_png(&png, 8, [30, 30, 200]);
+    a.apps();
+    let second = a.icons(IconKind::App, &id)[0].clone().unwrap();
+    assert_ne!(decoded(&first).1, decoded(&second).1);
+}
+
+/// Başlangıç klasöründeki kısayolların simgesi; kabuk kısayolu çözmek için COM ister.
+#[cfg(windows)]
+#[test]
+fn shortcut_icon_renders_on_a_fresh_thread() {
+    let t = tempfile::tempdir().unwrap();
+    let lnk = t.path().join("not.lnk");
+    let target = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap()).join(r"System32\notepad.exe");
+    let script = format!(
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Save()",
+        lnk.display(),
+        target.display()
+    );
+    let ok =
+        std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().unwrap();
+    assert!(ok.success() && lnk.exists());
+    // Tauri komutları COM'u başlatmamış iş parçacıklarında çalışır.
+    let got = std::thread::spawn(move || render(&IconSource::File { path: lnk, index: 0 })).join().unwrap();
+    assert!(got.is_some_and(|u| u.starts_with("data:image/png;base64,")));
 }

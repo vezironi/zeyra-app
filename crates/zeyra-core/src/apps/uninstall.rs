@@ -49,7 +49,17 @@ pub fn split_command(s: &str) -> Option<(PathBuf, String)> {
         let end = quoted.find('"')?;
         (&quoted[..end], &quoted[end + 1..])
     } else {
-        let end = s.to_ascii_lowercase().find(".exe")? + 4;
+        // ".exe" ile biten her aday (ardından boşluk ya da son); klasör adında ".exe" geçebilir
+        // ("araç.exe kurulum\u.exe"). Var olan ilk program seçilir; hiçbiri yoksa ilk aday.
+        let lower = s.to_ascii_lowercase();
+        let ends: Vec<usize> = lower
+            .match_indices(".exe")
+            .map(|(i, _)| i + 4)
+            // Ardından harf ya da rakam gelmeyen ".exe" ("u.exe /S", "u.exe/S"); "a.exempt" değil.
+            .filter(|&e| s[e..].chars().next().is_none_or(|c| !c.is_alphanumeric()))
+            .collect();
+        let end =
+            ends.iter().copied().find(|&e| Path::new(s[..e].trim()).is_file()).or(ends.first().copied())?;
         (&s[..end], &s[end..])
     };
     let program = PathBuf::from(program.trim());
@@ -65,6 +75,14 @@ fn system32(name: &str) -> Option<PathBuf> {
     let root = std::env::var_os("SystemRoot")?;
     let p = Path::new(&root).join("System32").join(name);
     p.is_file().then_some(p)
+}
+
+/// Kaldırma bitince (hata ya da panikle de) kilidi bırakır.
+struct Running<'a>(&'a std::sync::Mutex<Option<String>>);
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 /// Komut satırındaki ilk `{GUID}`.
@@ -121,6 +139,8 @@ impl App {
         }
         let entries = all.iter().map(|(_, r)| r.entry.clone()).collect();
         *lock(&self.app_listing) = all;
+        // Güncellenen uygulamanın simgesi değişmiş olabilir; liste yeniden okununca simgeler de.
+        lock(&self.icon_cache).clear();
         entries
     }
 
@@ -145,6 +165,15 @@ impl App {
         if let Some(b) = self.removal_plan(id)?.blocked_by {
             return Err(CoreError::Blocked(b));
         }
+        // Aynı anda iki kaldırıcı: paket yöneticileri kilitlenir, Windows kaldırıcıları birbirini bozar.
+        let _running = {
+            let mut slot = lock(&self.uninstalling);
+            if let Some(name) = slot.as_ref() {
+                return Err(CoreError::Busy(name.clone()));
+            }
+            *slot = Some(r.entry.name.clone());
+            Running(&self.uninstalling)
+        };
         // Kaldırıcı hemen kapanıp işini sonra bitirebilir; sonuç ekran kapansa da anlaşılsın.
         {
             let mut pending = lock(&self.pending_uninstalls);
@@ -218,9 +247,20 @@ impl App {
     }
 
     /// Yazılamazsa yalnızca kalıntılar sonra önerilmez.
+    /// Önce yanındaki geçici dosyaya yazılır, sonra yerine konur: yarıda kalan yazım listeyi bozmaz.
     pub(crate) fn save_removed(&self, removed: &[Removed]) {
-        if let Ok(json) = serde_json::to_vec_pretty(removed) {
-            let _ = std::fs::write(&self.removed_path, json);
+        let Ok(json) = serde_json::to_vec_pretty(removed) else { return };
+        let tmp = self.removed_path.with_extension("json.tmp");
+        let written = (|| {
+            use std::io::Write;
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(&json)?;
+            f.sync_all()?;
+            drop(f);
+            std::fs::rename(&tmp, &self.removed_path)
+        })();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&tmp);
         }
     }
 

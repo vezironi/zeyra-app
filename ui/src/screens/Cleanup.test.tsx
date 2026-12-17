@@ -28,7 +28,8 @@ test("yalnızca güvenli ve engelsiz öğeler işaretli gelir", async () => {
   expect(box(/^npm/)).toBeChecked();
   await user.click(screen.getByRole("button", { name: /^Geçici dosyalar/ }));
   expect(box(/^eski/)).not.toBeChecked();
-  expect(screen.getByText("4,0 GB yer açılabilir")).toBeInTheDocument();
+  // Tarayıcı açıkken taşınamayan öğe yer açılabilir toplamına girmez.
+  expect(screen.getByText("3,0 GB yer açılabilir")).toBeInTheDocument();
 });
 
 test("engelli öğe seçilemez, kategoriyle de seçilmez", async () => {
@@ -157,7 +158,7 @@ test("temizlikten taşıyınca bildirim çıkar ve oradan geri alınır", async 
   const user = await scanned(m, [item({ id: "a" })]);
   await user.click(move());
   await user.click(within(dialog()).getByRole("button", { name: "Çöpe taşı" }));
-  const toast = await screen.findByRole("status", { name: "Bildirim" });
+  const toast = await screen.findByRole("group", { name: "Bildirim" });
   await user.click(within(toast).getByRole("button", { name: "Taşımayı geri al" }));
   expect(m.restore).toHaveBeenCalledWith(9, "skip");
   expect(await within(toast).findByText("Geri yüklendi")).toBeInTheDocument();

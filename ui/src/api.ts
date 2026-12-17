@@ -83,7 +83,9 @@ export const api = {
   careSummary: () => invoke<CareSummary>("care_summary"),
   cleanSystemPackages: (scanId: string, itemId: string) =>
     invoke<number>("clean_system_packages", { scanId, itemId }),
-  restore: (op: number, choice: CollisionChoice) => invoke<RestoreResult[]>("restore", { op, choice }),
+  /** `lang`: kopya olarak geri alınan dosyanın adındaki söz bu dilde yazılır. */
+  restore: (op: number, choice: CollisionChoice, lang: "tr" | "en" = "tr") =>
+    invoke<RestoreResult[]>("restore", { op, choice, lang }),
   purge: (op: number) => invoke<PurgeReport>("purge", { op }),
   listHistory: () => invoke<OperationView[]>("list_history"),
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),

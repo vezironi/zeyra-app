@@ -123,3 +123,33 @@ fn machine_items_are_read_only() {
     };
     assert_eq!(t.b.set(&fake, false), Err(CoreError::NotAllowed));
 }
+
+#[test]
+fn folders_links_and_unnamed_value_are_not_items() {
+    let t = setup();
+    t.run("", r"C:\varsayilan.exe");
+    t.run("A", r"C:\a.exe");
+    let target = tempfile::tempdir().unwrap();
+    let out = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(t.b.user_folder.join("Bağlantı"))
+        .arg(target.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    fs::create_dir(t.b.user_folder.join("Klasör")).unwrap();
+    let ids: Vec<String> = t.b.list().into_iter().map(|i| i.id).collect();
+    assert_eq!(ids, ["hkcu-run:A"]);
+}
+
+#[test]
+fn unreadable_name_is_listed_but_not_toggleable() {
+    use std::os::windows::ffi::OsStringExt;
+    let t = setup();
+    let mut wide: Vec<u16> = vec![0xD800];
+    wide.extend("bozuk.lnk".encode_utf16());
+    fs::write(t.b.user_folder.join(std::ffi::OsString::from_wide(&wide)), "x").unwrap();
+    let items = t.b.list();
+    assert_eq!(items.len(), 1, "listeden düşmez");
+    assert!(!items[0].can_toggle, "işaret yanlış ada yazılırdı");
+}

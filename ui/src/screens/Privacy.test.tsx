@@ -77,3 +77,18 @@ test("çerez uyarısı yalnızca çerez seçiliyken çıkar ve doğru kimlikler 
   await user.click(d.getByRole("button", { name: "Çöpe taşı" }));
   expect(m.clean).toHaveBeenCalledWith("P", ["h1", "h2", "c1"]);
 });
+
+test("onay başlığı ekrandaki satırları sayar", async () => {
+  const { user } = await go();
+  await user.click(screen.getByRole("checkbox", { name: /Chrome, Default.*Geçmiş/ }));
+  await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+  expect(within(await screen.findByRole("dialog")).getByRole("heading")).toHaveTextContent(/^1 öğe/);
+});
+
+test("tarama başarısızsa söylenir", async () => {
+  const m = mockApi();
+  m.privacyScan.mockRejectedValue({ kind: "io", detail: "x" });
+  const user = await open();
+  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /^Koruma ve Gizlilik/ }));
+  expect(await screen.findByText("Tarayıcı izleri okunamadı.")).toBeInTheDocument();
+});

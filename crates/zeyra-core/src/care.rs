@@ -4,7 +4,8 @@ use crate::engine::{CleanReport, ScanSlot};
 use crate::error::CoreError;
 use crate::model::{Safety, ScanId, ScanItem};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
@@ -26,6 +27,8 @@ pub struct CareSummary {
     pub safe: Amount,
     /// Temizlik'in geri kalanı; kullanıcı inceler.
     pub review: Amount,
+    /// Açık bir program (ör. tarayıcı) yüzünden şimdilik taşınamayanlar; toplama girmez.
+    pub blocked: Amount,
     /// Grup sayısı ve her grupta biri kalınca açılacak yer; kopyalar aranmadıysa `None`.
     pub duplicates: Option<Amount>,
     /// Zeyra ile kaldırılan uygulamaların kalıntıları; aranmadıysa `None`. Toplama girer.
@@ -56,9 +59,21 @@ impl App {
         };
         let mut safe = Amount::default();
         let mut review = Amount::default();
+        let mut blocked = Amount::default();
         for i in &cleanup {
-            add(if is_safe_pick(i) { &mut safe } else { &mut review }, i.fingerprint.bytes);
+            // Yalnızca açık bir program yüzünden bekleyenler; geri alınamaz öğe (ör. apt önbelleği)
+            // tarayıcıyla ilgisizdir, incelemeye girer.
+            let to = if i.blocked_by.is_some() {
+                &mut blocked
+            } else if is_safe_pick(i) {
+                &mut safe
+            } else {
+                &mut review
+            };
+            add(to, i.fingerprint.bytes);
         }
+        // Taşınabilecekler; engelliler toplama ve kopya karşılaştırmasına girmez.
+        let cleanup: Vec<ScanItem> = cleanup.into_iter().filter(|i| i.blocked_by.is_none()).collect();
         let left: Vec<ScanItem> =
             lock(&self.engine).slot_items(ScanSlot::Leftovers).map(|(_, i)| i.to_vec()).unwrap_or_default();
         let leftovers = lock(&self.engine).slot_items(ScanSlot::Leftovers).map(|_| {
@@ -68,7 +83,9 @@ impl App {
         });
 
         let mut freeable = safe.bytes + review.bytes;
-        let in_cleanup = |p: &std::path::Path| cleanup.iter().any(|c| p.starts_with(&c.path));
+        // Yol kümesi: bir yolun kendisi ya da üst klasörlerinden biri kümedeyse "içinde"dir (doğrusal).
+        let cleanup_paths: HashSet<&Path> = cleanup.iter().map(|c| c.path.as_path()).collect();
+        let in_cleanup = |p: &Path| p.ancestors().any(|a| cleanup_paths.contains(a));
         // Kalıntının içindeki Temizlik öğeleri zaten sayıldı; kalıntıdan düşülür.
         for l in left.iter().filter(|l| !in_cleanup(&l.path)) {
             let inner: u64 =
@@ -76,9 +93,9 @@ impl App {
             freeable += l.fingerprint.bytes.saturating_sub(inner);
         }
         // Kopyalar için: Temizlik'in veya bir kalıntının götürdüğü dosya.
-        let cleaned: Vec<PathBuf> =
-            cleanup.into_iter().map(|i| i.path).chain(left.iter().map(|l| l.path.clone())).collect();
-        let covered = |item: &ScanItem| cleaned.iter().any(|c| item.path.starts_with(c));
+        let cleaned: HashSet<PathBuf> =
+            cleanup.iter().map(|i| i.path.clone()).chain(left.iter().map(|l| l.path.clone())).collect();
+        let covered = |item: &ScanItem| item.path.ancestors().any(|a| cleaned.contains(a));
         let duplicates = self.duplicate_candidates().map(|groups| {
             let mut total = Amount::default();
             for group in groups {
@@ -96,7 +113,7 @@ impl App {
             files.iter().for_each(|(_, f)| add(&mut total, f.bytes));
             total
         });
-        CareSummary { scan_id, safe, review, duplicates, leftovers, large, freeable_bytes: freeable }
+        CareSummary { scan_id, safe, review, blocked, duplicates, leftovers, large, freeable_bytes: freeable }
     }
 
     /// Güncel Temizlik taramasındaki bütün Güvenli öğeleri taşır. Seçimi çekirdek yapar;

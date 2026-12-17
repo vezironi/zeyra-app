@@ -148,9 +148,72 @@ fn lists_desktop_apps_by_package() {
     .unwrap();
     let mut f = Fake::default();
     f.out.insert("dpkg", format!("firefox: {}\n", dir.join("firefox.desktop").display()));
+    // Bilgisayarda snap ya da flatpak kurulu olabilir; ikisi de boş liste verir.
+    f.out.insert("snap", String::new());
+    f.out.insert("flatpak", String::new());
     let apps = LinuxApps { runner: Box::new(f), desktop_dirs: vec![dir] };
     let list = apps.list().unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!((list[0].entry.id.as_str(), list[0].entry.name.as_str()), ("apt:firefox", "Firefox"));
     assert_eq!(list[0].entry.kind, AppKind::Apt);
+}
+
+#[test]
+fn system_packages_do_not_depend_on_snap_or_flatpak() {
+    // snap kurulu ama hizmeti çalışmıyorsa (yanıt yok) apt uygulamaları yine listelenir.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_owned();
+    std::fs::write(dir.join("vim.desktop"), "[Desktop Entry]\nType=Application\nName=Vim\nExec=vim\n")
+        .unwrap();
+    let mut f = Fake::default();
+    f.out.insert("dpkg", format!("vim: {}\n", dir.join("vim.desktop").display()));
+    let apps = std::sync::Arc::new(LinuxApps { runner: Box::new(f), desktop_dirs: vec![dir] });
+    let system = LinuxPart { apps: apps.clone(), part: Part::System };
+    let list = system.list().unwrap();
+    assert_eq!(list.iter().map(|r| r.entry.id.as_str()).collect::<Vec<_>>(), ["apt:vim"]);
+}
+
+#[test]
+fn dpkg_diversion_lines_are_skipped() {
+    let out = "diversion by dash from: /bin/sh\ndiversion by dash to: /bin/sh.distrib\nvim: /usr/share/applications/vim.desktop\n";
+    assert_eq!(
+        parse_dpkg_search(out),
+        vec![("vim".into(), PathBuf::from("/usr/share/applications/vim.desktop"))]
+    );
+}
+
+#[test]
+fn dnf4_wrapped_names_are_read() {
+    let out = "Removing:\n texlive-collection-latexrecommended\n                   noarch   9:svn54074-77.fc39   @fedora   0  \n vim-enhanced   x86_64   2:9.1   @updates   4.0 M\nTransaction Summary\n";
+    assert_eq!(
+        parse_dnf_assumeno(out),
+        vec!["texlive-collection-latexrecommended".to_string(), "vim-enhanced".into()]
+    );
+}
+
+#[test]
+fn rpm_file_with_two_owners_keeps_files_aligned() {
+    // İlk dosyanın iki sahibi var; satırlar dosyalarla hizalanmaz, her dosya ayrı sorulur.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_owned();
+    for (f, n) in [("a.desktop", "A"), ("b.desktop", "B")] {
+        std::fs::write(dir.join(f), format!("[Desktop Entry]\nType=Application\nName={n}\nExec={n}\n"))
+            .unwrap();
+    }
+    struct Rpm;
+    impl Runner for Rpm {
+        fn run(&self, program: &str, args: &[&str]) -> Option<String> {
+            match program.rsplit('/').next().unwrap() {
+                "rpm" if args.len() > 4 => Some("pa1\npa2\npb\n".into()),
+                "rpm" if args.last().is_some_and(|f| f.ends_with("a.desktop")) => Some("pa1\npa2\n".into()),
+                "rpm" => Some("pb\n".into()),
+                "dpkg" => None,
+                _ => Some(String::new()),
+            }
+        }
+    }
+    let apps = LinuxApps { runner: Box::new(Rpm), desktop_dirs: vec![dir] };
+    let mut ids: Vec<String> = apps.list().unwrap().into_iter().map(|r| r.entry.id).collect();
+    ids.sort();
+    assert_eq!(ids, ["dnf:pa1", "dnf:pb"]);
 }

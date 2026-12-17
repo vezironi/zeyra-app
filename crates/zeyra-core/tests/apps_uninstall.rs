@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use zeyra_core::app::App;
 use zeyra_core::apps::linux::Runner;
-use zeyra_core::apps::uninstall::{split_command, Args, Launcher};
+#[cfg(windows)]
+use zeyra_core::apps::uninstall::split_command;
+use zeyra_core::apps::uninstall::{Args, Launcher};
 use zeyra_core::apps::{AppEntry, AppKind, AppRecord, AppSource, Uninstall};
 use zeyra_core::safety::SafetyPolicy;
 use zeyra_core::trash::FakeTrash;
@@ -56,6 +58,8 @@ fn record(id: &str, kind: AppKind, uninstall: Uninstall) -> AppRecord {
     }
 }
 
+// Kayıt defterindeki kaldırma komutları ve MSI yalnızca Windows'ta vardır; Linux'ta reddedilir.
+#[cfg(windows)]
 #[test]
 fn split_command_cases() {
     assert_eq!(split_command(r#""C:\A B\u.exe" /S"#), Some((PathBuf::from(r"C:\A B\u.exe"), "/S".into())));
@@ -68,6 +72,7 @@ fn split_command_cases() {
     assert_eq!(split_command(""), None);
 }
 
+#[cfg(windows)]
 #[test]
 fn msi_always_removes() {
     let tmp = tempfile::tempdir().unwrap();
@@ -93,6 +98,18 @@ fn unknown_or_stale_id_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
     let a = app(tmp.path()).with_apps(vec![]).with_launcher(Box::new(Spy::default()));
     assert_eq!(a.uninstall("hkcu:yok"), Err(CoreError::ItemChanged));
+}
+
+/// Linux'ta kaldırmadan önceki kuru çalıştırma: yalnızca `d` gider, engel yok.
+struct Clear;
+impl Runner for Clear {
+    fn run(&self, program: &str, _: &[&str]) -> Option<String> {
+        Some(match program.rsplit('/').next().unwrap() {
+            "apt-get" => "Remv d [1]\n".into(),
+            "dpkg-query" => "d\t\toptional\n".into(),
+            _ => String::new(),
+        })
+    }
 }
 
 struct Plan;
@@ -200,12 +217,16 @@ fn relative_program_must_be_a_plain_system32_name() {
 }
 
 fn shared_app(dir: &Path) -> (Shared, App) {
-    let src = Shared(Arc::new(Mutex::new(Some(vec![record(
-        "hkcu:d",
-        AppKind::Desktop,
-        Uninstall::Command(r"C:\d\u.exe".into()),
-    )]))));
-    let a = app(dir).with_apps(vec![Box::new(src.clone())]).with_launcher(Box::new(Spy::default()));
+    // Her platformun kendi kaldırma biçimi: Windows'ta kayıttaki komut, Linux'ta paket yöneticisi.
+    #[cfg(windows)]
+    let (kind, how) = (AppKind::Desktop, Uninstall::Command(r"C:\d\u.exe".into()));
+    #[cfg(not(windows))]
+    let (kind, how) = (AppKind::Apt, Uninstall::Package(vec!["d".into()]));
+    let src = Shared(Arc::new(Mutex::new(Some(vec![record("hkcu:d", kind, how)]))));
+    let a = app(dir)
+        .with_apps(vec![Box::new(src.clone())])
+        .with_launcher(Box::new(Spy::default()))
+        .with_runner(Box::new(Clear));
     a.apps();
     a.uninstall("hkcu:d").unwrap();
     (src, a)
@@ -228,4 +249,70 @@ fn gone_while_screen_was_closed_is_remembered() {
     *src.0.lock().unwrap() = Some(vec![]);
     assert!(a.apps().is_empty());
     assert_eq!(a.removed_apps().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["hkcu:d"]);
+}
+
+/// İlk kaldırıcı test bırakana kadar açık kalır; sonrakiler hemen kapanır (kilitlenmesin).
+#[derive(Clone)]
+struct Slow(
+    Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+    Arc<std::sync::Barrier>,
+    Arc<std::sync::atomic::AtomicBool>,
+);
+impl Launcher for Slow {
+    fn run(&self, _: &Path, _: Args) -> Result<(), CoreError> {
+        if !self.2.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            self.1.wait();
+            let _ = self.0.lock().unwrap().recv();
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn second_uninstall_waits_for_the_first() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let started = Arc::new(std::sync::Barrier::new(2));
+    #[cfg(windows)]
+    let (kind, how) = (AppKind::Desktop, Uninstall::Command(r"C:\d\u.exe".into()));
+    #[cfg(not(windows))]
+    let (kind, how) = (AppKind::Apt, Uninstall::Package(vec!["d".into()]));
+    let mut second = record("hkcu:e", kind, how.clone());
+    second.entry.name = "E".into();
+    let a = Arc::new(
+        app(tmp.path())
+            .with_apps(vec![Box::new(Fixed(vec![record("hkcu:d", kind, how), second]))])
+            .with_launcher(Box::new(Slow(Arc::new(Mutex::new(rx)), started.clone(), Arc::default())))
+            .with_runner(Box::new(Clear)),
+    );
+    a.apps();
+    let first = std::thread::spawn({
+        let a = a.clone();
+        move || a.uninstall("hkcu:d")
+    });
+    started.wait();
+    assert_eq!(a.uninstall("hkcu:e"), Err(CoreError::Busy("Deneme".into())), "ikinci kaldırıcı açılmaz");
+    tx.send(()).unwrap();
+    assert_eq!(first.join().unwrap(), Ok(()));
+}
+
+#[cfg(windows)]
+#[test]
+fn folder_name_with_exe_does_not_fool_unquoted_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("araç.exe kurulum");
+    std::fs::create_dir_all(&dir).unwrap();
+    let u = dir.join("unins000.exe");
+    std::fs::write(&u, "x").unwrap();
+    let line = format!("{} /SILENT", u.display());
+    assert_eq!(split_command(&line), Some((u, "/SILENT".into())));
+}
+
+#[cfg(windows)]
+#[test]
+fn exe_followed_by_slash_is_still_a_program() {
+    assert_eq!(
+        split_command(r"C:\x\unins000.exe/SILENT"),
+        Some((PathBuf::from(r"C:\x\unins000.exe"), "/SILENT".into()))
+    );
 }

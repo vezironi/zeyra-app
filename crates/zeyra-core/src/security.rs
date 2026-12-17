@@ -39,7 +39,7 @@ pub fn run_with_timeout(cmd: &mut std::process::Command, limit: std::time::Durat
 
 /// Sabit sorgu: değişken veya kullanıcı girdisi içermez. Her parça hata verirse `null`.
 #[cfg(windows)]
-const QUERY: &str = r#"$mp = try { Get-MpComputerStatus -ErrorAction Stop | Select-Object RealTimeProtectionEnabled, AntivirusSignatureAge } catch { $null }; $av = try { @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop | Select-Object displayName, productState) } catch { $null }; $fw = try { @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name, @{n="Enabled";e={[bool]$_.Enabled}}) } catch { $null }; [pscustomobject]@{ mp = $mp; av = $av; fw = $fw } | ConvertTo-Json -Compress -Depth 4"#;
+const QUERY: &str = r#"try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}; $mp = try { Get-MpComputerStatus -ErrorAction Stop | Select-Object RealTimeProtectionEnabled, AntivirusSignatureAge } catch { $null }; $av = try { @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop | Select-Object displayName, productState) } catch { $null }; $fw = try { @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name, @{n="Enabled";e={[bool]$_.Enabled}}) } catch { $null }; [pscustomobject]@{ mp = $mp; av = $av; fw = $fw } | ConvertTo-Json -Compress -Depth 4"#;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -132,8 +132,9 @@ pub fn parse_windows(json: &str, max_days: u32) -> Option<Vec<SecurityItem>> {
             let state = a.get("productState")?.as_u64()?;
             Some((name, (state >> 12) & 0xF == 1, (state >> 4) & 0xF == 0))
         })
-        // Defender'ın kendi kaydı yukarıda zaten gösterildi.
-        .filter(|(name, ..)| !name.ends_with("Defender"))
+        // Defender'ın kendi kaydı yukarıda zaten gösterildi; adı sürüme göre değişir
+        // ("Windows Defender", "Microsoft Defender Antivirus").
+        .filter(|(name, ..)| !name.to_ascii_lowercase().contains("defender"))
         .collect();
     // Başka bir virüs programı korurken Defender pasif kipe geçer; satırları yanlış alarm olurdu.
     let passive = realtime == Some(false) && others.iter().any(|o| o.1);

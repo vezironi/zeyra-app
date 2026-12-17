@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { SkeletonRows } from "../components/Skeleton";
+import type { Reason } from "../bindings/Reason";
 import type { OperationView } from "../bindings/OperationView";
 import type { RecordState } from "../bindings/RecordState";
 import { OperationActions, canUndo } from "../components/OperationActions";
@@ -19,6 +20,16 @@ export function History() {
     api.listHistory().then(setOps, (e) => setError(t.error(toCoreError(e))));
   }, [t]);
   useEffect(load, [load]);
+
+  /** Kayıttaki neden: çekirdeğin yazdığı `Reason` JSON'u; okunamazsa olduğu gibi. */
+  const why = (text: string | null): string | null => {
+    if (!text) return null;
+    try {
+      return t.reason(JSON.parse(text) as Reason);
+    } catch {
+      return text;
+    }
+  };
 
   return (
     <div className="page">
@@ -61,7 +72,10 @@ export function History() {
                   {op.records.map((r) => (
                     <li key={r.id}>
                       <span className="path">{r.displayPath}</span>
-                      <span>{`${t.history.state[r.state]}, ${size(r.bytes)}`}</span>
+                      <span>
+                        {`${t.history.state[r.state]}, ${size(r.bytes)}`}
+                        {why(r.reason) && ` · ${why(r.reason)}`}
+                      </span>
                     </li>
                   ))}
                 </ul>

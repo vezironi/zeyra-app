@@ -86,8 +86,10 @@ test("kaydedilen ayardan sonra kısa bir onay görünür", async () => {
   const user = await openHome();
   await goSettings(user);
   await user.click(screen.getByRole("switch", { name: "Açılışta tara" }));
-  expect(await screen.findByRole("status", { name: "Kaydedildi" })).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByRole("status", { name: "Kaydedildi" })).toBeNull(), { timeout: 2500 });
+  // Canlı bölge hep yerinde; içine "Kaydedildi" gelir ve kısa süre sonra gider.
+  const region = within(screen.getByRole("heading", { level: 1, name: "Ayarlar" }).parentElement!).getByRole("status");
+  expect(await within(region).findByText("Kaydedildi")).toBeInTheDocument();
+  await waitFor(() => expect(within(region).queryByText("Kaydedildi")).toBeNull(), { timeout: 2500 });
 });
 
 test("bilgisayarla başlama hata verirse yazılır ve gerçek durum yeniden okunur", async () => {
@@ -98,12 +100,26 @@ test("bilgisayarla başlama hata verirse yazılır ve gerçek durum yeniden okun
   await goSettings(user);
   const sw = await screen.findByRole("switch", { name: "Bilgisayar açılınca başlat" });
   await user.click(sw);
-  expect(sw).toBeDisabled();
+  expect(sw).toHaveAttribute("aria-busy", "true");
   const reads = m.selfStartup.mock.calls.length;
   fail({ kind: "io", detail: "erişim engellendi" });
   const startup = screen.getByRole("region", { name: "Başlangıç" });
   expect(await within(startup).findByRole("alert")).toHaveTextContent("erişim engellendi");
   await waitFor(() => expect(m.selfStartup.mock.calls.length).toBe(reads + 1));
   expect(sw).toHaveAttribute("aria-checked", "false");
-  expect(sw).not.toBeDisabled();
+  expect(sw).not.toHaveAttribute("aria-busy");
+});
+
+test("klasör seçme penceresi açıkken ikinci kez açılamaz", async () => {
+  const m = mockApi();
+  let pick!: (v: string | null) => void;
+  m.pickFolder.mockImplementation(() => new Promise((r) => (pick = r)));
+  const user = await openHome();
+  await goSettings(user);
+  const add = within(screen.getByRole("region", { name: "Proje klasörleri" })).getByRole("button", { name: "Klasör ekle" });
+  await user.click(add);
+  await user.click(add);
+  expect(m.pickFolder).toHaveBeenCalledTimes(1);
+  pick("C:\\kod");
+  await waitFor(() => expect(add).toBeEnabled());
 });

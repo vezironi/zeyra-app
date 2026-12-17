@@ -8,6 +8,7 @@ use ts_rs::TS;
 
 /// Bundan büyük resim dosyası okunmaz.
 const MAX_IMAGE: u64 = 512 * 1024;
+#[cfg(windows)]
 const SIZE: u32 = 32;
 
 /// Simgenin nereden okunacağı; arayüze gitmez.
@@ -129,9 +130,9 @@ pub fn render(src: &IconSource) -> Option<String> {
             };
             let bytes = std::fs::read(p).ok()?;
             if mime == "image/png" {
-                if let Some(plated) = plate_light_glyph(&bytes) {
-                    return Some(data_url(mime, &plated));
-                }
+                let bytes = plate_light_glyph(&bytes).unwrap_or(bytes);
+                let bytes = shrink_png(&bytes).unwrap_or(bytes);
+                return Some(data_url(mime, &bytes));
             }
             Some(data_url(mime, &bytes))
         }
@@ -153,8 +154,8 @@ pub fn render(src: &IconSource) -> Option<String> {
 /// Windows'un karo rengi; Store'un beyaz çizimli logoları bunun üstünde gösterilir.
 const PLATE: [u8; 3] = [0x2f, 0x6f, 0xe0];
 
-/// Görünen pikselleri neredeyse beyaz olan saydam logoyu renkli karoya oturtur; değilse `None`.
-fn plate_light_glyph(bytes: &[u8]) -> Option<Vec<u8>> {
+/// Kare PNG'yi RGBA'ya açar (gri tonlu da); kare değilse ya da okunamazsa `None`.
+fn square_rgba(bytes: &[u8]) -> Option<(u32, Vec<u8>)> {
     let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
     dec.set_transformations(
         png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA,
@@ -172,6 +173,21 @@ fn plate_light_glyph(bytes: &[u8]) -> Option<Vec<u8>> {
         png::ColorType::GrayscaleAlpha => raw.chunks(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
         _ => return None,
     };
+    Some((frame.width, rgba))
+}
+
+/// Arayüz simgeleri en çok 30 px gösterir; 64 px yüksek çözünürlüklü ekranlara yeter.
+const SHOWN: u32 = 64;
+
+/// Büyük kare PNG'yi 64 px'e küçültür; küçükse ya da kare değilse `None`.
+fn shrink_png(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (side, rgba) = square_rgba(bytes)?;
+    (side > SHOWN).then(|| encode_png(&scale_rgba(&rgba, side, SHOWN), SHOWN)).flatten()
+}
+
+/// Görünen pikselleri neredeyse beyaz olan saydam logoyu renkli karoya oturtur; değilse `None`.
+fn plate_light_glyph(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (side, rgba) = square_rgba(bytes)?;
     let px = &rgba[..];
     let visible: Vec<&[u8]> = px.chunks(4).filter(|p| p[3] > 32).collect();
     let transparent = px.chunks(4).filter(|p| p[3] < 8).count();
@@ -188,7 +204,7 @@ fn plate_light_glyph(bytes: &[u8]) -> Option<Vec<u8>> {
         let mix = |c: u8, k: u8| ((u16::from(c) * a + u16::from(k) * (255 - a)) / 255) as u8;
         out.extend_from_slice(&[mix(p[0], PLATE[0]), mix(p[1], PLATE[1]), mix(p[2], PLATE[2]), 255]);
     }
-    encode_png(&out, frame.width)
+    encode_png(&out, side)
 }
 
 /// Kare RGBA resmi alan ortalamasıyla `out` px'e küçültür (alfa ağırlıklı); büyütmede en yakın piksel.

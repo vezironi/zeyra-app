@@ -22,11 +22,13 @@ import { Privacy } from "./screens/Privacy";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { useCare } from "./useCare";
-import { totalBytes, useCleanup, type CleanupState } from "./useCleanup";
+import { movableBytes, useCleanup, type CleanupState } from "./useCleanup";
 import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
 import { useShortcuts } from "./useShortcuts";
 import { useStatus } from "./useStatus";
+import { useUpdate } from "./useUpdate";
+import { UpdateNotice } from "./components/UpdateNotice";
 
 const SCREEN_KEY = "zeyra.screen";
 
@@ -84,8 +86,9 @@ export function App() {
   );
   latest.current = c;
   const care = useCare(c, f, d);
-  const status = useStatus(settings?.onboarded ?? false);
+  const status = useStatus(settings?.onboarded ?? false, settings?.scanOnStart ?? true);
   useShortcuts(setScreen, settings?.onboarded ?? false);
+  const update = useUpdate(settings?.onboarded ?? false, settings?.autoUpdate ?? true);
   // Bakım kalıntıları da arar; özetteki sayı rozeti günceller.
   const careLeft = care.summary?.leftovers?.count;
   const { onLeftovers } = status;
@@ -140,7 +143,13 @@ export function App() {
       <LangContext value={lang}>
         <Titlebar />
         {notices}
-        <Welcome onStart={() => void change({ ...settings, onboarded: true })} />
+        <Welcome
+          onStart={() => {
+            // Ayarlar sıfırlanıp karşılama yeniden görüldüyse eski hatırlanan ekran değil, Ana Sayfa.
+            setScreen("home");
+            void change({ ...settings, onboarded: true });
+          }}
+        />
       </LangContext>
     );
   }
@@ -151,7 +160,7 @@ export function App() {
       <div className="window">
         <Sidebar
           current={screen}
-          found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(totalBytes(c.items), lang) : null}
+          found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(movableBytes(c.items), lang) : null}
           badges={status.badges}
           onGo={setScreen}
         />
@@ -196,18 +205,28 @@ export function App() {
                   security={status.security}
                   onGo={setScreen}
                   lowSpacePercent={settings.lowSpacePercent}
+                scanOnStart={settings.scanOnStart}
                   onMap={(m) => {
                     setMount(m);
                     setScreen("map");
                   }}
                 />}
               {screen === "health" && <Health />}
-              {screen === "apps" && <Apps onLeftovers={status.onLeftovers} />}
+              {screen === "apps" && (
+                <Apps
+                  onLeftovers={(n) => {
+                    status.onLeftovers(n);
+                    // Ana Sayfa uyarısı ve Akıllı Bakım satırı da yeni sayıyı göstersin.
+                    care.refresh();
+                  }}
+                />
+              )}
               {screen === "privacy" && <Privacy onSecurity={status.onSecurity} />}
               {screen === "history" && <History />}
-              {screen === "settings" && <Settings value={settings} onSave={change} />}
+              {screen === "settings" && <Settings value={settings} onSave={change} onInstall={(u) => void update.install(u)} />}
             </div>
             {host.view}
+            <UpdateNotice u={update} />
           </ToastContext>
         </main>
       </div>

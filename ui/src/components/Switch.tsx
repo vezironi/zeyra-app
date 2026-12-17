@@ -1,5 +1,12 @@
 /** Aç/kapa düğmesi; keyra-app'teki düğmenin karşılığı. Boşluk ve Enter ile de değişir. */
-export function Switch(props: { checked: boolean; disabled?: boolean; label: string; onChange: (v: boolean) => void }) {
+/** `busy`: istek sürüyor; tıklama yok sayılır ama düğme odaklanabilir kalır. */
+export function Switch(props: {
+  checked: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  label: string;
+  onChange: (v: boolean) => void;
+}) {
   return (
     <button
       type="button"
@@ -8,7 +15,10 @@ export function Switch(props: { checked: boolean; disabled?: boolean; label: str
       aria-checked={props.checked}
       aria-label={props.label}
       disabled={props.disabled}
-      onClick={() => props.onChange(!props.checked)}
+      aria-busy={props.busy || undefined}
+      onClick={() => {
+        if (!props.busy) props.onChange(!props.checked);
+      }}
     >
       <i />
     </button>
