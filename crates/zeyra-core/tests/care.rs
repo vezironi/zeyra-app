@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use zeyra_core::app::{App, DiskView};
 use zeyra_core::care::Amount;
 use zeyra_core::trash::FakeTrash;
-use zeyra_core::{Safety, ScanItem};
+use zeyra_core::{CoreError, Outcome, Reason, Safety, ScanItem};
 
 const MB: u64 = 1 << 20;
 
@@ -121,4 +121,73 @@ fn summary_does_not_expire_open_lists() {
     a.care_summary();
     a.clean(&l.scan_id, &[l.files[0].id.clone()], &mut |_, _| {}).unwrap();
     assert!(!big.exists());
+}
+
+fn safe_scan(w: &World, a: &App) -> (String, Vec<PathBuf>) {
+    let safe = w.file("önbellek/a", "abc");
+    let review = w.file("geçici/b", "abcde");
+    let gone = w.file("paket/c", "abcdefg");
+    let items = vec![
+        with(&safe, Safety::Safe),
+        with(&review, Safety::Review),
+        ScanItem { reversible: false, ..with(&gone, Safety::Safe) },
+    ];
+    (a.finish_scan(&a.begin_scan(), items).unwrap(), vec![safe, review, gone])
+}
+
+#[test]
+fn moves_only_safe() {
+    let (w, a, _d) = setup();
+    let (scan, paths) = safe_scan(&w, &a);
+    let rep = a.clean_safe(&scan, &mut |_, _| {}).unwrap();
+    assert_eq!(rep.results.len(), 1);
+    assert!(!paths[0].exists());
+    assert!(paths[1].exists() && paths[2].exists(), "İncele ve geri alınamayan öğe yerinde kalır");
+}
+
+#[test]
+fn moved_matches_summary() {
+    let (w, a, _d) = setup();
+    let (scan, _) = safe_scan(&w, &a);
+    let s = a.care_summary();
+    let rep = a.clean_safe(&scan, &mut |_, _| {}).unwrap();
+    assert_eq!(s.safe.count as usize, rep.results.len());
+    assert_eq!(s.safe.bytes, rep.trashed_bytes);
+}
+
+#[test]
+fn browser_opened_after_scan_is_skipped() {
+    let (w, a, _d) = setup();
+    let a = a.with_process_probe(Box::new(|| vec!["chrome".into()]));
+    let cache = w.file("tarayıcı/önbellek", "abc");
+    let other = w.file("npm/önbellek", "abcd");
+    let items = vec![
+        ScanItem { owner: Some("Chrome".into()), ..with(&cache, Safety::Safe) },
+        with(&other, Safety::Safe),
+    ];
+    let scan = a.finish_scan(&a.begin_scan(), items).unwrap();
+    let rep = a.clean_safe(&scan, &mut |_, _| {}).unwrap();
+    assert!(cache.exists() && !other.exists());
+    let skipped = rep.results.iter().find(|r| r.display_path.contains("tarayıcı")).unwrap();
+    assert_eq!(skipped.outcome, Outcome::Skipped(Reason::Blocked));
+}
+
+#[test]
+fn stale_scan_is_rejected() {
+    let (w, a, _d) = setup();
+    let (scan, paths) = safe_scan(&w, &a);
+    a.begin_scan();
+    assert_eq!(a.clean_safe(&scan, &mut |_, _| {}).unwrap_err(), CoreError::ScanExpired);
+    assert!(paths.iter().all(|p| p.exists()));
+}
+
+#[test]
+fn other_slot_scan_is_rejected() {
+    let (w, a, d) = setup();
+    safe_scan(&w, &a);
+    let big = put(&d, "V/film.mkv", 150 * MB, 1);
+    index(&a, &d);
+    let l = a.large_files();
+    assert_eq!(a.clean_safe(&l.scan_id, &mut |_, _| {}).unwrap_err(), CoreError::ScanExpired);
+    assert!(big.exists());
 }

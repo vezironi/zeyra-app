@@ -1,6 +1,7 @@
 //! Akıllı Bakım: araçların son sonuçlarını özetler ve Güvenli öğeleri tek onayla taşır.
 use crate::app::{lock, App};
-use crate::engine::ScanSlot;
+use crate::engine::{CleanReport, ScanSlot};
+use crate::error::CoreError;
 use crate::model::{Safety, ScanId, ScanItem};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -79,5 +80,21 @@ impl App {
             total
         });
         CareSummary { scan_id, safe, review, duplicates, large, freeable_bytes: freeable }
+    }
+
+    /// Güncel Temizlik taramasındaki bütün Güvenli öğeleri taşır. Seçimi çekirdek yapar;
+    /// arayüzün gönderdiği bir liste yoktur.
+    pub fn clean_safe(
+        &self,
+        scan: &str,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<CleanReport, CoreError> {
+        let ids: Vec<_> = match lock(&self.engine).slot_items(ScanSlot::Cleanup) {
+            Some((id, items)) if id == scan => {
+                items.iter().filter(|i| is_safe_pick(i)).map(|i| i.id.clone()).collect()
+            }
+            _ => return Err(CoreError::ScanExpired),
+        };
+        self.clean(scan, &ids, progress)
     }
 }

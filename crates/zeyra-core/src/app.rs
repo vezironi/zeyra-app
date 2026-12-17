@@ -1,5 +1,5 @@
 //! Arayüz kabuğunun kullandığı durum: tek motor, ayarlar ve o anki tarama.
-use crate::engine::{CleanReport, CollisionChoice, Engine, PurgeReport, RestoreResult};
+use crate::engine::{CleanReport, CollisionChoice, Engine, ProcessProbe, PurgeReport, RestoreResult};
 use crate::error::CoreError;
 use crate::files::FileTools;
 use crate::history::{now, History, Operation, RecordState};
@@ -188,6 +188,12 @@ impl App {
             usage_path: data_dir.join("disks.json"),
             measuring: Mutex::default(),
         })
+    }
+
+    /// Testler için: çalışan programları başka kaynaktan okur.
+    pub fn with_process_probe(self, probe: ProcessProbe) -> Self {
+        let engine = self.engine.into_inner().unwrap_or_else(|e| e.into_inner());
+        Self { engine: Mutex::new(engine.with_process_probe(probe)), ..self }
     }
 
     pub fn startup(&self) -> Startup {
