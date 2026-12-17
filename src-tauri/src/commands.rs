@@ -4,6 +4,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::reveal_item_in_dir;
 use zeyra_core::app::{App, DiskView, OperationView, Startup};
+use zeyra_core::apps::leftovers::Leftovers;
+use zeyra_core::apps::linux::RemovalPlan;
+use zeyra_core::apps::AppEntry;
 use zeyra_core::care::CareSummary;
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
 use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView, MoveWarning};
@@ -166,6 +169,33 @@ pub fn clean(handle: AppHandle, app: State<App>, scan_id: String, item_ids: Vec<
     app.clean(&scan_id, &item_ids, &mut |done, total| {
         let _ = handle.emit("clean://progress", Progress { done, total });
     })
+}
+
+#[tauri::command(async)]
+pub fn apps(app: State<App>) -> Vec<AppEntry> {
+    app.apps()
+}
+
+/// Linux'ta kuru çalıştırma; hiçbir şey kaldırılmaz.
+#[tauri::command(async)]
+pub fn removal_plan(app: State<App>, id: String) -> Res<RemovalPlan> {
+    app.removal_plan(&id)
+}
+
+/// Kaldırıcı kapanınca döner; uygulamanın gidip gitmediğini `still_installed` söyler.
+#[tauri::command(async)]
+pub fn uninstall(app: State<App>, id: String) -> Res<()> {
+    app.uninstall(&id)
+}
+
+#[tauri::command(async)]
+pub fn still_installed(app: State<App>, id: String) -> bool {
+    app.still_installed(&id)
+}
+
+#[tauri::command(async)]
+pub fn leftovers(app: State<App>) -> Leftovers {
+    app.leftovers()
 }
 
 #[tauri::command(async)]

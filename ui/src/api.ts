@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { AppEntry } from "./bindings/AppEntry";
 import type { CareSummary } from "./bindings/CareSummary";
 import type { CleanReport } from "./bindings/CleanReport";
 import type { CollisionChoice } from "./bindings/CollisionChoice";
@@ -11,11 +12,13 @@ import type { CoreError } from "./bindings/CoreError";
 import type { Duplicates } from "./bindings/Duplicates";
 import type { Health } from "./bindings/Health";
 import type { LargeFiles } from "./bindings/LargeFiles";
+import type { Leftovers } from "./bindings/Leftovers";
 import type { MapPick } from "./bindings/MapPick";
 import type { MapView } from "./bindings/MapView";
 import type { MoveWarning } from "./bindings/MoveWarning";
 import type { OperationView } from "./bindings/OperationView";
 import type { PurgeReport } from "./bindings/PurgeReport";
+import type { RemovalPlan } from "./bindings/RemovalPlan";
 import type { RestoreResult } from "./bindings/RestoreResult";
 import type { ScanEvent } from "./bindings/ScanEvent";
 import type { Settings } from "./bindings/Settings";
@@ -56,6 +59,12 @@ export const api = {
   clean: (scanId: string, itemIds: string[]) => invoke<CleanReport>("clean", { scanId, itemIds }),
   /** Güncel Temizlik taramasındaki bütün Güvenli öğeler; listeyi çekirdek seçer. */
   cleanSafe: (scanId: string) => invoke<CleanReport>("clean_safe", { scanId }),
+  apps: () => invoke<AppEntry[]>("apps"),
+  removalPlan: (id: string) => invoke<RemovalPlan>("removal_plan", { id }),
+  /** Kaldırıcı kapanınca döner; uygulama gerçekten gitti mi, `stillInstalled` söyler. */
+  uninstall: (id: string) => invoke<void>("uninstall", { id }),
+  stillInstalled: (id: string) => invoke<boolean>("still_installed", { id }),
+  leftovers: () => invoke<Leftovers>("leftovers"),
   health: () => invoke<Health>("health"),
   openTaskManager: () => invoke<void>("open_task_manager"),
   startupItems: () => invoke<StartupItem[]>("startup_items"),
