@@ -69,3 +69,14 @@ test("Büyük Dosyalar ekranı eşiği ayardan alır", async () => {
   await m.indexDone();
   expect(await screen.findByRole("combobox", { name: "En küçük boyut" })).toHaveTextContent("500 MB");
 });
+
+test("büyük dosya eşiği değişince bakım özeti yeniden istenir", async () => {
+  const m = mockApi();
+  const user = await openHome();
+  await goSettings(user);
+  await waitFor(() => expect(m.saveSettings).not.toHaveBeenCalled());
+  const before = m.careSummary.mock.calls.length;
+  await user.click(screen.getByRole("combobox", { name: "Büyük dosya eşiği" }));
+  await user.click(screen.getByRole("option", { name: "500 MB" }));
+  await waitFor(() => expect(m.careSummary.mock.calls.length).toBeGreaterThan(before));
+});

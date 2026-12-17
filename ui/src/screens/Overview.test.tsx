@@ -99,3 +99,22 @@ test("ölçüm sürerken bunu söyler ve canlı güncellenir", async () => {
   m.usage({ mount: "D:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 250 * GB }] });
   expect(d.queryByText("Ölçülüyor")).toBeNull();
 });
+
+test("disk türünün üstüne gelince ipucu balonu çıkar", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  const m = mockApi();
+  const user = await open();
+  m.usage({ mount: "C:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }] });
+  const c = within(await screen.findByRole("listitem", { name: "C:" }));
+  const segment = c.getByTestId("segment-apps");
+  fireEvent.mouseEnter(segment);
+  const tip = c.getByRole("tooltip");
+  expect(tip).toHaveTextContent("Uygulamalar");
+  expect(tip).toHaveTextContent("150,0 GB");
+  expect(tip).toHaveTextContent("%30");
+  fireEvent.mouseLeave(segment);
+  expect(c.queryByRole("tooltip")).toBeNull();
+  // Açıklamadaki türün üstüne gelmek de aynı balonu açar.
+  await user.hover(c.getByText("Videolar"));
+  expect(c.getByRole("tooltip")).toHaveTextContent("Videolar");
+});

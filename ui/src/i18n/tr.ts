@@ -26,6 +26,7 @@ export const tr = {
     noDisk: "Disk bilgisi okunamadı.",
     canFree: (size: string) => `${size} açılabilir`,
     measuring: "Ölçülüyor",
+    freeSpace: "Boş alan",
     lastMove: "Son taşıma",
     openMap: (disk: string) => `${disk} haritasını aç`,
   },

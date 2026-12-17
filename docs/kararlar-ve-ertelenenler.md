@@ -135,3 +135,23 @@
 4. Ana Sayfa her açılışta uygulama listesini ve güvenlik sorgusunu yeniden okur.
 5. Boyutlar bilinmiyorsa (Linux) Uygulamalar kartı açıklamasız boş kalabilir.
 6. İki sayı kutusu ve bir kart bağlantısı aynı adla aynı sayfaya gider; `aria-labelledby` kullanılmalı.
+
+## Yeni ayarlar, kenar çubuğu ve disk ipucu incelemesi (2026-12-17)
+
+Düzeltilenler:
+- Başlangıç ekranında kapatılan Zeyra kaydı Ayarlar'da açık görünüyordu; artık `StartupApproved` işareti (Windows) ve `Hidden` / `X-GNOME-Autostart-enabled` (Linux) okunuyor, Ayarlar'dan açınca kapalı işareti siliniyor.
+- AppImage içinde geçici bağlama yolu yazılıyordu; artık `$APPIMAGE` yazılıyor.
+- Büyük dosya eşiği değişince bakım özeti yeniden isteniyor.
+- Windows'ta Zeyra kaldırılınca kendi Run değeri ve işareti siliniyor (NSIS kancası, güncellemede silinmez).
+
+Karar: deb/rpm kaldırılırken kullanıcının `~/.config/autostart/zeyra.desktop` dosyası silinmez (paket betiği root olarak çalışır, kullanıcı klasörüne dokunmamalı). Dosya kalırsa yalnızca açılışta bulunamayan bir komut çalışır; kullanıcı Başlangıç ekranından kapatabilir.
+
+Ertelenenler (küçük):
+- Linux `Exec=` satırında `%`, `$`, `` ` ``, `\` kaçışı yok; bu karakterleri içeren yol bozuk kayıt üretir.
+- Ayarlar yalnızca Run değerinin adına bakar; başka bir exe'yi (eski kurulum, geliştirme sürümü) gösteriyorsa yine açık görünür.
+- Bilgisayarla başlama anahtarında hata mesajı gösterilmiyor; hata sonrası gerçek durum yeniden okunmuyor, hızlı iki tıklama yarışabilir.
+- Elle düzenlenmiş liste dışı eşik değerleri boş seçim gösterir; `low_space_percent` 255'i aşarsa ayar dosyası bozuk sayılıp sıfırlanır.
+- Disk ipucu: pencere boyutu ya da veri değişince eski yerde kalır; üzerindeki tür kaybolursa çubuk soluk kalır; ilk/son parçada sayfa kenarından taşabilir.
+- İpucu yalnızca fareyle açılır (lejant aynı bilgiyi verir); Ayarlar etiketleri denetimlere bağlı değil (denetimlerin kendi etiketi var).
+- Açılışta tarama kapalıyken özet, dizin bitse de temizlik taraması olmadan dolmuyor.
+- `windows_self_startup_roundtrip` testi bir assert başarısız olursa `HKCU\Software\ZeyraTest-*` anahtarını geride bırakır.

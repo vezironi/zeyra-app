@@ -225,6 +225,20 @@ export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number
   const measured = legible((usage?.parts ?? []).filter((p) => p.kind !== "unmeasured"), used);
   const rest = Math.max(0, used - totalBytes(measured));
   const name = diskName(disk);
+  // Çubukta ve açıklamada üstüne gelinen tür; balon çubuğun o parçasının ortasında durur.
+  const segments = new Map<string, HTMLElement>();
+  const [tip, setTip] = useState<{ kind: string; x: number } | null>(null);
+  const parts: { kind: string; label: string; bytes: number }[] = [
+    ...measured.map((p) => ({ kind: p.kind, label: t.usage[p.kind], bytes: p.bytes })),
+    ...(rest > 0 ? [{ kind: "unmeasured", label: t.usage.unmeasured, bytes: rest }] : []),
+    { kind: "free", label: t.overview.freeSpace, bytes: disk.freeBytes },
+  ];
+  const show = (kind: string) => {
+    const el = segments.get(kind);
+    if (el) setTip({ kind, x: el.offsetLeft + el.offsetWidth / 2 });
+  };
+  const hover = (kind: string) => ({ onMouseEnter: () => show(kind), onMouseLeave: () => setTip(null) });
+  const current = parts.find((p) => p.kind === tip?.kind);
   return (
     <li aria-label={name}>
       <p>
@@ -236,23 +250,42 @@ export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number
           <b>{size(disk.freeBytes)}</b> <span>{t.overview.free(size(disk.totalBytes))}</span>
         </span>
       </p>
-      <div className="bar" aria-hidden="true">
-        {measured.map((p) => (
-          <i key={p.kind} data-kind={p.kind} style={{ flexGrow: p.bytes }} />
-        ))}
-        {rest > 0 && <i data-kind="unmeasured" style={{ flexGrow: rest }} />}
-        <i className="free" style={{ flexGrow: disk.freeBytes }} />
+      <div className="bar-wrap">
+        <div className={tip ? "bar hovering" : "bar"} aria-hidden="true">
+          {parts.map((p) => (
+            <i
+              key={p.kind}
+              data-testid={`segment-${p.kind}`}
+              data-kind={p.kind === "free" ? undefined : p.kind}
+              className={[p.kind === "free" ? "free" : "", tip?.kind === p.kind ? "on" : ""].join(" ").trim() || undefined}
+              style={{ flexGrow: p.bytes }}
+              ref={(el) => void (el && segments.set(p.kind, el))}
+              {...hover(p.kind)}
+            />
+          ))}
+        </div>
+        {tip && current && (
+          <div className="disk-tip" role="tooltip" style={{ left: tip.x }}>
+            <b>
+              <i data-kind={current.kind === "free" ? undefined : current.kind} className={current.kind === "free" ? "free" : undefined} />
+              {current.label}
+            </b>
+            <span>
+              {size(current.bytes)} · {t.health.percent(Math.round((current.bytes / Math.max(1, disk.totalBytes)) * 100))}
+            </span>
+          </div>
+        )}
       </div>
       {usage && (
         <dl>
           {measured.map((p) => (
-            <div key={p.kind} data-kind={p.kind}>
+            <div key={p.kind} data-kind={p.kind} {...hover(p.kind)}>
               <dt>{t.usage[p.kind]}</dt>
               <dd>{size(p.bytes)}</dd>
             </div>
           ))}
           {usage.finished && rest > 0 && (
-            <div data-kind="unmeasured">
+            <div data-kind="unmeasured" {...hover("unmeasured")}>
               <dt>{t.usage.unmeasured}</dt>
               <dd>{size(rest)}</dd>
             </div>
