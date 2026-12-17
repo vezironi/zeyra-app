@@ -140,3 +140,43 @@ fn linked_profile_not_followed() {
     link_dir(&real, &chrome);
     assert!(a.privacy_scan().items.is_empty());
 }
+
+use zeyra_core::engine::RestoreOutcome;
+
+fn moved(a: &App) -> i64 {
+    let s = a.privacy_scan();
+    let ids: Vec<String> = s.items.iter().map(|i| i.id.clone()).collect();
+    a.clean(&s.scan_id, &ids, &mut |_, _| {}).unwrap().op
+}
+
+#[test]
+fn undo_waits_for_the_browser_to_close() {
+    let w = world();
+    let (a, _, ff) = setup(&w, vec![]);
+    let c = put(ff.join("cookies.sqlite"), "eski");
+    let op = moved(&a);
+    let a = a.with_process_probe(Box::new(|| vec!["firefox".into()]));
+    let r = a.restore(op, CollisionChoice::Skip).unwrap();
+    assert!(matches!(&r[0].outcome, RestoreOutcome::BrowserOpen(b) if b == "Firefox"), "{r:?}");
+    assert!(!c.exists());
+}
+
+#[test]
+fn database_files_come_back_together_or_not_at_all() {
+    let w = world();
+    let (a, _, ff) = setup(&w, vec![]);
+    let c = put(ff.join("cookies.sqlite"), "eski");
+    let wal = put(ff.join("cookies.sqlite-wal"), "eski-wal");
+    let op = moved(&a);
+    // Tarayıcı sonra yeni bir veritabanı oluşturdu.
+    put(c.clone(), "yeni");
+    let r = a.restore(op, CollisionChoice::RestoreAsCopy).unwrap();
+    assert!(r.iter().all(|x| x.outcome == RestoreOutcome::Collision), "{r:?}");
+    assert_eq!(fs::read_to_string(&c).unwrap(), "yeni");
+    assert!(!wal.exists(), "eski günlük yeni veritabanının yanına konmaz");
+    assert_eq!(fs::read_dir(&ff).unwrap().count(), 1, "kopya adıyla veritabanı bırakılmaz");
+    fs::remove_file(&c).unwrap();
+    let r = a.restore(op, CollisionChoice::Skip).unwrap();
+    assert!(r.iter().all(|x| x.outcome == RestoreOutcome::Restored), "{r:?}");
+    assert_eq!(fs::read_to_string(&wal).unwrap(), "eski-wal");
+}

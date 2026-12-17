@@ -58,11 +58,11 @@
   impl App { pub fn security(&self) -> SecurityStatus; pub fn open_security(&self) -> Result<(), CoreError> }
   ```
   PowerShell metni tek bir JSON nesnesi yazar: `{ mp: {RealTimeProtectionEnabled, AntivirusSignatureAge}, av: [{displayName, productState}], fw: [{Name, Enabled}] }` (her parça hata verirse `null`). `productState`: `(s >> 12) & 0xF == 1` açık; `(s >> 4) & 0xF == 0` güncel. Defender'ın Güvenlik Merkezi kaydı `av` içinden çıkarılır (`mp` zaten gösterir). `open_security`: Windows `windowsdefender:` adresi (sistemin açıcısıyla), Linux `NotAllowed`. `can_open` = Windows.
-- [ ] **Step 1: Testleri yaz:** `parses_all_good` (örnek JSON → 3 güvenlik duvarı + gerçek zamanlı + tanımlar, hepsi `Good`); `old_definitions_warn` (9 gün → `Warning`); `off_is_problem` (gerçek zamanlı kapalı, bir profil kapalı → `Problem`); `third_party_av_state` (productState `397568` açık-güncel, `393472` kapalı → `Problem`, `397584` eski → `Warning`); `unexpected_json_is_none` (`"merhaba"`, `{}` eksik alan → `None`); `linux_firewall` (`("active", "inactive")` → ufw `Good`; ikisi `inactive` → `NoFirewall` `Problem`; ikisi `None` → boş); `real_windows_reads` (`#[cfg(windows)]`: `security().readable` ve en az bir öğe).
-- [ ] **Step 2:** `cargo test -p zeyra-core --test security` → derleme hatası.
-- [ ] **Step 3: Uygula.**
-- [ ] **Step 4:** → geçer.
-- [ ] **Step 5: Commit:** `feat: read the security status`
+- [x] **Step 1: Testleri yaz:** `parses_all_good` (örnek JSON → 3 güvenlik duvarı + gerçek zamanlı + tanımlar, hepsi `Good`); `old_definitions_warn` (9 gün → `Warning`); `off_is_problem` (gerçek zamanlı kapalı, bir profil kapalı → `Problem`); `third_party_av_state` (productState `397568` açık-güncel, `393472` kapalı → `Problem`, `397584` eski → `Warning`); `unexpected_json_is_none` (`"merhaba"`, `{}` eksik alan → `None`); `linux_firewall` (`("active", "inactive")` → ufw `Good`; ikisi `inactive` → `NoFirewall` `Problem`; ikisi `None` → boş); `real_windows_reads` (`#[cfg(windows)]`: `security().readable` ve en az bir öğe).
+- [x] **Step 2:** `cargo test -p zeyra-core --test security` → derleme hatası.
+- [x] **Step 3: Uygula.**
+- [x] **Step 4:** → geçer.
+- [x] **Step 5: Commit:** `feat: read the security status`
 
 ### Task 2: Tarayıcı izleri
 
@@ -83,7 +83,7 @@
   impl App { pub fn with_privacy_dirs(self, d: PrivacyDirs) -> Self; pub fn privacy_scan(&self) -> PrivacyScan; }
   ```
   Chromium profili: `Default` veya `Profile N`. Firefox profili: `Profiles` altındaki her klasör. Bağlantı olan profil veya dosya atlanır. Her dosya ayrı öğedir; `Checker::check(.., Tool::Cleanup)`'tan geçmeyen atlanır.
-- [ ] **Step 1: Testleri yaz** (`world()` ile, dosyalar `appdata` altında):
+- [x] **Step 1: Testleri yaz** (`world()` ile, dosyalar `appdata` altında):
   - `finds_only_allowed_files`: profilde `History`, `Network/Cookies`, `Bookmarks`, `Login Data`, `Preferences` → yalnızca ilk ikisi, kategorileriyle.
   - `firefox_cookies_only`: `cookies.sqlite`, `places.sqlite`, `key4.db`, `logins.json` → yalnızca `cookies.sqlite`.
   - `nothing_preselected_and_review`: hepsi `Safety::Review`.
@@ -91,10 +91,10 @@
   - `opened_after_scan_is_skipped`: tarama kapalıyken, taşıma sırasında açık → `Skipped(Blocked)`, dosya yerinde.
   - `moves_and_restores`: çerez dosyası taşınır, geri alınır, içerik aynı.
   - `linked_profile_not_followed` (`common::link_dir`): profil bir bağlantı → öğe yok.
-- [ ] **Step 2:** → derleme hatası.
-- [ ] **Step 3: Uygula.**
-- [ ] **Step 4:** `cargo test -p zeyra-core` → geçer; `pnpm --dir ui exec tsc --noEmit` → geçer.
-- [ ] **Step 5: Commit:** `feat: browser history and cookies as undoable items`
+- [x] **Step 2:** → derleme hatası.
+- [x] **Step 3: Uygula.**
+- [x] **Step 4:** `cargo test -p zeyra-core` → geçer; `pnpm --dir ui exec tsc --noEmit` → geçer.
+- [x] **Step 5: Commit:** `feat: browser history and cookies as undoable items`
 
 ### Task 3: Komutlar
 
@@ -103,8 +103,8 @@
 
 **Interfaces:**
 - Produces: Tauri `security`, `open_security`, `privacy_scan`; `api.security()`, `api.openSecurity()`, `api.privacyScan()`.
-- [ ] **Step 1:** `api.test.ts`: `privacyScan()` → `invoke("privacy_scan")`. **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `cargo clippy --workspace --all-targets -- -D warnings` → geçer.
-- [ ] **Step 5: Commit:** `feat: protection and privacy commands`
+- [x] **Step 1:** `api.test.ts`: `privacyScan()` → `invoke("privacy_scan")`. **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `cargo clippy --workspace --all-targets -- -D warnings` → geçer.
+- [x] **Step 5: Commit:** `feat: protection and privacy commands`
 
 ### Task 4: Koruma ve Gizlilik ekranı
 
@@ -115,9 +115,9 @@
 **Interfaces:**
 - Ekran: "Güvenlik" kutusu (satırlar: "Virüs koruması: Açık/Kapalı", "Virüs tanımları: {n} gün önce", "{ad}: Açık/Kapalı/Eski", "Güvenlik duvarı ({profil}): Açık/Kapalı"; seviye rengi; `readable` yanlışsa "Güvenlik durumu okunamadı."; `can_open` ve herhangi bir uyarı/sorun varsa "Windows Güvenlik'i aç"). "Gizlilik" kutusu: tarayıcı-profil gruplarına göre satırlar, her satır bir kategori ("Geçmiş"/"Çerezler", boyut, seçim kutusu; `blockedBy` varsa kapalı ve "Önce {tarayıcı}'yı kapat"). Altta `SelectionBar`; onay mevcut `useMoving`; çerez seçiliyse onayda "Bütün sitelerden çıkış yapılır." Metin girişi: "Kapatılan tarayıcıların geçmişi ve çerezleri. Parolalar ve yer imleri korunur."
 - Satır = aynı profil ve kategorideki dosyalar; seçmek o dosyaların hepsini seçer.
-- [ ] **Step 1: Testleri yaz:** `shows_security_levels`; `unreadable_security`; `groups_by_browser_profile` (History + History-journal tek "Geçmiş" satırı); `nothing_preselected`; `blocked_browser_disabled`; `cookie_warning_only_for_cookies`; `moves_selected_ids` (`moveWarnings` ve `clean` doğru kimliklerle).
-- [ ] **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `tsc --noEmit` → geçer.
-- [ ] **Step 5: Commit:** `feat: protection and privacy screen`
+- [x] **Step 1: Testleri yaz:** `shows_security_levels`; `unreadable_security`; `groups_by_browser_profile` (History + History-journal tek "Geçmiş" satırı); `nothing_preselected`; `blocked_browser_disabled`; `cookie_warning_only_for_cookies`; `moves_selected_ids` (`moveWarnings` ve `clean` doğru kimliklerle).
+- [x] **Step 2:** → başarısız. **Step 3:** uygula. **Step 4:** `pnpm --dir ui test`, `tsc --noEmit` → geçer.
+- [x] **Step 5: Commit:** `feat: protection and privacy screen`
 
 ### Task 5: Doğrulama
 
@@ -125,7 +125,7 @@
 - Create: `docs/dogrulama/2026-12-koruma-gizlilik.md`, `docs/dogrulama/koruma-gizlilik.png`
 - Modify: `docs/kararlar-ve-ertelenenler.md`
 
-- [ ] **Step 1:** Gerçek uygulamada güvenlik satırlarını Windows Güvenlik uygulamasıyla (PowerShell `Get-MpComputerStatus`, `Get-NetFirewallProfile`) karşılaştır. Gizlilik listesini aç; gerçek tarayıcı dosyalarını taşıma. Ekran görüntüsü.
-- [ ] **Step 2:** Uçtan uca: geçici sahte Chrome profiliyle (`with_privacy_dirs`) taşı ve geri al — çekirdek testleri bunu yapar; gerçek profile dokunulmaz.
-- [ ] **Step 3:** Bağımsız denetim (en yetenekli model): Review Focus ve "parola, yer imi veya oturum dosyası taşınabilir mi?".
-- [ ] **Step 4:** Bulguları testle düzelt; kararları yaz; `cargo test --workspace`, `pnpm --dir ui test`; commit `docs: verification of protection and privacy`.
+- [x] **Step 1:** Gerçek uygulamada güvenlik satırlarını Windows Güvenlik uygulamasıyla (PowerShell `Get-MpComputerStatus`, `Get-NetFirewallProfile`) karşılaştır. Gizlilik listesini aç; gerçek tarayıcı dosyalarını taşıma. Ekran görüntüsü.
+- [x] **Step 2:** Uçtan uca: geçici sahte Chrome profiliyle (`with_privacy_dirs`) taşı ve geri al — çekirdek testleri bunu yapar; gerçek profile dokunulmaz.
+- [x] **Step 3:** Bağımsız denetim (en yetenekli model): Review Focus ve "parola, yer imi veya oturum dosyası taşınabilir mi?".
+- [x] **Step 4:** Bulguları testle düzelt; kararları yaz; `cargo test --workspace`, `pnpm --dir ui test`; commit `docs: verification of protection and privacy`.

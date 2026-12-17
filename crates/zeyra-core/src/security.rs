@@ -5,6 +5,38 @@ use serde::Serialize;
 use serde_json::Value;
 use ts_rs::TS;
 
+/// Sorgu bundan uzun sürerse durdurulur ve durum "okunamadı" sayılır.
+#[cfg(windows)]
+const QUERY_LIMIT: std::time::Duration = std::time::Duration::from_secs(15);
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Programı çalıştırır; `limit` içinde bitmezse öldürür ve `None` döner. Standart çıktıyı verir.
+pub fn run_with_timeout(cmd: &mut std::process::Command, limit: std::time::Duration) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut child =
+        cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    // Çıktı borusu dolup süreç beklemede kalmasın diye ayrı iş parçacığında okunur.
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return reader.join().ok(),
+            Ok(None) if start.elapsed() < limit => std::thread::sleep(std::time::Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
 /// Virüs tanımları bundan eskiyse uyarı.
 const DEFINITIONS_MAX_DAYS: u64 = 7;
 
@@ -96,13 +128,6 @@ pub fn parse_windows(json: &str) -> Option<Vec<SecurityItem>> {
     }
     let mut out = Vec::new();
     let realtime = mp.get("RealTimeProtectionEnabled").and_then(Value::as_bool);
-    if let Some(on) = realtime {
-        out.push(item(Check::RealTime { on }, good(on)));
-    }
-    if let Some(days) = mp.get("AntivirusSignatureAge").and_then(Value::as_u64) {
-        let level = if days > DEFINITIONS_MAX_DAYS { Level::Warning } else { Level::Good };
-        out.push(item(Check::Definitions { days: days.min(u64::from(u32::MAX)) as u32 }, level));
-    }
     let others: Vec<(String, bool, bool)> = list(av)
         .into_iter()
         .filter_map(|a| {
@@ -113,6 +138,17 @@ pub fn parse_windows(json: &str) -> Option<Vec<SecurityItem>> {
         // Defender'ın kendi kaydı yukarıda zaten gösterildi.
         .filter(|(name, ..)| !name.ends_with("Defender"))
         .collect();
+    // Başka bir virüs programı korurken Defender pasif kipe geçer; satırları yanlış alarm olurdu.
+    let passive = realtime == Some(false) && others.iter().any(|o| o.1);
+    if let Some(on) = realtime.filter(|_| !passive) {
+        out.push(item(Check::RealTime { on }, good(on)));
+    }
+    // 65535 ve üstü: tanım hiç yüklenmemiş, yaş bilinmiyor.
+    let age = mp.get("AntivirusSignatureAge").and_then(Value::as_u64).filter(|d| *d < 65_535 && !passive);
+    if let Some(days) = age {
+        let level = if days > DEFINITIONS_MAX_DAYS { Level::Warning } else { Level::Good };
+        out.push(item(Check::Definitions { days: days as u32 }, level));
+    }
     for (n, (name, on, up_to_date)) in others.iter().enumerate() {
         let other_on = realtime == Some(true) || others.iter().enumerate().any(|(m, o)| m != n && o.1);
         let level = match (on, up_to_date) {
@@ -135,15 +171,25 @@ pub fn parse_windows(json: &str) -> Option<Vec<SecurityItem>> {
 }
 
 /// `systemctl is-active` çıktıları; ikisi de bilinmiyorsa boş.
-pub fn parse_linux(ufw: Option<&str>, firewalld: Option<&str>) -> Vec<SecurityItem> {
+/// ufw servisi kapatıldıktan sonra da "active" der; açık olduğunu `/etc/ufw/ufw.conf` söyler.
+pub fn parse_linux(ufw: Option<&str>, ufw_conf: Option<&str>, firewalld: Option<&str>) -> Vec<SecurityItem> {
     if ufw.is_none() && firewalld.is_none() {
         return vec![];
     }
-    let active: Vec<SecurityItem> = [("ufw", ufw), ("firewalld", firewalld)]
-        .into_iter()
-        .filter(|(_, s)| s.is_some_and(|s| s.trim() == "active"))
-        .map(|(name, _)| item(Check::Firewall { profile: name.into(), on: true }, Level::Good))
-        .collect();
+    let ufw_enabled = ufw_conf.is_some_and(|c| {
+        c.lines().map(str::trim).filter(|l| !l.starts_with('#')).any(|l| {
+            l.split_once('=').is_some_and(|(k, v)| {
+                k.trim() == "ENABLED" && v.trim().trim_matches('"').eq_ignore_ascii_case("yes")
+            })
+        })
+    });
+    let is_active = |s: Option<&str>| s.is_some_and(|s| s.trim() == "active");
+    let active: Vec<SecurityItem> =
+        [("ufw", is_active(ufw) && ufw_enabled), ("firewalld", is_active(firewalld))]
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .map(|(name, _)| item(Check::Firewall { profile: name.into(), on: true }, Level::Good))
+            .collect();
     if active.is_empty() {
         vec![item(Check::NoFirewall, Level::Problem)]
     } else {
@@ -158,12 +204,14 @@ impl App {
             let program = std::env::var_os("SystemRoot")
                 .map(|r| std::path::Path::new(&r).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
             let out = program.and_then(|p| {
-                std::process::Command::new(p)
-                    .args(["-NoProfile", "-NonInteractive", "-Command", QUERY])
-                    .output()
-                    .ok()
+                use std::os::windows::process::CommandExt;
+                let mut cmd = std::process::Command::new(p);
+                // Pencereli uygulamada konsol penceresi yanıp sönmesin.
+                cmd.args(["-NoProfile", "-NonInteractive", "-Command", QUERY])
+                    .creation_flags(CREATE_NO_WINDOW);
+                run_with_timeout(&mut cmd, QUERY_LIMIT)
             });
-            let items = out.and_then(|o| parse_windows(&String::from_utf8_lossy(&o.stdout)));
+            let items = out.and_then(|o| parse_windows(&String::from_utf8_lossy(&o)));
             SecurityStatus { readable: items.is_some(), items: items.unwrap_or_default(), can_open: true }
         }
         #[cfg(not(windows))]
@@ -176,7 +224,8 @@ impl App {
                     .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
             };
             let (ufw, firewalld) = (state("ufw"), state("firewalld"));
-            let items = parse_linux(ufw.as_deref(), firewalld.as_deref());
+            let conf = std::fs::read_to_string("/etc/ufw/ufw.conf").ok();
+            let items = parse_linux(ufw.as_deref(), conf.as_deref(), firewalld.as_deref());
             SecurityStatus { readable: !items.is_empty(), items, can_open: false }
         }
     }

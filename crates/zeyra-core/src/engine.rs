@@ -67,6 +67,8 @@ pub enum RestoreOutcome {
     /// Çöpten çıktı ama geçici adda kaldı; yeniden denemek tamamlar.
     Stranded(String),
     Failed(String),
+    /// Tarayıcı verisi; tarayıcı açıkken geri getirilmez.
+    BrowserOpen(String),
 }
 
 /// Özgün yerde aynı adlı dosya varsa ne yapılacağı. Üzerine yazma seçeneği yoktur.
@@ -329,8 +331,26 @@ impl Engine {
         on_collision: CollisionChoice,
     ) -> Result<Vec<RestoreResult>, CoreError> {
         let mut out = Vec::new();
-        for record in self.in_trash(op)? {
-            let outcome = self.restore_one(&record, on_collision);
+        let mut records = self.in_trash(op)?;
+        // Veritabanının yan dosyaları (`-wal`, `-journal`) ana dosyadan sonra ele alınır.
+        records.sort_by_key(|r| db_main(&r.path).is_some());
+        let open_browser = crate::rules::running_browser(&(self.processes)());
+        let mut mains_back: HashSet<PathBuf> = HashSet::new();
+        for record in records {
+            let browser_data = matches!(record.category, Category::BrowserHistory | Category::BrowserCookies);
+            let outcome = match (&open_browser, db_main(&record.path)) {
+                (Some(b), _) if browser_data => RestoreOutcome::BrowserOpen(b.clone()),
+                // Eski günlük, yerinde olmayan veya başka bir veritabanının yanına konmaz.
+                (None, Some(main)) if browser_data && !mains_back.contains(&main) => {
+                    RestoreOutcome::Collision
+                }
+                // Bir veritabanının kopyası işe yaramaz; aynı adlı dosya varsa çöpte kalır.
+                _ if browser_data => self.restore_one(&record, CollisionChoice::Skip),
+                _ => self.restore_one(&record, on_collision),
+            };
+            if browser_data && outcome == RestoreOutcome::Restored {
+                mains_back.insert(record.path.clone());
+            }
             if matches!(outcome, RestoreOutcome::Restored | RestoreOutcome::RestoredPartly) {
                 // Yazılamazsa sonraki deneme `Gone` der; dosya yine de yerindedir.
                 let _ = self.history.set_state(record.id, RecordState::Restored, None, None);
@@ -493,4 +513,10 @@ const MOVE_WINDOW: i64 = 300;
 fn only_match<'a>(entries: impl Iterator<Item = &'a TrashEntry>, path: &Path) -> Option<&'a TrashEntry> {
     let mut found = entries.filter(|e| same_path(&e.original_path, path));
     found.next().filter(|_| found.next().is_none())
+}
+
+/// Veritabanı yan dosyasıysa ana dosyanın yolu (`History-journal` → `History`, `cookies.sqlite-wal` → `cookies.sqlite`).
+fn db_main(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_str()?;
+    ["-journal", "-wal", "-shm"].iter().find_map(|s| name.strip_suffix(s)).map(|m| path.with_file_name(m))
 }

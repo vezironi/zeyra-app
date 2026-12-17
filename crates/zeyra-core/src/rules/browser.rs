@@ -24,6 +24,11 @@ pub fn is_running(owner: &str, processes: &[String]) -> bool {
     })
 }
 
+/// Açık olan ilk desteklenen tarayıcı.
+pub fn running_browser(processes: &[String]) -> Option<String> {
+    PROCESSES.iter().map(|(o, _)| *o).find(|o| is_running(o, processes)).map(str::to_owned)
+}
+
 pub(super) fn all_process_names() -> Vec<String> {
     PROCESSES.iter().flat_map(|(_, names)| *names).map(|n| n.to_string()).collect()
 }

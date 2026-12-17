@@ -227,6 +227,7 @@ export const tr = {
     restoredPartly: (n: number) => `${n} öğe geri alındı, ama silme yarıda kaldığı için bir kısmı eksik olabilir.`,
     gone: (n: number) => (n === 1 ? "Öğe artık çöpte değil." : `${n} öğe artık çöpte değil.`),
     failed: (n: number, why: string) => `${n} öğe geri alınamadı: ${why}`,
+    browserOpen: (browser: string) => `Önce ${accusative[browser] ?? browser} kapat, sonra yeniden geri al.`,
     stranded: (path: string) =>
       `Dosya çöpten çıktı ama bir program kullandığı için adı verilemedi. Programı kapatıp yeniden Geri al'a bas. Şu anki yeri: ${path}`,
     collisionTitle: "Burada aynı adlı bir dosya var",

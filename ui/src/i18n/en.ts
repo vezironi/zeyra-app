@@ -215,6 +215,7 @@ export const en: Dict = {
     restoredPartly: (n) => `${items(n)} restored, but deletion had already started, so parts may be missing.`,
     gone: (n) => (n === 1 ? "The item is no longer in the trash." : `${n} items are no longer in the trash.`),
     failed: (n, why) => `${items(n)} could not be restored: ${why}`,
+    browserOpen: (browser) => `Close ${browser} first, then undo again.`,
     stranded: (path) =>
       `The file left the trash but could not be given its name because a program is using it. Close the program and press Undo again. It is now at: ${path}`,
     collisionTitle: "A file with the same name is already here",

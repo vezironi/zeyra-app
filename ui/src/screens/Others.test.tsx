@@ -138,3 +138,12 @@ test("adı verilemeyen dosyanın yeri gösterilir", async () => {
   expect(await screen.findByText(/C:\\x\\\.zeyra-1/)).toBeInTheDocument();
   expect(screen.getByText(/disk dolu/)).toBeInTheDocument();
 });
+
+test("tarayıcı açıksa verisinin neden geri gelmediği söylenir", async () => {
+  const m = mockApi();
+  m.listHistory.mockResolvedValue([op(3, "trashed")]);
+  m.restore.mockResolvedValue(restored({ kind: "browserOpen", detail: "Firefox" }, { kind: "browserOpen", detail: "Firefox" }));
+  const user = await go("Geçmiş");
+  await user.click(await screen.findByRole("button", { name: "Geri al" }));
+  expect(await screen.findByText("Önce Firefox'u kapat, sonra yeniden geri al.")).toBeInTheDocument();
+});

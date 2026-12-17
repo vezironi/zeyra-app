@@ -97,3 +97,23 @@
 5. Tırnaksız yolda klasör adında ".exe" geçerse yanlış program seçilir.
 6. Belgeler içindeki bir kurulum klasörü bütünüyle kalıntı önerilebilir (İncele sınıfı, geri alınabilir).
 7. Aynı anda iki kaldırmaya karşı koruma yalnızca arayüzdedir.
+
+## Koruma ve Gizlilik (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Başka bir koruma açıkken kapalı virüs programı uyarıdır, sorun değil | Bu bilgisayarda Kaspersky kayıtlı ama kapalı, Defender açık | Yok |
+| Defender pasif kipteyse (başka virüs programı açık) Defender satırları gösterilmez | Yanlış alarm olurdu | Yok |
+| Güvenlik sorgusu 15 sn sınırlı | Takılan WMI ekranı boş bırakmasın | Çok yavaş bilgisayarda "okunamadı" |
+| Tarayıcı verisinin geri alınması, desteklenen herhangi bir tarayıcı açıkken yapılmaz | Geçmiş kaydı hangi tarayıcının olduğunu tutmuyor | İlgisiz tarayıcıyı da kapatmak gerekebilir |
+| Tarayıcı veritabanı kopya adıyla geri getirilmez; yan dosyası yalnızca ana dosyasıyla döner | Kopya işe yaramaz; eski günlük yeni veritabanını bozar | Çakışan dosyalar çöpte kalır |
+| "Windows Güvenlik'i aç" yalnızca bir uyarı veya sorun varken görünür | Tasarım: "sorun veya uyarı varsa" | Yok |
+
+### Denetimden ertelenen küçük işler
+
+1. "Microsoft Defender Antivirus" adıyla kayıtlı Defender ayrıca bir satır olarak görünebilir.
+2. PowerShell çıktısı OEM kod sayfasında; Türkçe karakterli virüs programı adları bozuk görünebilir.
+3. Taşıma sırasında tarayıcı açılırsa bir profilin dosyalarının bir kısmı taşınıp bir kısmı kalabilir.
+4. Gizlilik taraması başarısız olursa kutu mesajsız boş kalır.
+5. Onay başlığı satırları değil dosyaları sayar.
+6. Bazı Linux sürümlerinde `GeckoMain` adıyla çalışan Firefox açık algılanmayabilir.
