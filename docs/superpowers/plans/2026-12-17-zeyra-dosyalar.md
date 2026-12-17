@@ -27,9 +27,9 @@
 
 ## Görevler
 
-- [ ] **1. Dizin:** `usage.rs` → `index.rs`. `index_disk(mount, home, cancel, progress) -> Option<DiskIndex>`; `DiskIndex { parts, tree: Tree, files: Vec<FileRec> }`. Testler: klasör toplamları, yollar, kullanıcı dosyası süzgeci, taşınabilir program.
-- [ ] **2. Motor:** `ScanSlot { Cleanup, Large, Duplicates, Map }` ayrı taramalar; `ScanItem.group`; `Reason::LastCopy`. Testler: Review Focus 1 ve 2, taramalar birbirini geçersiz kılmaz.
-- [ ] **3. Kopya bulucu:** `duplicates.rs`, `find(files, cancel, progress) -> Option<Vec<Vec<FileRec>>>`. Testler: aynı boyut farklı içerik, yalnızca ortası farklı, hard link, okunurken değişen, iptal.
-- [ ] **4. Uygulama katmanı ve komutlar:** `build_index`, `large_files`, `find_duplicates`, `duplicates`, `map_list`, `map_pick`.
-- [ ] **5. Ekranlar:** Büyük Dosyalar, Kopyalar, Disk Haritası; ortak taşıma ve geri alma.
-- [ ] **6. Doğrulama:** gerçek disklerde ölçüm, örnek dosyalarla uçtan uca deneme, bağımsız güvenlik denetimi.
+- [x] **1. Dizin:** `usage.rs` → `index.rs`. `index_disk(mount, home, cancel, progress) -> Option<DiskIndex>`; `DiskIndex { parts, tree: Tree, files: Vec<FileRec> }`. Testler: klasör toplamları, yollar, kullanıcı dosyası süzgeci, taşınabilir program.
+- [x] **2. Motor:** `ScanSlot { Cleanup, Large, Duplicates, Map }` ayrı taramalar; `ScanItem.group`; `Reason::LastCopy`. Testler: Review Focus 1 ve 2, taramalar birbirini geçersiz kılmaz.
+- [x] **3. Kopya bulucu:** `duplicates.rs`, `find(files, cancel, progress) -> Option<Vec<Vec<FileRec>>>`. Testler: aynı boyut farklı içerik, yalnızca ortası farklı, hard link, okunurken değişen, iptal.
+- [x] **4. Uygulama katmanı ve komutlar:** `build_index`, `large_files`, `find_duplicates`, `duplicates`, `map_list`, `map_pick`.
+- [x] **5. Ekranlar:** Büyük Dosyalar, Kopyalar, Disk Haritası; ortak taşıma ve geri alma.
+- [x] **6. Doğrulama:** gerçek disklerde ölçüm, örnek dosyalarla uçtan uca deneme, bağımsız güvenlik denetimi.
