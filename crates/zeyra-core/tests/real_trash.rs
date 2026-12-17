@@ -194,3 +194,39 @@ fn half_finished_restore_is_completed_later() {
     assert_eq!(fs::read_to_string(sub.join("f")).unwrap(), "f");
     assert!(!staging.exists());
 }
+
+/// Akıllı Bakım uçtan uca: yalnızca Güvenli öğe gerçek çöpe gider ve geri alınınca döner.
+#[test]
+fn smart_care_moves_safe_and_undoes() {
+    use zeyra_core::app::App;
+    use zeyra_core::engine::CollisionChoice;
+    use zeyra_core::safety::SafetyPolicy;
+    use zeyra_core::Safety;
+    let (_d, d) = dir();
+    let home = d.join("home");
+    let policy = SafetyPolicy {
+        system: vec![],
+        home: home.clone(),
+        app_data: vec![],
+        user_roots: vec![],
+        programs: vec![],
+        excluded: vec![],
+    };
+    let a =
+        App::open(&d.join("veri"), Box::new(SystemTrash::new()), Box::new(move |_| policy.clone())).unwrap();
+    let write = |rel: &str| {
+        let p = home.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(&p, rel).unwrap();
+        p
+    };
+    let safe = write("önbellek/a.bin");
+    let review = write("geçici/b.tmp");
+    let items =
+        vec![zeyra_core::ScanItem { safety: Safety::Safe, ..common::item(&safe) }, common::item(&review)];
+    let scan = a.finish_scan(&a.begin_scan(), items).unwrap();
+    let rep = a.clean_safe(&scan, &mut |_, _| {}).unwrap();
+    assert!(!safe.exists() && review.exists());
+    a.restore(rep.op, CollisionChoice::Skip).unwrap();
+    assert_eq!(fs::read_to_string(&safe).unwrap(), "önbellek/a.bin");
+}
