@@ -31,6 +31,7 @@ export function Tile({ icon: Icon, color, size = 22 }: { icon: LucideIcon; color
     <span
       className="tile"
       aria-hidden="true"
+      data-icon={size}
       style={{ "--tint": color, width: size, height: size, borderRadius: size * 0.27 } as React.CSSProperties}
     >
       <Icon size={Math.round(size * 0.58)} strokeWidth={2.1} />

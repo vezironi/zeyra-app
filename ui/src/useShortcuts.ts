@@ -8,9 +8,9 @@ export function shortcutOf(s: Screen): string | undefined {
   return n >= 0 && n < 9 ? `Ctrl+${n + 1}` : undefined;
 }
 
-/** Tarayıcının "sayfada bul" kısayolları: masaüstü uygulamada o kutu hiç açılmaz. */
+/** Tarayıcının "sayfada bul" ve yazdırma kısayolları: masaüstü uygulamada bu pencereler açılmaz. */
 const isFind = (e: KeyboardEvent) =>
-  e.key === "F3" || ((e.ctrlKey || e.metaKey) && !e.altKey && ["f", "g"].includes(e.key.toLowerCase()));
+  e.key === "F3" || ((e.ctrlKey || e.metaKey) && !e.altKey && ["f", "g", "p"].includes(e.key.toLowerCase()));
 
 /** Uygulama düzeyinde kısayollar. Açık bir pencere (dialog) varken ekran değişmez. */
 export function useShortcuts(go: (s: Screen) => void, enabled: boolean) {

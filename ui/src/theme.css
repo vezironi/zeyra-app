@@ -386,3 +386,9 @@ nav button small.count { min-width: 18px; padding: 0 6px; border-radius: 999px; 
 @media (prefers-reduced-motion: reduce) { .saved { animation: none; } }
 .form .notice { margin: 0; padding: 0 14px 12px; color: var(--red); }
 
+/* Simgeli satırlarda ayırıcı simgenin altından değil, metnin başladığı yerden başlar
+   (satır boşluğu 14 px + simge + aralık 12 px). */
+.row + .row:has(> [data-icon="24"])::before { left: 50px; }
+.row + .row:has(> [data-icon="26"])::before { left: 52px; }
+.row + .row:has(> [data-icon="30"])::before { left: 56px; }
+

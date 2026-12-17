@@ -61,3 +61,13 @@ test("karşılama ekranında da bul kutusu açılmaz", async () => {
   await openHome();
   expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true })).toBe(false);
 });
+
+test("yazdırma penceresi açılmaz, yenileme ve yakınlaştırma dokunulmaz", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  mockApi();
+  await openHome();
+  expect(fireEvent.keyDown(window, { key: "p", ctrlKey: true })).toBe(false);
+  expect(fireEvent.keyDown(window, { key: "P", ctrlKey: true, shiftKey: true })).toBe(false);
+  expect(fireEvent.keyDown(window, { key: "r", ctrlKey: true })).toBe(true);
+  expect(fireEvent.keyDown(window, { key: "+", ctrlKey: true })).toBe(true);
+});
