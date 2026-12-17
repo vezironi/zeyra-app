@@ -13,9 +13,7 @@ export const en: Dict = {
     seeResult: "See result",
     free: (total) => `free of ${total}`,
     noDisk: "Disk information could not be read.",
-    keyUsed: "Used",
-    keyCanFree: "Can be freed",
-    keyFree: "Free",
+    canFree: (size) => `${size} can be freed`,
     lastMove: "Last move",
   },
   category: {

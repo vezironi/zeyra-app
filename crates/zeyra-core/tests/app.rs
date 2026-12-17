@@ -114,8 +114,13 @@ fn corrupt_history_is_set_aside_and_reported() {
 }
 
 #[test]
-fn home_disk_is_described() {
-    let d = zeyra_core::app::home_disk().unwrap();
-    assert!(d.total_bytes > 0 && d.free_bytes <= d.total_bytes, "{d:?}");
-    assert!(!d.name.is_empty());
+fn all_disks_are_listed_home_first() {
+    let disks = zeyra_core::app::disks();
+    let home = dunce::canonicalize(dirs::home_dir().unwrap()).unwrap();
+    assert!(home.starts_with(&disks[0].mount), "{disks:?}");
+    assert!(disks.iter().all(|d| d.total_bytes > 0 && d.free_bytes <= d.total_bytes), "{disks:?}");
+    let mut mounts: Vec<_> = disks.iter().map(|d| &d.mount).collect();
+    mounts.sort();
+    mounts.dedup();
+    assert_eq!(mounts.len(), disks.len());
 }

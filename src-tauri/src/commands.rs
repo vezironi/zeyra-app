@@ -47,8 +47,8 @@ pub fn startup(app: State<App>) -> Startup {
 }
 
 #[tauri::command(async)]
-pub fn home_disk() -> Option<DiskView> {
-    zeyra_core::app::home_disk()
+pub fn disks() -> Vec<DiskView> {
+    zeyra_core::app::disks()
 }
 
 /// Hemen döner; sonuçlar `scan://event` ve `scan://done` ile gelir.

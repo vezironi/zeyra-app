@@ -20,7 +20,7 @@ let currentScan = 0;
 
 export const api = {
   startup: () => invoke<Startup>("startup"),
-  homeDisk: () => invoke<DiskView | null>("home_disk"),
+  disks: () => invoke<DiskView[]>("disks"),
   startScan: () => {
     currentScan = Math.max(Date.now(), currentScan + 1);
     return invoke<void>("start_scan", { token: currentScan });

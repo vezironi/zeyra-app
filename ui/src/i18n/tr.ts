@@ -22,9 +22,7 @@ export const tr = {
     seeResult: "Sonucu gör",
     free: (total: string) => `boş, toplam ${total}`,
     noDisk: "Disk bilgisi okunamadı.",
-    keyUsed: "Dolu",
-    keyCanFree: "Açılabilir",
-    keyFree: "Boş",
+    canFree: (size: string) => `${size} açılabilir`,
     lastMove: "Son taşıma",
   },
   category: {

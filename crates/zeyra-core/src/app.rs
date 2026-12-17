@@ -38,30 +38,54 @@ pub struct Startup {
     pub history_was_reset: bool,
 }
 
-/// Ev klasörünün bulunduğu disk.
+/// Bilgisayara bağlı bir disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DiskView {
-    pub name: String,
+    /// Windows: `C:\`; Linux: bağlama noktası.
+    pub mount: String,
+    /// Kullanıcının verdiği ad; yoksa boş.
+    pub label: String,
     #[ts(type = "number")]
     pub total_bytes: u64,
     #[ts(type = "number")]
     pub free_bytes: u64,
 }
 
-pub fn home_disk() -> Option<DiskView> {
-    let home = dunce::canonicalize(dirs::home_dir()?).ok()?;
-    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
-    let disk = disks
+/// Bütün diskler; ev klasörünün bulunduğu disk başta.
+pub fn disks() -> Vec<DiskView> {
+    let Ok(list) = sysinfo::Disks::new_with_refreshed_list() else { return vec![] };
+    let home = dirs::home_dir().and_then(|h| dunce::canonicalize(h).ok()).unwrap_or_default();
+    let mut found: Vec<(usize, DiskView)> = list
         .iter()
-        .filter(|d| home.starts_with(d.mount_point()) && d.total_space() > 0)
-        .max_by_key(|d| d.mount_point().components().count())?;
-    Some(DiskView {
-        name: disk.mount_point().display().to_string(),
-        total_bytes: disk.total_space(),
-        free_bytes: disk.available_space().min(disk.total_space()),
-    })
+        .filter(|d| d.total_space() > 0 && is_user_disk(d.mount_point(), d.file_system()))
+        .map(|d| {
+            let mount = d.mount_point();
+            let holds_home = if home.starts_with(mount) { mount.components().count() } else { 0 };
+            let view = DiskView {
+                mount: mount.display().to_string(),
+                // Linux burada aygıt yolunu verir; kullanıcıya bir şey anlatmaz.
+                label: if cfg!(windows) { d.name().to_string_lossy().into_owned() } else { String::new() },
+                total_bytes: d.total_space(),
+                free_bytes: d.available_space().min(d.total_space()),
+            };
+            (holds_home, view)
+        })
+        .collect();
+    // En özgül bağlama noktası kazanır: `/home` ayrıysa `/` değil.
+    let best = found.iter().map(|f| f.0).max().unwrap_or(0);
+    found.sort_by(|a, b| (a.0 != best, &a.1.mount).cmp(&(b.0 != best, &b.1.mount)));
+    found.dedup_by(|a, b| a.1.mount == b.1.mount);
+    found.into_iter().map(|f| f.1).collect()
+}
+
+/// Açılış bölümü, Snap paketi veya bellekte duran dosya sistemi değil mi?
+fn is_user_disk(mount: &Path, file_system: &std::ffi::OsStr) -> bool {
+    let virtual_fs = ["squashfs", "tmpfs", "overlay", "efivarfs"];
+    cfg!(windows)
+        || !(virtual_fs.iter().any(|f| file_system == *f)
+            || ["/boot", "/snap", "/var/lib", "/run/snapd"].iter().any(|p| mount.starts_with(p)))
 }
 
 /// Süren bir taramanın bileti; yenisi başlayınca iptal olur.

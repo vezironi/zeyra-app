@@ -15,7 +15,6 @@ export function Sidebar(props: { current: Screen; found: string | null; onGo: (s
   const { t } = useI18n();
   return (
     <nav aria-label={t.nav.label}>
-      <h2>Zeyra</h2>
       {ITEMS.map(([s, icon, color]) => (
         <button key={s} aria-current={s === props.current ? "page" : undefined} onClick={() => props.onGo(s)}>
           <Tile icon={icon} color={color} />

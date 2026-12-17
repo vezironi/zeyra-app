@@ -22,15 +22,24 @@ test("açılışta kendiliğinden bir kez tarar ve sonucu özetler", async () =>
   expect(within(packages).getByText("Güvenli, 2 öğe")).toBeInTheDocument();
 });
 
-test("diskteki boş yeri gösterir", async () => {
-  await ready();
-  expect(await screen.findByText("200,0 GB")).toBeInTheDocument();
-  expect(screen.getByText("boş, toplam 500,0 GB")).toBeInTheDocument();
+test("bütün diskleri gösterir ve açılabilir yeri kendi diskine yazar", async () => {
+  const m = mockApi();
+  await open();
+  m.event({ kind: "item", detail: item({ id: "npm", category: "packageCache" }) });
+  m.event({ kind: "item", detail: item({ id: "p", displayPath: "d:\\kod\\p\\node_modules", bytes: 3 * GB }) });
+  m.done({ scanId: "s1" });
+  const c = within(await screen.findByRole("listitem", { name: "C:" }));
+  const d = within(screen.getByRole("listitem", { name: "Oyunlar (D:)" }));
+  expect(c.getByText("200,0 GB")).toBeInTheDocument();
+  expect(c.getByText("boş, toplam 500,0 GB")).toBeInTheDocument();
+  expect(c.getByText("1,0 GB açılabilir")).toBeInTheDocument();
+  expect(d.getByText("750,0 GB")).toBeInTheDocument();
+  expect(d.getByText("3,0 GB açılabilir")).toBeInTheDocument();
 });
 
 test("disk okunamazsa sayı uydurmaz", async () => {
   const m = mockApi();
-  m.homeDisk.mockResolvedValue(null);
+  m.disks.mockResolvedValue([]);
   await ready(m);
   expect(screen.getByText("Disk bilgisi okunamadı.")).toBeInTheDocument();
 });

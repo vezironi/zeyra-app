@@ -7,7 +7,7 @@ export function Titlebar() {
   const { t } = useI18n();
   return (
     <div className="titlebar" data-tauri-drag-region>
-      <span data-tauri-drag-region />
+      <span data-tauri-drag-region>Zeyra</span>
       <button aria-label={t.window.minimize} onClick={() => void getCurrentWindow().minimize()}>
         <Minus size={15} aria-hidden="true" />
       </button>

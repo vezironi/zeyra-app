@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Category } from "../bindings/Category";
 import type { DiskView } from "../bindings/DiskView";
+import type { ItemView } from "../bindings/ItemView";
 import type { OperationView } from "../bindings/OperationView";
 import { isSafe } from "../components/CategoryGroup";
 import { CategoryTile } from "../components/Tile";
@@ -17,10 +18,10 @@ export function Overview(props: {
 }) {
   const { t, size, date } = useI18n();
   const { c } = props;
-  const [disk, setDisk] = useState<DiskView | null | undefined>(undefined);
+  const [disks, setDisks] = useState<DiskView[] | null>(null);
   const [last, setLast] = useState<OperationView | null>(null);
   useEffect(() => {
-    api.homeDisk().then(setDisk, () => setDisk(null));
+    api.disks().then(setDisks, () => setDisks([]));
     api.listHistory().then(
       (ops) => setLast(ops.find((o) => movedRecords(o).length > 0) ?? null),
       () => {},
@@ -60,10 +61,14 @@ export function Overview(props: {
       </header>
       {c.error && <p role="alert">{c.error}</p>}
 
-      <section className="box disk">
-        {disk && <Disk disk={disk} canFree={done ? 0 : total} />}
-        {disk === null && <p>{t.overview.noDisk}</p>}
-      </section>
+      {disks?.length === 0 && <p>{t.overview.noDisk}</p>}
+      {disks && disks.length > 0 && (
+        <ul className="box disks">
+          {disks.map((d) => (
+            <Disk key={d.mount} disk={d} canFree={done ? 0 : totalBytes(c.items.filter((i) => diskOf(i, disks) === d))} />
+          ))}
+        </ul>
+      )}
 
       <div className="box">
         <div className="lead">
@@ -111,14 +116,28 @@ export function Overview(props: {
   );
 }
 
+/** Öğenin bulunduğu disk: yolunu içeren en uzun bağlama noktası. */
+function diskOf(item: ItemView, disks: DiskView[]): DiskView | undefined {
+  const inside = (d: DiskView) => {
+    // Windows sürücü harfinde büyük/küçük fark etmez.
+    const windows = d.mount.endsWith("\\");
+    const path = windows ? item.displayPath.toLowerCase() : item.displayPath;
+    const mount = windows ? d.mount.toLowerCase() : d.mount.replace(/\/?$/, "/");
+    return path.startsWith(mount);
+  };
+  return disks.filter(inside).sort((a, b) => b.mount.length - a.mount.length)[0];
+}
+
 function Disk({ disk, canFree }: { disk: DiskView; canFree: number }) {
   const { t, size } = useI18n();
   const used = disk.totalBytes - disk.freeBytes;
   const shown = Math.min(canFree, used);
+  const mount = disk.mount.replace(/\\$/, "");
+  const name = disk.label ? `${disk.label} (${mount})` : mount;
   return (
-    <>
+    <li aria-label={name}>
       <p>
-        <b>{disk.name}</b>
+        <b>{name}</b>
         <span>
           <b>{size(disk.freeBytes)}</b> <span>{t.overview.free(size(disk.totalBytes))}</span>
         </span>
@@ -128,11 +147,7 @@ function Disk({ disk, canFree }: { disk: DiskView; canFree: number }) {
         {shown > 0 && <i className="freeable" style={{ flexGrow: shown }} />}
         <i style={{ flexGrow: disk.freeBytes }} />
       </div>
-      <p className="keys">
-        <span className="used">{t.overview.keyUsed}</span>
-        {shown > 0 && <span className="freeable">{t.overview.keyCanFree}</span>}
-        <span>{t.overview.keyFree}</span>
-      </p>
-    </>
+      {shown > 0 && <p className="freeable">{t.overview.canFree(size(shown))}</p>}
+    </li>
   );
 }

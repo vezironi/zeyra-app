@@ -1,5 +1,5 @@
 // Testlerde gerçek çekirdeğin yerini alan, olayları elle tetiklenebilen sahte api.
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { App } from "./App";
@@ -31,7 +31,10 @@ export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
   vi.spyOn(api, "onScanDone").mockImplementation((f) => ((onDone = f), off()));
   vi.spyOn(api, "onCleanProgress").mockImplementation(off);
   const m = {
-    homeDisk: vi.spyOn(api, "homeDisk").mockResolvedValue({ name: "C:\\", totalBytes: 500 * GB, freeBytes: 200 * GB }),
+    disks: vi.spyOn(api, "disks").mockResolvedValue([
+      { mount: "C:\\", label: "", totalBytes: 500 * GB, freeBytes: 200 * GB },
+      { mount: "D:\\", label: "Oyunlar", totalBytes: 1000 * GB, freeBytes: 750 * GB },
+    ]),
     startScan: vi.spyOn(api, "startScan").mockResolvedValue(),
     cancelScan: vi.spyOn(api, "cancelScan").mockResolvedValue(),
     clean: vi.spyOn(api, "clean"),
@@ -51,6 +54,8 @@ export async function open() {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole("main");
+  // Olaylar gerçekte de ancak açılış taraması başladıktan sonra gelir.
+  if (screen.queryByRole("navigation")) await waitFor(() => expect(api.startScan).toHaveBeenCalled());
   return user;
 }
 
