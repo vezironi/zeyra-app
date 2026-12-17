@@ -14,6 +14,7 @@ pub mod platform;
 pub mod rules;
 pub mod safety;
 pub mod scan;
+pub mod security;
 pub mod settings;
 pub mod startup;
 pub mod trash;
