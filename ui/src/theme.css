@@ -96,7 +96,8 @@ nav.trail button:last-child { margin-top: 0; }
 .meters .bar i[data-kind="used"] { background: var(--brand); }
 .box ul { margin: 0; padding: 0; }
 .flat .row + .row::before { left: 14px; }
-.row .dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); vertical-align: middle; }
+.row[data-level] > span { display: flex; align-items: center; }
+.row .dot { flex: none; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); vertical-align: middle; }
 .row[data-level="warning"] .dot { background: var(--amber); }
 .row[data-level="problem"] .dot { background: var(--red); }
 .row[data-level="problem"] em { color: var(--red); }

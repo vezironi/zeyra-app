@@ -98,3 +98,12 @@ test("henüz tarama yoksa Ana Sayfa taramayı önerir", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Akıllı Bakım" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Henüz taranmadı" })).toBeNull();
 });
+
+test("boyutu bilinmeyen uygulamalar (Linux) Ana Sayfa kartında ada göre listelenir", async () => {
+  const m = mockApi();
+  const entry = (id: string, name: string) => ({ id, name, publisher: "", bytes: null, installed: null, kind: "apt" as const });
+  m.apps.mockResolvedValue([entry("apt:vim", "Vim"), entry("apt:im", "ImageMagick"), entry("apt:tex", "TeXInfo")]);
+  await openHome();
+  const names = await screen.findAllByRole("heading", { level: 3 });
+  expect(names.map((h) => h.textContent)).toEqual(["ImageMagick", "TeXInfo", "Vim"]);
+});

@@ -54,7 +54,13 @@ export function Home(props: {
   // Açılışta tarama kapalıysa ve henüz hiçbir şey taranmadıysa.
   const notScanned = !s && c.phase.at === "idle" && care.step === "idle";
   const busiest = (health?.programs ?? []).slice(0, 5);
-  const biggest = [...(apps ?? [])].filter((a) => a.bytes !== null).sort((a, b) => b.bytes! - a.bytes!).slice(0, 5);
+  // Boyutu bilinenler büyükten küçüğe; hiçbirinin boyutu bilinmiyorsa (Linux paketleri) ada göre.
+  const sized = (apps ?? []).filter((a) => a.bytes !== null);
+  const biggest = (
+    sized.length > 0
+      ? sized.sort((a, b) => b.bytes! - a.bytes!)
+      : [...(apps ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  ).slice(0, 5);
   const programIcons = useIcons("process", busiest.map((p) => p.name));
   const appIcons = useIcons("app", biggest.map((a) => a.id));
 
@@ -176,7 +182,7 @@ export function Home(props: {
                   <h3 className="name">{a.name}</h3>
                   <small>{a.publisher}</small>
                 </span>
-                <em>{size(a.bytes!)}</em>
+                <em>{a.bytes === null ? "" : size(a.bytes)}</em>
               </div>
             ))}
           </Card>
