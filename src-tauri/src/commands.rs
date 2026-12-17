@@ -12,6 +12,8 @@ use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResul
 use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView, MoveWarning};
 use zeyra_core::health::Health;
 use zeyra_core::index::DiskUsage;
+use zeyra_core::privacy::PrivacyScan;
+use zeyra_core::security::SecurityStatus;
 use zeyra_core::settings::Settings;
 use zeyra_core::startup::StartupItem;
 use zeyra_core::CoreError;
@@ -169,6 +171,22 @@ pub fn clean(handle: AppHandle, app: State<App>, scan_id: String, item_ids: Vec<
     app.clean(&scan_id, &item_ids, &mut |done, total| {
         let _ = handle.emit("clean://progress", Progress { done, total });
     })
+}
+
+/// Yalnızca okur; hiçbir güvenlik ayarı değiştirilmez.
+#[tauri::command(async)]
+pub fn security(app: State<App>) -> SecurityStatus {
+    app.security()
+}
+
+#[tauri::command(async)]
+pub fn open_security(app: State<App>) -> Res<()> {
+    app.open_security()
+}
+
+#[tauri::command(async)]
+pub fn privacy_scan(app: State<App>) -> PrivacyScan {
+    app.privacy_scan()
 }
 
 #[tauri::command(async)]

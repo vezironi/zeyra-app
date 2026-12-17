@@ -17,10 +17,12 @@ import type { MapPick } from "./bindings/MapPick";
 import type { MapView } from "./bindings/MapView";
 import type { MoveWarning } from "./bindings/MoveWarning";
 import type { OperationView } from "./bindings/OperationView";
+import type { PrivacyScan } from "./bindings/PrivacyScan";
 import type { PurgeReport } from "./bindings/PurgeReport";
 import type { RemovalPlan } from "./bindings/RemovalPlan";
 import type { RestoreResult } from "./bindings/RestoreResult";
 import type { ScanEvent } from "./bindings/ScanEvent";
+import type { SecurityStatus } from "./bindings/SecurityStatus";
 import type { Settings } from "./bindings/Settings";
 import type { Startup } from "./bindings/Startup";
 import type { StartupItem } from "./bindings/StartupItem";
@@ -59,6 +61,9 @@ export const api = {
   clean: (scanId: string, itemIds: string[]) => invoke<CleanReport>("clean", { scanId, itemIds }),
   /** Güncel Temizlik taramasındaki bütün Güvenli öğeler; listeyi çekirdek seçer. */
   cleanSafe: (scanId: string) => invoke<CleanReport>("clean_safe", { scanId }),
+  security: () => invoke<SecurityStatus>("security"),
+  openSecurity: () => invoke<void>("open_security"),
+  privacyScan: () => invoke<PrivacyScan>("privacy_scan"),
   apps: () => invoke<AppEntry[]>("apps"),
   removalPlan: (id: string) => invoke<RemovalPlan>("removal_plan", { id }),
   /** Kaldırıcı kapanınca döner; uygulama gerçekten gitti mi, `stillInstalled` söyler. */

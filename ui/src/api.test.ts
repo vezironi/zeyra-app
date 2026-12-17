@@ -41,3 +41,8 @@ test("uygulama kimlikle kaldırılır", async () => {
   await api.uninstall("x");
   expect(vi.mocked(invoke).mock.lastCall).toEqual(["uninstall", { id: "x" }]);
 });
+
+test("gizlilik taraması çekirdekten istenir", async () => {
+  await api.privacyScan();
+  expect(vi.mocked(invoke).mock.lastCall).toEqual(["privacy_scan"]);
+});
