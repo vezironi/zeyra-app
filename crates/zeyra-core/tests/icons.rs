@@ -293,7 +293,8 @@ fn shortcut_icon_renders_on_a_fresh_thread() {
         lnk.display(),
         target.display()
     );
-    let ok = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().unwrap();
+    let ok =
+        std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().unwrap();
     assert!(ok.success() && lnk.exists());
     // Tauri komutları COM'u başlatmamış iş parçacıklarında çalışır.
     let got = std::thread::spawn(move || render(&IconSource::File { path: lnk, index: 0 })).join().unwrap();
