@@ -84,7 +84,7 @@ export function Health() {
             )}
           </span>
         </div>
-        <ul aria-label={t.health.busiest}>
+        <ul className="flat" aria-label={t.health.busiest}>
           {programs.map((p) => (
             <li key={p.name} className="row">
               <span>
@@ -96,7 +96,7 @@ export function Health() {
         </ul>
       </div>
 
-      <div className="box">
+      <div className="box flat">
         <div className="lead">
           <div>
             <h2>{t.health.startup}</h2>
