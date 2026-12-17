@@ -54,6 +54,7 @@ export const tr = {
     } satisfies Record<StartupSource, string>,
   },
   home: {
+    scanNow: "Şimdi tara",
     freeable: "Yer açılabilir",
     safePart: (size: string) => `${size} güvenli`,
     memoryOf: (total: string, pct: number) => `${total}'ın %${pct}'i`,

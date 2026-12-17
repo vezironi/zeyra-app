@@ -43,6 +43,7 @@ export const en: Dict = {
     },
   },
   home: {
+    scanNow: "Scan now",
     freeable: "Can be freed",
     safePart: (size) => `${size} safe`,
     memoryOf: (total, pct) => `${pct}% of ${total}`,

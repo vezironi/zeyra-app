@@ -378,4 +378,4 @@ dialog .notice { color: var(--amber); }
 nav button small.count { min-width: 18px; padding: 0 6px; border-radius: 999px; text-align: center; font-weight: 600; color: var(--fg-2); background: var(--subtle); }
 .badge-dot { flex: none; width: 8px; height: 8px; margin-left: auto; margin-right: 4px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px color-mix(in oklab, var(--amber) 25%, transparent); }
 .badge-dot[data-level="problem"] { background: var(--red); box-shadow: 0 0 0 2px color-mix(in oklab, var(--red) 25%, transparent); }
-
+.home .empty-scan { padding: 16px 18px; }
