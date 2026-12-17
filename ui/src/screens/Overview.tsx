@@ -1,6 +1,7 @@
 import { ChevronRight, Copy, FileStack } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { ReadProgress } from "../components/ReadProgress";
 import type { Category } from "../bindings/Category";
 import type { DiskUsage } from "../bindings/DiskUsage";
 import type { DiskView } from "../bindings/DiskView";
@@ -100,6 +101,9 @@ export function Overview(props: {
           <div aria-live="polite">
             <h2>{title}</h2>
             <p>{text}</p>
+            {care.step === "disks" && (care.progress.files > 0 || care.progress.bytes > 0) && (
+              <ReadProgress {...care.progress} />
+            )}
           </div>
           {!scanning && ((s ? s.freeableBytes : total) > 0 || done) && (
             <span className="lead-buttons">

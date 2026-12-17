@@ -9,4 +9,8 @@ finished: boolean,
 /**
  * Unix saniyesi.
  */
-measuredAt: number, };
+measuredAt: number, 
+/**
+ * Okunan dosya sayısı; eski önbellekte yoktur.
+ */
+files: number, };

@@ -81,7 +81,7 @@ export function Duplicates({ f }: { f: FilesState }) {
           )}
         </header>
         {moving.view}
-        {index !== "ready" && <Reading />}
+        {index !== "ready" && <Reading progress={f.progress} />}
         {index === "ready" && duplicates.at === "searching" && (
           <div className="box waiting" role="status">
             <i className="spinner" aria-hidden="true" />

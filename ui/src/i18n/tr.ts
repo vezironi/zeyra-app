@@ -163,6 +163,8 @@ export const tr = {
     systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },
   },
   files: {
+    readLabel: "Okunan",
+    readProgress: (files: string, size: string) => `${files} dosya · ${size} okundu`,
     reading: "Diskler okunuyor",
     readingText: "Yarım dakika kadar sürebilir. Bu sırada başka ekranlara geçebilirsin.",
     largeText: "Çok yer kaplayan dosyalar. Sistem ve kurulu program klasörleri listelenmez.",

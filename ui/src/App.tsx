@@ -54,7 +54,7 @@ export function App() {
   }, [lang, theme]);
 
   const d = useDisks(settings?.onboarded ?? false);
-  const f = useFiles(settings?.onboarded ?? false);
+  const f = useFiles(settings?.onboarded ?? false, d);
   const host = useToastHost(() => setScreen("history"));
   // Bildirimden geri alınınca Temizlik'in sonuç düğmeleri en güncel durumla yenilenir.
   const latest = useRef<CleanupState | null>(null);

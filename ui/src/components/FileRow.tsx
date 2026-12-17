@@ -1,6 +1,7 @@
 import { FolderOpen } from "lucide-react";
 import type { FileView } from "../bindings/FileView";
 import { useI18n } from "../i18n";
+import { ReadProgress, type Progress } from "./ReadProgress";
 import { KindTile } from "./Tile";
 
 export function FileRow(props: {
@@ -52,13 +53,15 @@ export function SelectionBar(props: { count: number; bytes: number; disabled: bo
 }
 
 /** Dizin hazır değilken gösterilen bekleme kutusu. */
-export function Reading() {
+export function Reading({ progress }: { progress?: Progress }) {
   const { t } = useI18n();
+  const started = progress && (progress.files > 0 || progress.bytes > 0);
   return (
     <div className="box waiting" role="status">
       <i className="spinner" aria-hidden="true" />
       <b>{t.files.reading}</b>
       <p>{t.files.readingText}</p>
+      {started && <ReadProgress {...progress} />}
     </div>
   );
 }

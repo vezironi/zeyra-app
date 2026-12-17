@@ -343,19 +343,20 @@ impl App {
             if !wanted(disk, &saved) {
                 continue;
             }
-            let usage = |parts, finished| DiskUsage {
+            let usage = |parts, files, finished| DiskUsage {
                 mount: disk.mount.clone(),
                 parts,
                 finished,
                 measured_at: if finished { now() } else { 0 },
+                files,
             };
-            let partial = |parts| emit(usage(parts, false));
+            let partial = |parts, files| emit(usage(parts, files, false));
             let Some(mut index) = index_disk(Path::new(&disk.mount), &home, &CancelToken::new(), &partial)
             else {
                 continue;
             };
-            let result =
-                usage(complete(std::mem::take(&mut index.parts), disk.total_bytes - disk.free_bytes), true);
+            let parts = complete(std::mem::take(&mut index.parts), disk.total_bytes - disk.free_bytes);
+            let result = usage(parts, index.files_read, true);
             saved.retain(|u| u.mount != disk.mount);
             saved.push(result.clone());
             self.store_index(&disk.mount, index);

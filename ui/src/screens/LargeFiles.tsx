@@ -52,7 +52,7 @@ export function LargeFiles({ f, threshold = 100 }: { f: FilesState; threshold?: 
         </header>
         {moving.view}
         {index !== "ready" ? (
-          <Reading />
+          <Reading progress={f.progress} />
         ) : (
           found && (
             <>

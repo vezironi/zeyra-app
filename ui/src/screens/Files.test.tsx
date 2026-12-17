@@ -272,3 +272,13 @@ test("taşıma bildirimi çıkar; bildirimden geri alınca sayfadaki Geri al da 
   expect(m.restore).toHaveBeenCalledWith(5, "skip");
   await waitFor(() => expect(screen.queryByRole("button", { name: "Geri al" })).toBeNull());
 });
+
+test("diskler okunurken ilerleme görünür", async () => {
+  const m = mockFiles();
+  await go("Disk Haritası");
+  expect(screen.queryByRole("progressbar", { name: "Okunan" })).toBeNull();
+  await m.usage({ mount: "C:\\", finished: false, measuredAt: 0, files: 128_400, parts: [{ kind: "apps", bytes: 212 * GB }] });
+  const bar = screen.getByRole("progressbar", { name: "Okunan" });
+  expect(bar).toHaveAttribute("aria-valuenow", "39");
+  expect(screen.getByText("128.400 dosya · 212,0 GB okundu")).toBeInTheDocument();
+});

@@ -61,7 +61,7 @@ export function useCare(c: CleanupState, f: FilesState, d: DisksState) {
   let step: CareStep = summary ? "ready" : "idle";
   if (stage !== "off") step = at === "scanning" ? "cleanup" : stage === "indexing" ? "disks" : "duplicates";
 
-  return { step, summary, start, stop, refresh };
+  return { step, summary, start, stop, refresh, progress: f.progress };
 }
 
 export type CareState = ReturnType<typeof useCare>;

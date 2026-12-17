@@ -365,3 +365,11 @@ dialog .notice { color: var(--amber); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
+/* Disk okuma ilerlemesi. */
+.read-progress { display: grid; gap: 6px; width: min(360px, 100%); justify-items: center; }
+.read-progress .meter { width: 100%; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); }
+.read-progress .meter i { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width 0.5s ease; }
+.lead .read-progress { margin-top: 8px; justify-items: start; }
+.read-progress small { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .read-progress .meter i { transition: none; } }
+

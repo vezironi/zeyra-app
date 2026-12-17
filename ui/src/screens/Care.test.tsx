@@ -148,3 +148,13 @@ test("bakım durdurulabilir", async () => {
   await m.indexDone();
   expect(m.findDuplicates).not.toHaveBeenCalled();
 });
+
+test("diskler okunurken bakım ekranı ilerlemeyi gösterir", async () => {
+  const m = mockApi();
+  const user = await opened(m);
+  await user.click(start());
+  m.done({ scanId: "s2" });
+  expect(await screen.findByText("Diskler okunuyor")).toBeInTheDocument();
+  await m.usage({ mount: "C:\\", finished: false, measuredAt: 0, files: 1200, parts: [{ kind: "apps", bytes: 55 * GB }] });
+  expect(screen.getByRole("progressbar", { name: "Okunan" })).toHaveAttribute("aria-valuenow", "10");
+});

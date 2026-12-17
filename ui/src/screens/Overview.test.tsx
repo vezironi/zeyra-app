@@ -71,6 +71,7 @@ test("disk doluluğunu türlere böler", async () => {
       mount: "C:\\",
       finished: true,
       measuredAt: 1,
+      files: 0,
       parts: [
         { kind: "system", bytes: 40 * GB },
         { kind: "videos", bytes: 200 * GB },
@@ -93,10 +94,10 @@ test("ölçüm sürerken bunu söyler ve canlı güncellenir", async () => {
   const m = mockApi();
   await ready(m);
   const d = within(await screen.findByRole("listitem", { name: "Oyunlar (D:)" }));
-  m.usage({ mount: "D:\\", finished: false, measuredAt: 0, parts: [{ kind: "apps", bytes: 90 * GB }] });
+  m.usage({ mount: "D:\\", finished: false, measuredAt: 0, files: 0, parts: [{ kind: "apps", bytes: 90 * GB }] });
   expect(d.getByText("Uygulamalar")).toBeInTheDocument();
   expect(d.getByText("Ölçülüyor")).toBeInTheDocument();
-  m.usage({ mount: "D:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 250 * GB }] });
+  m.usage({ mount: "D:\\", finished: true, measuredAt: 1, files: 0, parts: [{ kind: "apps", bytes: 250 * GB }] });
   expect(d.queryByText("Ölçülüyor")).toBeNull();
 });
 
@@ -104,7 +105,7 @@ test("disk türünün üstüne gelince ipucu balonu çıkar", async () => {
   const { fireEvent } = await import("@testing-library/react");
   const m = mockApi();
   const user = await open();
-  m.usage({ mount: "C:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }] });
+  m.usage({ mount: "C:\\", finished: true, measuredAt: 1, files: 0, parts: [{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }] });
   const c = within(await screen.findByRole("listitem", { name: "C:" }));
   const segment = c.getByTestId("segment-apps");
   fireEvent.mouseEnter(segment);

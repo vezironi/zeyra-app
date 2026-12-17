@@ -48,7 +48,7 @@ fn files_are_split_by_kind() {
     {
         put(&root, f);
     }
-    let parts = index_disk(&root, &home, &CancelToken::new(), &|_| {}).unwrap().parts;
+    let parts = index_disk(&root, &home, &CancelToken::new(), &|_, _| {}).unwrap().parts;
     let got = [System, Apps, AppData, Developer, Photos, Videos, Music, Documents, Archives, Other]
         .map(|k| of(&parts, k));
     assert_eq!(got, [2, 3, 1, 3, 2, 1, 1, 2, 1, 1], "{parts:?}");
@@ -59,7 +59,7 @@ fn folder_name_alone_is_not_a_system_folder() {
     // Yalnızca diskin kökündeki "Windows" sistemdir.
     let (_d, root) = disk();
     put(&root, "ev/ben/Windows/usr/a.jpg");
-    let parts = index_disk(&root, &root.join("ev/ben"), &CancelToken::new(), &|_| {}).unwrap().parts;
+    let parts = index_disk(&root, &root.join("ev/ben"), &CancelToken::new(), &|_, _| {}).unwrap().parts;
     assert_eq!((of(&parts, Photos), of(&parts, System)), (1, 0));
 }
 
@@ -70,11 +70,11 @@ fn links_are_not_followed_and_cancel_stops() {
     let root = w.root.join("disk");
     fs::create_dir_all(&root).unwrap();
     link_dir(&w.system, &root.join("bag"));
-    let parts = index_disk(&root, &root.join("yok"), &CancelToken::new(), &|_| {}).unwrap().parts;
+    let parts = index_disk(&root, &root.join("yok"), &CancelToken::new(), &|_, _| {}).unwrap().parts;
     assert!(parts.is_empty(), "{parts:?}");
     let cancel = CancelToken::new();
     cancel.cancel();
-    assert!(index_disk(&root, &root, &cancel, &|_| {}).is_none());
+    assert!(index_disk(&root, &root, &cancel, &|_, _| {}).is_none());
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn tree_knows_sizes_and_paths() {
     put(&root, "a/b/2");
     put(&root, "a/3");
     put(&root, "4");
-    let tree = index_disk(&root, &root.join("yok"), &CancelToken::new(), &|_| {}).unwrap().tree;
+    let tree = index_disk(&root, &root.join("yok"), &CancelToken::new(), &|_, _| {}).unwrap().tree;
     let child = |id, name: &str| tree.dirs(id).find(|&c| tree.name(c) == name).unwrap();
     let a = child(0, "a");
     let b = child(a, "b");
@@ -126,7 +126,7 @@ fn only_the_users_own_files_are_collected() {
             big(&root, f);
         }
     }
-    let mut files: Vec<_> = index_disk(&root, &home, &CancelToken::new(), &|_| {})
+    let mut files: Vec<_> = index_disk(&root, &home, &CancelToken::new(), &|_, _| {})
         .unwrap()
         .files
         .into_iter()
@@ -143,7 +143,7 @@ fn downloads_with_installers_is_not_a_program() {
     for f in ["ev/ben/Downloads/a.exe", "ev/ben/Downloads/b.dll", "ev/ben/Downloads/c.zip"] {
         big(&root, f);
     }
-    assert_eq!(index_disk(&root, &home, &CancelToken::new(), &|_| {}).unwrap().files.len(), 3);
+    assert_eq!(index_disk(&root, &home, &CancelToken::new(), &|_, _| {}).unwrap().files.len(), 3);
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn project_or_program_directly_in_home_is_recognised() {
             big(&root, f);
         }
     }
-    let mut files: Vec<_> = index_disk(&root, &home, &CancelToken::new(), &|_| {})
+    let mut files: Vec<_> = index_disk(&root, &home, &CancelToken::new(), &|_, _| {})
         .unwrap()
         .files
         .into_iter()
@@ -176,4 +176,21 @@ fn project_or_program_directly_in_home_is_recognised() {
     files.sort();
     let want = [("Downloads", false), ("dal", true), ("public", true)];
     assert_eq!(files, want.map(|(n, p)| (n.to_string(), p)));
+}
+
+#[test]
+fn files_read_are_counted() {
+    let (_d, root) = disk();
+    for f in ["a/1.txt", "a/b/2.txt", "3.txt"] {
+        put(&root, f);
+    }
+    let index = index_disk(&root, &root.join("ev"), &CancelToken::new(), &|_, _| {}).unwrap();
+    assert_eq!(index.files_read, 3);
+}
+
+#[test]
+fn old_usage_without_file_count_reads() {
+    let json = r#"{"mount":"C:\\","parts":[],"finished":true,"measuredAt":5}"#;
+    let u: zeyra_core::index::DiskUsage = serde_json::from_str(json).unwrap();
+    assert_eq!(u.files, 0);
 }

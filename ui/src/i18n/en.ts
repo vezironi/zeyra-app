@@ -152,6 +152,8 @@ export const en: Dict = {
     systemPackageCache: { name: "System package cache", what: "Download files of installed packages. Asks for your password and skips the trash." },
   },
   files: {
+    readLabel: "Read",
+    readProgress: (files: string, size: string) => `${files} files · ${size} read`,
     reading: "Reading your disks",
     readingText: "This can take about half a minute. You can use other screens meanwhile.",
     largeText: "Files that take up a lot of space. System and installed program folders are left out.",

@@ -55,6 +55,10 @@ pub struct DiskUsage {
     /// Unix saniyesi.
     #[ts(type = "number")]
     pub measured_at: i64,
+    /// Okunan dosya sayısı; eski önbellekte yoktur.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub files: u64,
 }
 
 /// Kopya ve büyük dosya listelerine girebilecek en küçük dosya.
@@ -159,6 +163,8 @@ impl Tree {
 #[derive(Debug)]
 pub struct DiskIndex {
     pub parts: Vec<UsagePart>,
+    /// Gezide okunan bütün dosyalar (listelere girmeyenler de).
+    pub files_read: u64,
     pub tree: Tree,
     pub files: Vec<FileRec>,
 }
@@ -182,17 +188,19 @@ struct Walk<'a> {
     home: &'a Path,
     cancel: &'a CancelToken,
     totals: [AtomicU64; KINDS.len()],
+    files_read: AtomicU64,
     nodes: Mutex<Vec<Node>>,
     files: Mutex<Vec<FileRec>>,
     main_folders: Vec<PathBuf>,
 }
 
-/// `mount` diskini gezer. İptalde `None`. `progress` yarım saniyede bir ara sonuç alır.
+/// `mount` diskini gezer. İptalde `None`. `progress` yarım saniyede bir ara sonucu ve o ana dek
+/// okunan dosya sayısını alır.
 pub fn index_disk(
     mount: &Path,
     home: &Path,
     cancel: &CancelToken,
-    progress: &(dyn Fn(Vec<UsagePart>) + Sync),
+    progress: &(dyn Fn(Vec<UsagePart>, u64) + Sync),
 ) -> Option<DiskIndex> {
     let root = Node {
         name: mount.as_os_str().to_owned(),
@@ -207,6 +215,7 @@ pub fn index_disk(
         home,
         cancel,
         totals: Default::default(),
+        files_read: AtomicU64::new(0),
         nodes: Mutex::new(vec![root]),
         files: Mutex::default(),
         main_folders: main_folders(home),
@@ -220,7 +229,7 @@ pub fn index_disk(
             while !done.load(Relaxed) {
                 std::thread::park_timeout(Duration::from_millis(500));
                 if !done.load(Relaxed) {
-                    progress(walk.parts());
+                    progress(walk.parts(), walk.files_read.load(Relaxed));
                 }
             }
         });
@@ -235,6 +244,7 @@ pub fn index_disk(
         return None;
     }
     let parts = walk.parts();
+    let files_read = walk.files_read.load(Relaxed);
     let mut nodes = walk.nodes.into_inner().ok()?;
     // Alt klasörün kimliği üstününkinden büyüktür; sondan başa tek geçiş yeter.
     for i in (1..nodes.len()).rev() {
@@ -242,7 +252,7 @@ pub fn index_disk(
         nodes[parent as usize].bytes += bytes;
         nodes[parent as usize].programs |= nodes[i].programs;
     }
-    Some(DiskIndex { parts, tree: Tree { nodes }, files: walk.files.into_inner().ok()? })
+    Some(DiskIndex { parts, files_read, tree: Tree { nodes }, files: walk.files.into_inner().ok()? })
 }
 
 impl Walk<'_> {
@@ -301,6 +311,7 @@ impl Walk<'_> {
             let bytes = platform::disk_usage(&path, &meta);
             own += bytes;
             self.totals[file_kind as usize].fetch_add(bytes, Relaxed);
+            self.files_read.fetch_add(1, Relaxed);
             if kind.is_none()
                 && file_kind != System
                 && meta.len() >= MIN_FILE
