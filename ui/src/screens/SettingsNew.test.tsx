@@ -1,0 +1,71 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { GB, mockApi, open, openHome, settings } from "../test-app";
+
+afterEach(() => vi.restoreAllMocks());
+
+const goSettings = async (user: Awaited<ReturnType<typeof openHome>>) =>
+  user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /^Ayarlar/ }));
+
+test("yeni ayarlar gösterilir ve kaydedilir", async () => {
+  const m = mockApi();
+  const user = await openHome();
+  await goSettings(user);
+  await user.click(screen.getByRole("combobox", { name: "Büyük dosya eşiği" }));
+  await user.click(screen.getByRole("option", { name: "500 MB" }));
+  await waitFor(() => expect(m.saveSettings).toHaveBeenLastCalledWith({ ...settings, largeThresholdMb: 500 }));
+  await user.click(screen.getByRole("switch", { name: "Açılışta tara" }));
+  await waitFor(() => expect(m.saveSettings).toHaveBeenLastCalledWith({ ...settings, largeThresholdMb: 500, scanOnStart: false }));
+  await user.click(screen.getByRole("combobox", { name: "Boş yer uyarısı" }));
+  await user.click(screen.getByRole("option", { name: "%15" }));
+  await user.click(screen.getByRole("combobox", { name: "Virüs tanımı uyarısı" }));
+  await user.click(screen.getByRole("option", { name: "14 gün" }));
+  await waitFor(() =>
+    expect(m.saveSettings).toHaveBeenLastCalledWith({ ...settings, largeThresholdMb: 500, scanOnStart: false, lowSpacePercent: 15, definitionsMaxDays: 14 }),
+  );
+});
+
+test("bilgisayarla başlama sistemden okunur ve yazılır", async () => {
+  const m = mockApi();
+  const user = await openHome();
+  await goSettings(user);
+  const sw = await screen.findByRole("switch", { name: "Bilgisayar açılınca başlat" });
+  expect(sw).toHaveAttribute("aria-checked", "false");
+  await user.click(sw);
+  expect(m.setSelfStartup).toHaveBeenCalledWith(true);
+  expect(sw).toHaveAttribute("aria-checked", "true");
+});
+
+test("açılışta tarama kapalıysa hiçbir tarama kendiliğinden başlamaz", async () => {
+  const m = mockApi({ scanOnStart: false });
+  const user = await openHome();
+  await new Promise((r) => setTimeout(r, 300));
+  expect(m.startScan).not.toHaveBeenCalled();
+  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /^Akıllı Bakım/ }));
+  await user.click(screen.getByRole("button", { name: "Bakımı başlat" }));
+  expect(m.startScan).toHaveBeenCalledTimes(1);
+});
+
+test("Ana Sayfa boş yer uyarısını ayardan alır", async () => {
+  const disk = [{ mount: "C:\\", label: "", totalBytes: 100 * GB, freeBytes: 12 * GB }];
+  const m = mockApi({ lowSpacePercent: 15 });
+  m.disks.mockResolvedValue(disk);
+  await openHome();
+  expect(await screen.findByText("C: diskinde %12 boş yer kaldı.")).toBeInTheDocument();
+});
+
+test("Ana Sayfa varsayılan eşikte %12 boş yer için uyarmaz", async () => {
+  const m = mockApi();
+  m.disks.mockResolvedValue([{ mount: "C:\\", label: "", totalBytes: 100 * GB, freeBytes: 12 * GB }]);
+  await openHome();
+  await screen.findByRole("listitem", { name: "C:" });
+  expect(screen.queryByText(/boş yer kaldı/)).toBeNull();
+});
+
+test("Büyük Dosyalar ekranı eşiği ayardan alır", async () => {
+  const m = mockApi({ largeThresholdMb: 500 });
+  vi.spyOn((await import("../api")).api, "largeFiles").mockResolvedValue({ scanId: "L", files: [] });
+  const user = await open();
+  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /^Büyük Dosyalar/ }));
+  await m.indexDone();
+  expect(await screen.findByRole("combobox", { name: "En küçük boyut" })).toHaveTextContent("500 MB");
+});

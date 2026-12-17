@@ -82,6 +82,8 @@ export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
     privacyScan: vi.spyOn(api, "privacyScan").mockResolvedValue({ scanId: "P", items: [] }),
     moveWarnings: vi.spyOn(api, "moveWarnings").mockResolvedValue([]),
     icons: vi.spyOn(api, "icons").mockImplementation(async (_kind, ids) => ids.map(() => null)),
+    selfStartup: vi.spyOn(api, "selfStartup").mockResolvedValue(false),
+    setSelfStartup: vi.spyOn(api, "setSelfStartup").mockResolvedValue(),
     cancelScan: vi.spyOn(api, "cancelScan").mockResolvedValue(),
     clean: vi.spyOn(api, "clean"),
     cleanSystemPackages: vi.spyOn(api, "cleanSystemPackages").mockResolvedValue(GB),
@@ -113,8 +115,9 @@ export async function openHome() {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole("main");
-  // Olaylar gerçekte de ancak açılış taraması başladıktan sonra gelir.
-  if (screen.queryByRole("navigation")) await waitFor(() => expect(api.startScan).toHaveBeenCalled());
+  // Olaylar gerçekte de ancak açılış taraması başladıktan sonra gelir (açılışta tarama açıksa).
+  const scanOnStart = (await api.startup()).settings.scanOnStart;
+  if (screen.queryByRole("navigation") && scanOnStart) await waitFor(() => expect(api.startScan).toHaveBeenCalled());
   return user;
 }
 

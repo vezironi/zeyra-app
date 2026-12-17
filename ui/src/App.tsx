@@ -54,7 +54,7 @@ export function App() {
 
   const d = useDisks(settings?.onboarded ?? false);
   const f = useFiles(settings?.onboarded ?? false);
-  const c = useCleanup(settings?.onboarded ?? false, t, lang);
+  const c = useCleanup(settings?.onboarded ?? false, t, lang, settings?.scanOnStart ?? true);
   const care = useCare(c, f, d);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
@@ -145,13 +145,14 @@ export function App() {
               />
             )}
             {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
-            {screen === "large" && <LargeFiles f={f} />}
+            {screen === "large" && <LargeFiles f={f} threshold={settings.largeThresholdMb} />}
             {screen === "duplicates" && <Duplicates f={f} />}
             {screen === "home" && <Home
                 c={c}
                 care={care}
                 d={d}
                 onGo={setScreen}
+                lowSpacePercent={settings.lowSpacePercent}
                 onMap={(m) => {
                   setMount(m);
                   setScreen("map");

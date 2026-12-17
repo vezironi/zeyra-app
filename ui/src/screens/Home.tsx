@@ -19,8 +19,6 @@ import { movedRecords } from "./History";
 import { Disk, diskOf } from "./Overview";
 import { describeCheck } from "./Privacy";
 
-/** Diskte bundan az boş yer kalınca uyarılır. */
-const LOW_FREE = 0.1;
 
 /** Bütün sayfaların özeti. Hafif okumalar yapar; hiçbir şey taşımaz, ağır tarama başlatmaz. */
 export function Home(props: {
@@ -29,6 +27,8 @@ export function Home(props: {
   d: DisksState;
   onGo: (s: Screen) => void;
   onMap: (mount: string) => void;
+  /** Diskte bundan az boş yer kalınca (yüzde) uyarılır. */
+  lowSpacePercent?: number;
 }) {
   const { t, size, date } = useI18n();
   const { c, care, d } = props;
@@ -65,7 +65,7 @@ export function Home(props: {
       return { text: `${name}: ${value}`, go: "privacy" as Screen };
     }),
     ...(d.disks ?? [])
-      .filter((x) => x.totalBytes > 0 && x.freeBytes / x.totalBytes < LOW_FREE)
+      .filter((x) => x.totalBytes > 0 && (x.freeBytes / x.totalBytes) * 100 < (props.lowSpacePercent ?? 10))
       .map((x) => ({ text: t.home.lowSpace(diskName(x), Math.floor((x.freeBytes / x.totalBytes) * 100)), go: "map" as Screen })),
     ...(s?.leftovers && s.leftovers.count > 0 ? [{ text: t.home.leftovers(s.leftovers.count), go: "apps" as Screen }] : []),
   ];
