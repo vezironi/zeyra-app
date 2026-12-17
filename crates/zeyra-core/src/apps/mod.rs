@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use ts_rs::TS;
 
+pub mod leftovers;
 pub mod linux;
 #[cfg(windows)]
 pub mod store;

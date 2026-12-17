@@ -75,6 +75,7 @@ export const en: Dict = {
     projectArtifacts: { name: "Project leftovers", what: "node_modules and Rust build output. They come back when you build the project again." },
     largeFile: { name: "Large file", what: "" },
     duplicate: { name: "Duplicate", what: "" },
+    leftover: { name: "App leftovers", what: "Data left behind by an app you removed with Zeyra." },
     mapItem: { name: "Disk Map", what: "" },
     systemPackageCache: { name: "System package cache", what: "Download files of installed packages. Asks for your password and skips the trash." },
   },

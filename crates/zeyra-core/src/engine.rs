@@ -28,6 +28,7 @@ pub enum ScanSlot {
     Large,
     Duplicates,
     Map,
+    Leftovers,
 }
 
 struct Scan {

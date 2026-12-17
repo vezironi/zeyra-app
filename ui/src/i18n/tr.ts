@@ -86,6 +86,7 @@ export const tr = {
     projectArtifacts: { name: "Proje artıkları", what: "node_modules ve Rust derleme çıktıları. Projeyi yeniden kurunca geri gelir." },
     largeFile: { name: "Büyük dosya", what: "" },
     duplicate: { name: "Kopya", what: "" },
+    leftover: { name: "Uygulama kalıntısı", what: "Zeyra ile kaldırdığın bir uygulamanın geride kalan verisi." },
     mapItem: { name: "Disk Haritası", what: "" },
     systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },
   },

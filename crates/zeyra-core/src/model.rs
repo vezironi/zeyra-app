@@ -21,6 +21,8 @@ pub enum Category {
     LargeFile,
     Duplicate,
     MapItem,
+    /// Zeyra ile kaldırılan uygulamadan kalan veri.
+    Leftover,
 }
 
 /// `Safe`: uygulamanın kendiliğinden yeniden oluşturduğu veri.

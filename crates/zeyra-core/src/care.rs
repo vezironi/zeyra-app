@@ -31,6 +31,8 @@ pub struct CareSummary {
     pub review: Amount,
     /// Grup sayısı ve her grupta biri kalınca açılacak yer; kopyalar aranmadıysa `None`.
     pub duplicates: Option<Amount>,
+    /// Zeyra ile kaldırılan uygulamaların kalıntıları; aranmadıysa `None`. Toplama girer.
+    pub leftovers: Option<Amount>,
     /// Toplama girmez; disk dizini yoksa `None`.
     pub large: Option<Amount>,
     /// Güvenli, İncele ve kopyalar; aynı dosya bir kez.
@@ -79,7 +81,13 @@ impl App {
             files.iter().for_each(|(_, f)| add(&mut total, f.bytes));
             total
         });
-        CareSummary { scan_id, safe, review, duplicates, large, freeable_bytes: freeable }
+        let leftovers = lock(&self.engine).slot_items(ScanSlot::Leftovers).map(|(_, items)| {
+            let mut total = Amount::default();
+            items.iter().filter(|i| !covered(i)).for_each(|i| add(&mut total, i.fingerprint.bytes));
+            total
+        });
+        freeable += leftovers.map_or(0, |l| l.bytes);
+        CareSummary { scan_id, safe, review, duplicates, leftovers, large, freeable_bytes: freeable }
     }
 
     /// Güncel Temizlik taramasındaki bütün Güvenli öğeleri taşır. Seçimi çekirdek yapar;
