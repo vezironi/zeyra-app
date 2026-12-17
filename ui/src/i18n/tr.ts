@@ -15,7 +15,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", groups: { general: "Genel", cleanup: "Temizlik", computer: "Bilgisayar" }, home: "Ana Sayfa", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { badge: { warning: "uyarı var", problem: "sorun var" }, label: "Ana menü", groups: { general: "Genel", cleanup: "Temizlik", computer: "Bilgisayar" }, home: "Ana Sayfa", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {

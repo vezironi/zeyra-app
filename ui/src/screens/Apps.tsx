@@ -28,7 +28,7 @@ type Flow =
 const LINUX: AppEntry["kind"][] = ["apt", "dnf", "flatpak", "snap"];
 
 /** Kurulu uygulamalar; kaldırma uygulamanın kendi kaldırıcısıyla yapılır ve geri alınamaz. */
-export function Apps() {
+export function Apps(props: { onLeftovers?: (count: number) => void } = {}) {
   const { t, size } = useI18n();
   const [apps, setApps] = useState<AppEntry[] | null>(null);
   const [query, setQuery] = useState("");
@@ -38,6 +38,8 @@ export function Apps() {
   const [left, setLeft] = useState<Leftovers | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const report = useRef(props.onLeftovers);
+  report.current = props.onLeftovers;
   /** Her bekleyişte artar; bırakılan bekleyişin geç gelen yanıtı yenisini başlatmasın. */
   const waiting = useRef(0);
   const started = useRef(0);
@@ -46,7 +48,13 @@ export function Apps() {
   const loadApps = useCallback(() => api.apps().then(setApps, () => setApps([])), []);
   const loadLeft = useCallback(() => {
     setSelected(new Set());
-    return api.leftovers().then(setLeft, () => setLeft(null));
+    return api.leftovers().then(
+      (l) => {
+        setLeft(l);
+        report.current?.(l.items.length);
+      },
+      () => setLeft(null),
+    );
   }, []);
   useEffect(() => {
     void loadApps();

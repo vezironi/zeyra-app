@@ -28,13 +28,14 @@ export function Home(props: {
   d: DisksState;
   onGo: (s: Screen) => void;
   onMap: (mount: string) => void;
+  /** Uygulama düzeyinde bir kez okunur. */
+  security: SecurityStatus | null;
   /** Diskte bundan az boş yer kalınca (yüzde) uyarılır. */
   lowSpacePercent?: number;
 }) {
   const { t, size, date } = useI18n();
-  const { c, care, d } = props;
+  const { c, care, d, security } = props;
   const [health, setHealth] = useState<Health | null>(null);
-  const [security, setSecurity] = useState<SecurityStatus | null>(null);
   const [startup, setStartup] = useState<StartupItem[] | null>(null);
   const [apps, setApps] = useState<AppEntry[] | null>(null);
   const [last, setLast] = useState<OperationView | null>(null);
@@ -42,7 +43,6 @@ export function Home(props: {
 
   useEffect(() => {
     api.health().then(setHealth, () => {});
-    api.security().then(setSecurity, () => setSecurity({ items: [], readable: false, canOpen: false }));
     api.startupItems().then(setStartup, () => setStartup([]));
     api.apps().then(setApps, () => setApps([]));
   }, []);

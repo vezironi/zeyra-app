@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { SkeletonRows } from "../components/Skeleton";
 import type { Category } from "../bindings/Category";
@@ -29,7 +29,7 @@ function rows(scan: PrivacyScan | null): Row[] {
 }
 
 /** Güvenlik durumu (yalnızca okunur) ve tarayıcı geçmişi ile çerezleri (çöpe, geri alınabilir). */
-export function Privacy() {
+export function Privacy(props: { onSecurity?: (s: SecurityStatus) => void } = {}) {
   const { t, size } = useI18n();
   const [security, setSecurity] = useState<SecurityStatus | null>(null);
   const [scan, setScan] = useState<PrivacyScan | null>(null);
@@ -39,8 +39,16 @@ export function Privacy() {
     setSelected(new Set());
     return api.privacyScan().then(setScan, () => setScan(null));
   }, []);
+  const report = useRef(props.onSecurity);
+  report.current = props.onSecurity;
   useEffect(() => {
-    api.security().then(setSecurity, () => setSecurity({ items: [], readable: false, canOpen: false }));
+    api.security().then(
+      (s) => {
+        setSecurity(s);
+        report.current?.(s);
+      },
+      () => setSecurity({ items: [], readable: false, canOpen: false }),
+    );
     void load();
   }, [load]);
   const moving = useMoving(() => void load());

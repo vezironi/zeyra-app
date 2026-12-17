@@ -25,6 +25,7 @@ import { useCare } from "./useCare";
 import { totalBytes, useCleanup, type CleanupState } from "./useCleanup";
 import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
+import { useStatus } from "./useStatus";
 
 export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
@@ -63,6 +64,13 @@ export function App() {
   );
   latest.current = c;
   const care = useCare(c, f, d);
+  const status = useStatus(settings?.onboarded ?? false);
+  // Bakım kalıntıları da arar; özetteki sayı rozeti günceller.
+  const careLeft = care.summary?.leftovers?.count;
+  const { onLeftovers } = status;
+  useEffect(() => {
+    if (careLeft !== undefined) onLeftovers(careLeft);
+  }, [careLeft, onLeftovers]);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
 
@@ -121,6 +129,7 @@ export function App() {
         <Sidebar
           current={screen}
           found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(totalBytes(c.items), lang) : null}
+          badges={status.badges}
           onGo={setScreen}
         />
         <main>
@@ -161,6 +170,7 @@ export function App() {
                   c={c}
                   care={care}
                   d={d}
+                  security={status.security}
                   onGo={setScreen}
                   lowSpacePercent={settings.lowSpacePercent}
                   onMap={(m) => {
@@ -169,8 +179,8 @@ export function App() {
                   }}
                 />}
               {screen === "health" && <Health />}
-              {screen === "apps" && <Apps />}
-              {screen === "privacy" && <Privacy />}
+              {screen === "apps" && <Apps onLeftovers={status.onLeftovers} />}
+              {screen === "privacy" && <Privacy onSecurity={status.onSecurity} />}
               {screen === "history" && <History />}
               {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
             </div>
