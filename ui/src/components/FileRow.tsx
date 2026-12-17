@@ -10,6 +10,8 @@ export function FileRow(props: {
   disabled: boolean;
   onCheck: (on: boolean) => void;
   onReveal: () => void;
+  /** Dosyanın diski; birden çok diske yayılan listede gösterilir. */
+  disk?: string;
 }) {
   const { t, size, day } = useI18n();
   const { file } = props;
@@ -24,7 +26,10 @@ export function FileRow(props: {
         />
         <KindTile kind={file.kind} size={30} />
         <span>
-          {file.name}
+          <span>
+            {file.name}
+            {props.disk && <span className="file-disk">{props.disk}</span>}
+          </span>
           <small>{file.folder}</small>
         </span>
       </label>

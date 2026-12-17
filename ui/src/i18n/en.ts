@@ -155,6 +155,10 @@ export const en: Dict = {
     systemPackageCache: { name: "System package cache", what: "Download files of installed packages. Asks for your password and skips the trash." },
   },
   files: {
+    allDisks: "All disks",
+    otherDisk: "Other",
+    diskSection: (disk: string, n: number, size: string) => `${disk} · ${n} ${n === 1 ? "file" : "files"} · ${size}`,
+    onDisk: (n: number, disk: string) => `${n} ${n === 1 ? "file is" : "files are"} on ${disk}.`,
     readLabel: "Read",
     readProgress: (files: string, size: string) => `${files} files · ${size} read`,
     reading: "Reading your disks",

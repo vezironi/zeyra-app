@@ -320,3 +320,58 @@ test("bildirimden geri alma tam olmazsa sayfadaki Geri al kalır", async () => {
   expect(screen.getByRole("button", { name: "Geri al" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "1,0 GB çöpe taşındı" })).toBeInTheDocument();
 });
+
+describe("disk ayrımı", () => {
+  const onC = (id: string, o: Partial<FileView> = {}) => file(id, { folder: "C:\\Users\\ben\\V", ...o });
+  const onD = (id: string, o: Partial<FileView> = {}) => file(id, { folder: "D:\\Yedek", ...o });
+  const pick = async (user: Awaited<ReturnType<typeof go>>, name: string) => {
+    await user.click(screen.getByRole("combobox", { name: "Disk" }));
+    await user.click(screen.getByRole("option", { name }));
+  };
+
+  test("büyük dosyalar tüm disklerde diske göre bölünür ve süzülür", async () => {
+    const m = mockFiles();
+    m.largeFiles.mockResolvedValue({ scanId: "L", files: [onC("film.mkv"), onD("yedek.zip", { bytes: 3 * GB })] });
+    const user = await go("Büyük Dosyalar");
+    await m.indexDone();
+    const d = await screen.findByRole("region", { name: "Oyunlar (D:)" });
+    expect(within(d).getByRole("heading")).toHaveTextContent("Oyunlar (D:) · 1 dosya · 3,0 GB");
+    expect(within(d).getByRole("checkbox", { name: "yedek.zip" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "C:" })).getByRole("checkbox", { name: "film.mkv" })).toBeInTheDocument();
+    await pick(user, "Oyunlar (D:)");
+    expect(screen.queryByRole("checkbox", { name: "film.mkv" })).toBeNull();
+    expect(box("yedek.zip")).toBeInTheDocument();
+  });
+
+  test("ana disk dışındaki dosyalar onayda ayrıca söylenir", async () => {
+    const m = mockFiles();
+    m.largeFiles.mockResolvedValue({ scanId: "L", files: [onC("film.mkv"), onD("yedek.zip")] });
+    const user = await go("Büyük Dosyalar");
+    await m.indexDone();
+    await user.click(await screen.findByRole("checkbox", { name: "film.mkv" }));
+    await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+    expect(within(await screen.findByRole("dialog")).queryByText(/diskinde/)).toBeNull();
+    await user.click(dialog().getByRole("button", { name: "Vazgeç" }));
+    await user.click(box("yedek.zip"));
+    await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+    expect(within(await screen.findByRole("dialog")).getByText("1 dosya Oyunlar (D:) diskinde.")).toBeInTheDocument();
+  });
+
+  test("kopyalar diske göre süzülür; öbür diskteki kopya seçilemez, toplu seçim yalnızca o diskte", async () => {
+    const m = mockFiles();
+    const spread = { bytesEach: GB, files: [onC("a", { modified: 100 }), onD("b", { modified: 99 }), onD("c", { modified: 98 })] };
+    const local = { bytesEach: GB, files: [onC("x", { modified: 5 }), onC("y", { modified: 4 })] };
+    m.duplicates.mockResolvedValue({ scanId: "D", groups: [spread, local] });
+    const user = await go("Kopyalar");
+    await m.indexDone();
+    await m.dupDone();
+    // Disklere yayılan grupta her satır diskini söyler.
+    const row = (await screen.findByRole("checkbox", { name: "b" })).closest("li")!;
+    expect(row).toHaveTextContent("Oyunlar (D:)");
+    await pick(user, "Oyunlar (D:)");
+    expect(screen.queryByRole("checkbox", { name: "x" })).toBeNull();
+    expect(box("a")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "En eskisi kalsın" }));
+    expect([box("a"), box("b"), box("c")].map((c) => (c as HTMLInputElement).checked)).toEqual([false, true, false]);
+  });
+});

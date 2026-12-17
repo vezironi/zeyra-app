@@ -9,6 +9,18 @@ export function diskName(d: DiskView): string {
   return d.label ? `${d.label} (${mount})` : mount;
 }
 
+/** Yolun bulunduğu disk: en uzun eşleşen bağlama noktası. */
+export function diskOfPath(path: string, disks: DiskView[]): DiskView | undefined {
+  const inside = (d: DiskView) => {
+    // Windows sürücü harfinde büyük/küçük fark etmez.
+    const windows = d.mount.endsWith("\\");
+    const p = windows ? path.toLowerCase() : path.replace(/\/?$/, "/");
+    const mount = windows ? d.mount.toLowerCase() : d.mount.replace(/\/?$/, "/");
+    return p.startsWith(mount);
+  };
+  return disks.filter(inside).sort((a, b) => b.mount.length - a.mount.length)[0];
+}
+
 /** Diskler ve neyle dolu oldukları. Önce saklanan ölçüm görünür, eskiyse arka planda yenilenir. */
 export function useDisks(enabled: boolean) {
   const [disks, setDisks] = useState<DiskView[] | null>(null);

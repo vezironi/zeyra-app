@@ -166,6 +166,10 @@ export const tr = {
     systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },
   },
   files: {
+    allDisks: "Tüm diskler",
+    otherDisk: "Diğer",
+    diskSection: (disk: string, n: number, size: string) => `${disk} · ${n} dosya · ${size}`,
+    onDisk: (n: number, disk: string) => `${n} dosya ${disk} diskinde.`,
     readLabel: "Okunan",
     readProgress: (files: string, size: string) => `${files} dosya · ${size} okundu`,
     reading: "Diskler okunuyor",

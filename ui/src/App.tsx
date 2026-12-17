@@ -187,8 +187,8 @@ export function App() {
                 />
               )}
               {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
-              {screen === "large" && <LargeFiles f={f} threshold={settings.largeThresholdMb} />}
-              {screen === "duplicates" && <Duplicates f={f} />}
+              {screen === "large" && <LargeFiles f={f} d={d} threshold={settings.largeThresholdMb} />}
+              {screen === "duplicates" && <Duplicates f={f} d={d} />}
               {screen === "home" && <Home
                   c={c}
                   care={care}

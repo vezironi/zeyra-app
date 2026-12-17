@@ -5,10 +5,12 @@ import type { Duplicates as Found } from "../bindings/Duplicates";
 import type { FileView } from "../bindings/FileView";
 import { FileRow, Reading, SelectionBar } from "../components/FileRow";
 import { useMoving } from "../components/Moving";
+import { Select } from "../components/Select";
 import { useI18n } from "../i18n";
 import { totalBytes } from "../useCleanup";
+import { diskName, diskOfPath, type DisksState } from "../useDisks";
 import type { FilesState } from "../useFiles";
-import { toggled } from "./LargeFiles";
+import { byDisk, otherDiskNote, toggled } from "./LargeFiles";
 
 const PAGE = 100;
 const waste = (g: DuplicateGroup) => g.bytesEach * (g.files.length - 1);
@@ -20,8 +22,16 @@ function original(a: FileView, b: FileView): boolean {
   return copies[0] !== copies[1] ? !copies[0] : a.name.length + a.folder.length < b.name.length + b.folder.length;
 }
 
-export function Duplicates({ f }: { f: FilesState }) {
+export function Duplicates({ f, d }: { f: FilesState; d: DisksState }) {
   const { t, size } = useI18n();
+  const disks = d.disks ?? [];
+  const [mount, setMount] = useState("");
+  /** Süzgeç açıkken yalnızca o diskteki dosyalar seçilebilir. */
+  const diskLabel = (x: FileView) => {
+    const disk = diskOfPath(x.folder, disks);
+    return disk ? diskName(disk) : undefined;
+  };
+  const here = (x: FileView) => mount === "" || diskOfPath(x.folder, disks)?.mount === mount;
   const [found, setFound] = useState<Found | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [limit, setLimit] = useState(PAGE);
@@ -44,7 +54,9 @@ export function Duplicates({ f }: { f: FilesState }) {
   }, [duplicates.at, load]);
   const moving = useMoving(load);
 
-  const groups = duplicates.at === "ready" ? (found?.groups ?? []) : [];
+  const all = duplicates.at === "ready" ? (found?.groups ?? []) : [];
+  const onDisks = byDisk(all.flatMap((g) => g.files), disks).flatMap((g) => (g.disk ? [g.disk] : []));
+  const groups = all.filter((g) => g.files.some(here));
   const chosen = groups.flatMap((g) => g.files).filter((x) => selected.has(x.id));
 
   /** Ekrandaki her grupta `better` olanı bırakır, kalanını seçer. Görünmeyen gruba dokunmaz. */
@@ -53,7 +65,7 @@ export function Duplicates({ f }: { f: FilesState }) {
       new Set(
         groups.slice(0, limit).flatMap((g) => {
           const stays = g.files.reduce((best, x) => (better(x, best) || (x.modified === best.modified && original(x, best)) ? x : best));
-          return g.files.filter((x) => x !== stays).map((x) => x.id);
+          return g.files.filter((x) => x !== stays && here(x)).map((x) => x.id);
         }),
       ),
     );
@@ -92,6 +104,17 @@ export function Duplicates({ f }: { f: FilesState }) {
         {duplicates.at === "ready" && found && groups.length === 0 && <p>{t.files.noDuplicates}</p>}
         {groups.length > 0 && (
           <div className="filters">
+            {onDisks.length > 1 && (
+              <Select
+                label={t.files.disk}
+                value={mount}
+                options={[{ value: "", label: t.files.allDisks }, ...onDisks.map((x) => ({ value: x.mount, label: diskName(x) }))]}
+                onChange={(v) => {
+                  setMount(v);
+                  setSelected(new Set());
+                }}
+              />
+            )}
             <button className="plain" disabled={moving.busy} onClick={() => keep((a, b) => a.modified < b.modified)}>
               {t.files.keepOldest}
             </button>
@@ -105,6 +128,7 @@ export function Duplicates({ f }: { f: FilesState }) {
         )}
         {groups.slice(0, limit).map((g) => {
           const left = g.files.filter((x) => !selected.has(x.id));
+          const spread = new Set(g.files.map((x) => diskOfPath(x.folder, disks)?.mount)).size > 1;
           return (
             <section key={g.files[0]!.id} aria-label={g.files[0]!.name}>
               <h2>{t.files.copies(g.files.length, size(waste(g)))}</h2>
@@ -115,7 +139,8 @@ export function Duplicates({ f }: { f: FilesState }) {
                     file={x}
                     checked={selected.has(x.id)}
                     // Grubun sonuncusu hep kalır; aynı kuralı çekirdek de uygular.
-                    disabled={moving.busy || (left.length === 1 && left[0] === x)}
+                    disabled={moving.busy || !here(x) || (left.length === 1 && left[0] === x)}
+                    disk={spread ? diskLabel(x) : undefined}
                     onCheck={(on) => setSelected((old) => toggled(old, x.id, on))}
                     onReveal={() => void api.reveal(found!.scanId, x.id).catch(() => load())}
                   />
@@ -140,6 +165,7 @@ export function Duplicates({ f }: { f: FilesState }) {
               scanId: found!.scanId,
               ids: chosen.map((x) => x.id),
               title: t.cleanup.confirm(chosen.length, size(totalBytes(chosen))),
+              note: otherDiskNote(chosen, disks, t.files.onDisk),
             })
           }
         />
