@@ -79,5 +79,8 @@ testle (RED→GREEN); her grup ayrı commit.
   her dosyadan önce yeniden soruluyor, pencere milisaniyeler; geri alma Geçmiş'ten yapılabiliyor.
 
 ## Sonuç (2026-12-17)
-Çekirdek Windows 324/324, Linux (WSL) 285/285; arayüz 188/188 (Windows ve Linux); clippy ve biçim temiz.
+Bağımsız inceleme sonrası düzeltmelerle: çekirdek Windows 328/328 (+1 sonradan eklenen), Linux (WSL) 289/289;
+arayüz 189/189 (Windows ve Linux); clippy ve biçim iki sistemde de temiz. İncelemenin bulduğu iki önemli yan etki
+(Linux apt önbelleğinin "tarayıcı yüzünden bekliyor" sayılması, başlık çubuğuna çift tıklamanın büyütmemesi) ve
+on küçük bulgunun hepsi düzeltildi.
 `real_trash` çökmesi: süreç genelinde tek çöp işçisiyle 15 çalıştırmada 0 çökme (önce 6'da 1).
