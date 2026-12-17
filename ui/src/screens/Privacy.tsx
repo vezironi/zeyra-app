@@ -8,6 +8,7 @@ import { SelectionBar } from "../components/FileRow";
 import { useMoving } from "../components/Moving";
 import { CategoryTile } from "../components/Tile";
 import { useI18n } from "../i18n";
+import type { Dict } from "../i18n/tr";
 import { totalBytes } from "../useCleanup";
 
 type Row = { key: string; label: string; category: Category; ids: string[]; bytes: number; blockedBy: string | null };
@@ -45,21 +46,7 @@ export function Privacy() {
 
   const all = rows(scan);
   const chosen = all.filter((r) => selected.has(r.key));
-  const describe = (c: Check): [string, string] => {
-    const onOff = (on: boolean) => (on ? t.privacy.on : t.privacy.off);
-    switch (c.kind) {
-      case "realTime":
-        return [t.privacy.realTime, onOff(c.on)];
-      case "definitions":
-        return [t.privacy.definitions, t.privacy.daysAgo(c.days)];
-      case "antivirus":
-        return [c.name, c.on && !c.upToDate ? t.privacy.outdated : onOff(c.on)];
-      case "firewall":
-        return [t.privacy.firewall(t.privacy.profile[c.profile as keyof typeof t.privacy.profile] ?? c.profile), onOff(c.on)];
-      case "noFirewall":
-        return [t.privacy.firewall(""), t.privacy.inactive];
-    }
-  };
+  const describe = (c: Check) => describeCheck(t, c);
   const troubled = security?.items.some((i) => i.level !== "good") ?? false;
 
   return (
@@ -153,4 +140,21 @@ export function Privacy() {
       )}
     </>
   );
+}
+
+/** Güvenlik satırının adı ve değeri; Ana Sayfa da kullanır. */
+export function describeCheck(t: Dict, c: Check): [string, string] {
+  const onOff = (on: boolean) => (on ? t.privacy.on : t.privacy.off);
+  switch (c.kind) {
+    case "realTime":
+      return [t.privacy.realTime, onOff(c.on)];
+    case "definitions":
+      return [t.privacy.definitions, t.privacy.daysAgo(c.days)];
+    case "antivirus":
+      return [c.name, c.on && !c.upToDate ? t.privacy.outdated : onOff(c.on)];
+    case "firewall":
+      return [t.privacy.firewall(t.privacy.profile[c.profile as keyof typeof t.privacy.profile] ?? c.profile), onOff(c.on)];
+    case "noFirewall":
+      return [t.privacy.firewall(""), t.privacy.inactive];
+  }
 }

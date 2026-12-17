@@ -142,7 +142,8 @@ test("çok uygulama için simgeler tek istekle alınır", async () => {
   const m = mockApi();
   const many = Array.from({ length: 40 }, (_, n) => entry({ id: `hkcu:${n}`, name: `Uygulama ${n}` }));
   await go(m, many);
-  await waitFor(() => expect(m.icons).toHaveBeenCalled());
-  expect(m.icons).toHaveBeenCalledTimes(1);
-  expect(m.icons.mock.calls[0]![1]).toHaveLength(40);
+  // Ana Sayfa en büyük üçünü zaten istedi; kalanlar tek istekle gelir, hiçbiri iki kez istenmez.
+  await waitFor(() => expect(new Set(m.icons.mock.calls.flatMap((c) => c[1])).size).toBe(40));
+  expect(m.icons.mock.calls.flatMap((c) => c[1])).toHaveLength(40);
+  expect(m.icons.mock.calls.length).toBeLessThanOrEqual(2);
 });

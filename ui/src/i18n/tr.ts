@@ -15,7 +15,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", home: "Ana Sayfa", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -49,6 +49,26 @@ export const tr = {
       commonFolder: "Bütün kullanıcılar",
       systemAutostart: "Bütün kullanıcılar",
     } satisfies Record<StartupSource, string>,
+  },
+  home: {
+    freeable: "Yer açılabilir",
+    safePart: (size: string) => `${size} güvenli`,
+    memoryOf: (total: string, pct: number) => `${total}'ın %${pct}'i`,
+    protected: "Korunuyor",
+    warning: "Uyarı var",
+    problem: "Sorun var",
+    notes: (n: number) => `${n} uyarı`,
+    atStartup: "Açılışta başlayan",
+    ofTotal: (n: number) => `${n} öğeden`,
+    alerts: "Uyarılar",
+    lowSpace: (disk: string, pct: number) => `${disk} diskinde %${pct} boş yer kaldı.`,
+    leftovers: (n: number) => `Kaldırılan uygulamalardan ${n} kalıntı bulundu.`,
+    disks: "Diskler",
+    files: "Dosyalar",
+    largeCount: (n: number) => `${n} büyük dosya`,
+    largeLimit: "100 MB ve üstü",
+    appCount: (n: number) => `${n} uygulama`,
+    noMoves: "Henüz bir şey taşınmadı.",
   },
   privacy: {
     security: "Güvenlik",

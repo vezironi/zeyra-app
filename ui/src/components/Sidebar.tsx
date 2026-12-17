@@ -1,10 +1,11 @@
-import { Activity, ChartPie, LayoutGrid, ShieldCheck, Copy, FileStack, HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { Activity, ChartPie, House, LayoutGrid, ShieldCheck, Copy, FileStack, HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { Tile } from "./Tile";
 
-export type Screen = "overview" | "health" | "apps" | "privacy" | "cleanup" | "map" | "large" | "duplicates" | "history" | "settings";
+export type Screen = "home" | "overview" | "health" | "apps" | "privacy" | "cleanup" | "map" | "large" | "duplicates" | "history" | "settings";
 
 const ITEMS: [Screen, LucideIcon, string][] = [
+  ["home", House, "#2f6fe0"],
   ["overview", HardDrive, "#697281"],
   ["health", Activity, "#e0457b"],
   ["apps", LayoutGrid, "#4a8df0"],

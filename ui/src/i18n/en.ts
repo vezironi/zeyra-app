@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", overview: "Smart Care", health: "Computer Health", apps: "Apps", privacy: "Protection & Privacy", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", home: "Home", overview: "Smart Care", health: "Computer Health", apps: "Apps", privacy: "Protection & Privacy", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
@@ -38,6 +38,26 @@ export const en: Dict = {
       commonFolder: "All users",
       systemAutostart: "All users",
     },
+  },
+  home: {
+    freeable: "Can be freed",
+    safePart: (size) => `${size} safe`,
+    memoryOf: (total, pct) => `${pct}% of ${total}`,
+    protected: "Protected",
+    warning: "Needs a look",
+    problem: "At risk",
+    notes: (n) => (n === 1 ? "1 note" : `${n} notes`),
+    atStartup: "Start with Windows",
+    ofTotal: (n) => `of ${n}`,
+    alerts: "Alerts",
+    lowSpace: (disk, pct) => `Only ${pct}% free space is left on ${disk}.`,
+    leftovers: (n) => (n === 1 ? "1 leftover from removed apps was found." : `${n} leftovers from removed apps were found.`),
+    disks: "Disks",
+    files: "Files",
+    largeCount: (n) => (n === 1 ? "1 large file" : `${n} large files`),
+    largeLimit: "100 MB and above",
+    appCount: (n) => (n === 1 ? "1 app" : `${n} apps`),
+    noMoves: "Nothing has been moved yet.",
   },
   privacy: {
     security: "Security",

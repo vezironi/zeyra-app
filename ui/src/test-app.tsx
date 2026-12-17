@@ -98,12 +98,21 @@ export function summaryOf(items: ItemView[], over: Partial<CareSummary> = {}): C
   return { ...s, freeableBytes: s.safe.bytes + s.review.bytes + (s.duplicates?.bytes ?? 0) + (s.leftovers?.bytes ?? 0) };
 }
 
-export async function open() {
+/** Uygulamayı açar ve Ana Sayfa'da bırakır. */
+export async function openHome() {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole("main");
   // Olaylar gerçekte de ancak açılış taraması başladıktan sonra gelir.
   if (screen.queryByRole("navigation")) await waitFor(() => expect(api.startScan).toHaveBeenCalled());
+  return user;
+}
+
+/** Uygulamayı açar ve Akıllı Bakım'a geçer (Ana Sayfa'dan önceki testlerin başlangıcı). */
+export async function open() {
+  const user = await openHome();
+  const nav = screen.queryByRole("navigation");
+  if (nav) await user.click(within(nav).getByRole("button", { name: /^Akıllı Bakım/ }));
   return user;
 }
 

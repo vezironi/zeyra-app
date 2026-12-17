@@ -14,6 +14,7 @@ import { DiskMap } from "./screens/DiskMap";
 import { Duplicates } from "./screens/Duplicates";
 import { Health } from "./screens/Health";
 import { History } from "./screens/History";
+import { Home } from "./screens/Home";
 import { LargeFiles } from "./screens/LargeFiles";
 import { Overview } from "./screens/Overview";
 import { Privacy } from "./screens/Privacy";
@@ -28,7 +29,7 @@ export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
   // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
   const [reset, setReset] = useState({ settings: false, history: false });
-  const [screen, setScreen] = useState<Screen>("overview");
+  const [screen, setScreen] = useState<Screen>("home");
   const [mount, setMount] = useState<string | null>(null);
   const [active, setActive] = useState<Category | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -146,6 +147,7 @@ export function App() {
             {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
             {screen === "large" && <LargeFiles f={f} />}
             {screen === "duplicates" && <Duplicates f={f} />}
+            {screen === "home" && <Home c={c} care={care} d={d} onGo={setScreen} />}
             {screen === "health" && <Health />}
             {screen === "apps" && <Apps />}
             {screen === "privacy" && <Privacy />}
