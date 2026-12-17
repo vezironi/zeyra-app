@@ -22,6 +22,19 @@ enum ScanDone {
     },
 }
 
+/// Arayüzün verdiği tarama numarasını sonuçla birlikte geri taşır.
+#[derive(Clone, Serialize)]
+struct ScanMessage {
+    token: u64,
+    event: zeyra_core::scan::ScanEvent,
+}
+
+#[derive(Clone, Serialize)]
+struct ScanFinished {
+    token: u64,
+    result: ScanDone,
+}
+
 #[derive(Clone, Serialize)]
 struct Progress {
     done: usize,
@@ -35,17 +48,17 @@ pub fn startup(app: State<App>) -> Startup {
 
 /// Hemen döner; sonuçlar `scan://event` ve `scan://done` ile gelir.
 #[tauri::command(async)]
-pub fn start_scan(handle: AppHandle) {
+pub fn start_scan(handle: AppHandle, token: u64) {
     let ticket = handle.state::<App>().begin_scan();
     std::thread::spawn(move || {
-        let emit = |e| {
-            let _ = handle.emit("scan://event", e);
+        let emit = |event| {
+            let _ = handle.emit("scan://event", ScanMessage { token, event });
         };
-        let done = match handle.state::<App>().scan(&ticket, &emit) {
+        let result = match handle.state::<App>().scan(&ticket, &emit) {
             Ok(scan_id) => ScanDone::Ok { scan_id },
             Err(error) => ScanDone::Err { error },
         };
-        let _ = handle.emit("scan://done", done);
+        let _ = handle.emit("scan://done", ScanFinished { token, result });
     });
 }
 

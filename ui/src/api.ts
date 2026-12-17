@@ -14,9 +14,15 @@ import type { Startup } from "./bindings/Startup";
 
 export type ScanDone = { scanId: string } | { error: CoreError };
 
+// Her tarama kendi numarasını taşır: iptal edilenin yoldaki sonuçları yenisine karışmasın.
+let currentScan = 0;
+
 export const api = {
   startup: () => invoke<Startup>("startup"),
-  startScan: () => invoke<void>("start_scan"),
+  startScan: () => {
+    currentScan = Math.max(Date.now(), currentScan + 1);
+    return invoke<void>("start_scan", { token: currentScan });
+  },
   cancelScan: () => invoke<void>("cancel_scan"),
   clean: (scanId: string, itemIds: string[]) => invoke<CleanReport>("clean", { scanId, itemIds }),
   cleanSystemPackages: (scanId: string, itemId: string) =>
@@ -27,8 +33,14 @@ export const api = {
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   reveal: (scanId: string, itemId: string) => invoke<void>("reveal", { scanId, itemId }),
   pickFolder: () => open({ directory: true, multiple: false }),
-  onScanEvent: (f: (e: ScanEvent) => void) => listen<ScanEvent>("scan://event", (e) => f(e.payload)),
-  onScanDone: (f: (e: ScanDone) => void) => listen<ScanDone>("scan://done", (e) => f(e.payload)),
+  onScanEvent: (f: (e: ScanEvent) => void) => 
+    listen<{ token: number; event: ScanEvent }>("scan://event", ({ payload: p }) => {
+      if (p.token === currentScan) f(p.event);
+    }),
+  onScanDone: (f: (e: ScanDone) => void) => 
+    listen<{ token: number; result: ScanDone }>("scan://done", ({ payload: p }) => {
+      if (p.token === currentScan) f(p.result);
+    }),
   onCleanProgress: (f: (p: { done: number; total: number }) => void) =>
     listen<{ done: number; total: number }>("clean://progress", (e) => f(e.payload)),
 };
