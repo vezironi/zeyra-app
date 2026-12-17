@@ -31,6 +31,9 @@ const GROUPS: Group[] = [
   { name: null, items: [["history", History, "#f47d1d"], ["settings", Settings, "#8e8e93"]] },
 ];
 
+/** Kenar çubuğundaki sırayla bütün ekranlar. */
+export const SCREENS: Screen[] = GROUPS.flatMap((g) => g.items.map(([s]) => s));
+
 export function Sidebar(props: { current: Screen; found: string | null; badges?: Badges; onGo: (s: Screen) => void }) {
   const { t } = useI18n();
   const button = ([s, icon, color]: Item) => (

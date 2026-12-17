@@ -7,3 +7,6 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+
+// Hatırlanan ekran bir testten ötekine geçmesin.
+beforeEach(() => localStorage.clear());

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { Category } from "./bindings/Category";
 import type { Settings as Values } from "./bindings/Settings";
-import { Sidebar, type Screen } from "./components/Sidebar";
+import { SCREENS, Sidebar, type Screen } from "./components/Sidebar";
 import { formatBytes } from "./format";
 import { en } from "./i18n/en";
 import { tr } from "./i18n/tr";
@@ -27,11 +27,30 @@ import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
 import { useStatus } from "./useStatus";
 
+const SCREEN_KEY = "zeyra.screen";
+
+/** Son açık ekran; yoksa ya da artık yoksa Ana Sayfa. */
+function remembered(): Screen {
+  try {
+    const s = localStorage.getItem(SCREEN_KEY);
+    return SCREENS.find((x) => x === s) ?? "home";
+  } catch {
+    return "home";
+  }
+}
+
 export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
   // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
   const [reset, setReset] = useState({ settings: false, history: false });
-  const [screen, setScreen] = useState<Screen>("home");
+  const [screen, setScreen] = useState<Screen>(remembered);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCREEN_KEY, screen);
+    } catch {
+      // Depolama kapalıysa yalnızca hatırlanmaz.
+    }
+  }, [screen]);
   const [mount, setMount] = useState<string | null>(null);
   const [active, setActive] = useState<Category | null>(null);
   const [error, setError] = useState<string | null>(null);

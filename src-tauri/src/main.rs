@@ -18,6 +18,8 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Pencerenin boyutu ve yeri kapanınca saklanır, açılınca geri gelir.
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             let policy = Box::new(SafetyPolicy::for_current_user);
