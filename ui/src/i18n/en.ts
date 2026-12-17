@@ -1,0 +1,160 @@
+import { onWindows, type Dict } from "./tr";
+
+const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
+const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
+
+export const en: Dict = {
+  nav: { label: "Main menu", cleanup: "Cleanup", history: "History", settings: "Settings" },
+  cancel: "Cancel",
+  category: {
+    temp: { name: "Temporary files", what: "Files untouched for seven days. One could be a recovered document, so look before you delete." },
+    thumbnails: { name: "Thumbnails", what: "Your file manager's image previews. They come back when you open the folder." },
+    browserCache: { name: "Browser cache", what: "Copies of sites kept so they open faster. Your cookies, history and passwords stay." },
+    packageCache: { name: "Package caches", what: "Downloads made by npm, pip and cargo. They download again when needed." },
+    crashReports: { name: "Crash reports", what: "Records written when programs crash. You don't need them unless you plan to report a bug." },
+    projectArtifacts: { name: "Project leftovers", what: "node_modules and Rust build output. They come back when you build the project again." },
+    systemPackageCache: { name: "System package cache", what: "Download files of installed packages. Asks for your password and skips the trash." },
+  },
+  safety: { safe: "Safe", review: "Review" },
+  cleanup: {
+    idleTitle: "Let's see where you can free up space",
+    idleText: "Scanning changes nothing. You decide what goes afterwards.",
+    foldersHint: "To include project leftovers such as node_modules, add your project folder in Settings.",
+    scan: "Scan",
+    rescan: "Scan again",
+    stop: "Stop scanning",
+    scanning: "Scanning",
+    found: (size) => `${size} found so far.`,
+    total: (size) => `${size} can be freed`,
+    safeShare: (size) => `${size} comes back on its own. The rest is up to you.`,
+    nothing: "Nothing to clean up",
+    nothingText: "No built-up files were found in the places we know.",
+    unreadable: "Some places could not be read and are not included.",
+    items,
+    closeFirst: (app) => `Close ${app} first, then scan again.`,
+    reveal: "Show in folder",
+    selected: "Selected",
+    move: "Move to trash",
+    confirm: (n, size) => `Move ${items(n)}, ${size} to the trash?`,
+    confirmText: () => `Items go to the ${bin()}. You can undo this if you change your mind.`,
+    moving: (done, total) => `Moving to trash: ${done} / ${total}`,
+    deletePackages: "Delete package cache",
+    confirmPackages: (size) => `Delete ${size} of package files?`,
+    confirmPackagesText: "This can't be undone. Your installed programs are not affected.",
+    packagesDone: (size) => `${size} freed.`,
+  },
+  result: {
+    title: (size) => `${size} moved to trash`,
+    nothing: "Nothing was moved",
+    text: "The space is freed when the trash is emptied.",
+    skipped: (n) => `${items(n)} skipped`,
+    failed: (n) => `${items(n)} could not be moved`,
+    unlocated: (n) => `${items(n)} moved but not found in the trash yet. Undo will look again.`,
+  },
+  op: {
+    undo: "Undo",
+    purge: "Permanently delete what Zeyra moved",
+    purgeYes: "Delete permanently",
+    purgeTitle: "Permanently delete what was moved here?",
+    purgeText: "Permanently deleted items can't be recovered. Other files in your trash are left alone.",
+    purged: (size) => `${size} freed.`,
+    purgeFailed: (n) => `${items(n)} could not be deleted. A program may be using them.`,
+    restored: (n) => `${items(n)} restored.`,
+    restoredPartly: (n) => `${items(n)} restored, but deletion had already started, so parts may be missing.`,
+    gone: (n) => (n === 1 ? "The item is no longer in the trash." : `${n} items are no longer in the trash.`),
+    failed: (n) => `${items(n)} could not be restored.`,
+    collisionTitle: "A file with the same name is already here",
+    collisionText: "The existing file stays as it is. We can place the one from the trash next to it as a copy.",
+    skip: "Skip",
+    asCopy: "Restore as a copy",
+  },
+  history: {
+    empty: "You haven't moved anything yet",
+    emptyText: "Items you move are listed here. You can undo while they are in the trash.",
+    moved: (n, size) => `${items(n)}, ${size}`,
+    details: "Items",
+    state: {
+      pending: "Waiting",
+      moving: "Moving",
+      trashed: "In trash",
+      unlocated: "To be found in trash",
+      skipped: "Skipped",
+      failed: "Not moved",
+      restored: "Restored",
+      purged: "Permanently deleted",
+      purgeFailed: "Deletion interrupted",
+    },
+  },
+  settings: {
+    language: "Language",
+    systemLanguage: "System language",
+    theme: "Appearance",
+    system: "Same as system",
+    light: "Light",
+    dark: "Dark",
+    scanFolders: "Project folders",
+    scanFoldersText: "Project leftovers are searched for only in these folders.",
+    excluded: "Folders to leave alone",
+    excludedText: "Zeyra never moves these folders or anything inside them.",
+    none: "No folders added.",
+    add: "Add folder",
+    remove: (path) => `Remove ${path} from the list`,
+    removeShort: "Remove",
+    wasReset: "The settings file could not be read and was reset. Add the folders to leave alone again.",
+    openSettings: "Open settings",
+  },
+  welcome: {
+    title: "Frees up space and leaves the decision to you",
+    does: "What it does",
+    doesList: [
+      "Finds files that come back on their own and forgotten leftovers.",
+      "Tells you what each one is and what happens if it goes.",
+      "Moves what you pick to the trash, so you can undo while it is there.",
+    ],
+    doesnt: "What it doesn't do",
+    doesntList: [
+      "Delete anything without asking you.",
+      "Touch your passwords, cookies or history.",
+      "Connect to the internet or ask for an account.",
+    ],
+    start: "Get started",
+  },
+  reason: (r) => {
+    switch (r.kind) {
+      case "protected":
+        return "It is in a protected place.";
+      case "changed":
+        return "It changed after the scan. Scan again.";
+      case "missing":
+        return "It is no longer there.";
+      case "inUse":
+        return "A program is using it. Close it and scan again.";
+      case "permissionDenied":
+        return "You don't have permission to move it.";
+      case "trashUnavailable":
+        return "It can't go to the trash, so it was left alone.";
+      case "blocked":
+        return "The program using it is open. Close it and scan again.";
+      case "unknownItem":
+        return "It was not in the scan.";
+      case "other":
+        return `Unexpected error: ${r.detail}`;
+    }
+  },
+  error: (e) => {
+    switch (e.kind) {
+      case "scanExpired":
+        return "This scan is no longer valid. Scan again.";
+      case "quotaExceeded":
+        return "There isn't enough room in the Recycle Bin. Select less or empty the bin.";
+      case "trashUnreadable":
+        return `The ${bin()} can't be read. Undo would not work, so nothing was moved.`;
+      case "cancelled":
+        return "Cancelled.";
+      case "db":
+        return `The history record could not be written: ${e.detail}`;
+      case "io":
+        return `The action could not be completed: ${e.detail}`;
+    }
+  },
+};

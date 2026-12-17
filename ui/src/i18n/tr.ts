@@ -1,0 +1,172 @@
+import type { CoreError } from "../bindings/CoreError";
+import type { Reason } from "../bindings/Reason";
+import type { RecordState } from "../bindings/RecordState";
+
+export const onWindows = () => navigator.userAgent.includes("Windows");
+const bin = (windows: string, linux: string) => (onWindows() ? windows : linux);
+
+const accusative: Record<string, string> = {
+  Chrome: "Chrome'u",
+  Edge: "Edge'i",
+  Brave: "Brave'i",
+  Firefox: "Firefox'u",
+};
+
+export const tr = {
+  nav: { label: "Ana menü", cleanup: "Temizlik", history: "Geçmiş", settings: "Ayarlar" },
+  cancel: "Vazgeç",
+  category: {
+    temp: { name: "Geçici dosyalar", what: "Yedi gündür dokunulmamış dosyalar. Kurtarılmış bir belge olabilir, silmeden göz at." },
+    thumbnails: { name: "Küçük resimler", what: "Dosya yöneticisinin resim önizlemeleri. Klasörü açınca yeniden oluşur." },
+    browserCache: { name: "Tarayıcı önbelleği", what: "Sitelerin hızlı açılsın diye saklanan kopyaları. Çerezlerin, geçmişin ve parolaların kalır." },
+    packageCache: { name: "Paket önbellekleri", what: "npm, pip ve cargo'nun indirdikleri. Gerekince yeniden iner." },
+    crashReports: { name: "Çökme raporları", what: "Programlar çökünce yazılan kayıtlar. Bir hatayı bildirmeyeceksen gerekmez." },
+    projectArtifacts: { name: "Proje artıkları", what: "node_modules ve Rust derleme çıktıları. Projeyi yeniden kurunca geri gelir." },
+    systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },
+  },
+  safety: { safe: "Güvenli", review: "İncele" },
+  cleanup: {
+    idleTitle: "Nerede yer açılabileceğine bakalım",
+    idleText: "Tarama hiçbir şeyi değiştirmez. Neyin gideceğine sonra sen karar verirsin.",
+    foldersHint: "node_modules gibi proje artıklarını da görmek için Ayarlar'dan proje klasörünü ekle.",
+    scan: "Tara",
+    rescan: "Yeniden tara",
+    stop: "Taramayı durdur",
+    scanning: "Taranıyor",
+    found: (size: string) => `Şimdiye kadar ${size} bulundu.`,
+    total: (size: string) => `${size} yer açılabilir`,
+    safeShare: (size: string) => `${size} kendiliğinden yeniden oluşur. Kalanına sen karar ver.`,
+    nothing: "Temizlenecek bir şey yok",
+    nothingText: "Bildiğimiz yerlerde birikmiş dosya bulunamadı.",
+    unreadable: "Bazı yerler okunamadı ve sonuca katılmadı.",
+    items: (n: number) => `${n} öğe`,
+    closeFirst: (app: string) => `Önce ${accusative[app] ?? app} kapat, sonra yeniden tara.`,
+    reveal: "Klasörde göster",
+    selected: "Seçili",
+    move: "Çöpe taşı",
+    confirm: (n: number, size: string) => `${n} öğe, ${size} çöpe taşınsın mı?`,
+    confirmText: () => `Öğeler ${bin("Geri Dönüşüm Kutusu'na", "Çöp'e")} gider. Fikrini değiştirirsen geri alabilirsin.`,
+    moving: (done: number, total: number) => `Çöpe taşınıyor: ${done} / ${total}`,
+    deletePackages: "Paket önbelleğini sil",
+    confirmPackages: (size: string) => `${size} paket dosyası silinsin mi?`,
+    confirmPackagesText: "Bu işlem geri alınamaz. Kurulu programların etkilenmez.",
+    packagesDone: (size: string) => `${size} yer açıldı.`,
+  },
+  result: {
+    title: (size: string) => `${size} çöpe taşındı`,
+    nothing: "Hiçbir öğe taşınmadı",
+    text: "Yer, çöp boşaltılınca açılacak.",
+    skipped: (n: number) => `${n} öğe atlandı`,
+    failed: (n: number) => `${n} öğe taşınamadı`,
+    unlocated: (n: number) =>
+      `${n} öğe taşındı ama çöpte henüz bulunamadı. Geri alırken yeniden aranacak.`,
+  },
+  op: {
+    undo: "Geri al",
+    purge: "Zeyra'nın taşıdıklarını kalıcı sil",
+    purgeYes: "Kalıcı sil",
+    purgeTitle: "Bu işlemde taşınanlar kalıcı silinsin mi?",
+    purgeText: "Kalıcı silinen öğeler geri alınamaz. Çöpteki diğer dosyalarına dokunulmaz.",
+    purged: (size: string) => `${size} yer açıldı.`,
+    purgeFailed: (n: number) => `${n} öğe silinemedi. Bir program kullanıyor olabilir.`,
+    restored: (n: number) => `${n} öğe geri alındı.`,
+    restoredPartly: (n: number) => `${n} öğe geri alındı, ama silme yarıda kaldığı için bir kısmı eksik olabilir.`,
+    gone: (n: number) => (n === 1 ? "Öğe artık çöpte değil." : `${n} öğe artık çöpte değil.`),
+    failed: (n: number) => `${n} öğe geri alınamadı.`,
+    collisionTitle: "Burada aynı adlı bir dosya var",
+    collisionText: "Var olan dosyaya dokunulmaz. Çöptekini yanına kopya adıyla getirebiliriz.",
+    skip: "Atla",
+    asCopy: "Kopya olarak geri al",
+  },
+  history: {
+    empty: "Henüz bir şey taşımadın",
+    emptyText: "Taşıdığın öğeler burada listelenir. Çöpte durdukları sürece geri alabilirsin.",
+    moved: (n: number, size: string) => `${n} öğe, ${size}`,
+    details: "Öğeler",
+    state: {
+      pending: "Bekliyor",
+      moving: "Taşınıyor",
+      trashed: "Çöpte",
+      unlocated: "Çöpte aranacak",
+      skipped: "Atlandı",
+      failed: "Taşınamadı",
+      restored: "Geri alındı",
+      purged: "Kalıcı silindi",
+      purgeFailed: "Silme yarıda kaldı",
+    } satisfies Record<RecordState, string>,
+  },
+  settings: {
+    language: "Dil",
+    systemLanguage: "Sistem dili",
+    theme: "Görünüm",
+    system: "Sistemle aynı",
+    light: "Açık",
+    dark: "Koyu",
+    scanFolders: "Proje klasörleri",
+    scanFoldersText: "Proje artıkları yalnızca bu klasörlerde aranır.",
+    excluded: "Dokunulmayacak klasörler",
+    excludedText: "Zeyra bu klasörleri ve içindekileri hiçbir zaman taşımaz.",
+    none: "Klasör eklenmedi.",
+    add: "Klasör ekle",
+    remove: (path: string) => `${path} klasörünü listeden çıkar`,
+    removeShort: "Çıkar",
+    wasReset: "Ayar dosyası okunamadı ve sıfırlandı. Dokunulmayacak klasörlerini yeniden ekle.",
+    openSettings: "Ayarları aç",
+  },
+  welcome: {
+    title: "Bilgisayarında yer açar, kararı sana bırakır",
+    does: "Ne yapar",
+    doesList: [
+      "Yeniden oluşan dosyaları ve unutulmuş artıkları bulur.",
+      "Her birinin ne olduğunu ve silinirse ne olacağını söyler.",
+      "Seçtiklerini çöpe taşır; çöpte durdukları sürece geri alabilirsin.",
+    ],
+    doesnt: "Ne yapmaz",
+    doesntList: [
+      "Sana sormadan bir şey silmez.",
+      "Parolalarına, çerezlerine ve geçmişine dokunmaz.",
+      "İnternete bağlanmaz, hesap istemez.",
+    ],
+    start: "Başla",
+  },
+  reason: (r: Reason): string => {
+    switch (r.kind) {
+      case "protected":
+        return "Korunan bir yerde.";
+      case "changed":
+        return "Taramadan sonra değişti. Yeniden tara.";
+      case "missing":
+        return "Artık yerinde değil.";
+      case "inUse":
+        return "Bir program kullanıyor. Kapatıp yeniden tara.";
+      case "permissionDenied":
+        return "Bu öğeyi taşıma iznin yok.";
+      case "trashUnavailable":
+        return "Bu öğe çöpe gidemiyor, o yüzden dokunulmadı.";
+      case "blocked":
+        return "Kullanan program açık. Kapatıp yeniden tara.";
+      case "unknownItem":
+        return "Taramada yoktu.";
+      case "other":
+        return `Beklenmeyen hata: ${r.detail}`;
+    }
+  },
+  error: (e: CoreError): string => {
+    switch (e.kind) {
+      case "scanExpired":
+        return "Bu tarama artık geçerli değil. Yeniden tara.";
+      case "quotaExceeded":
+        return "Geri Dönüşüm Kutusu'nda yeterli yer yok. Seçimi azalt veya kutuyu boşalt.";
+      case "trashUnreadable":
+        return `${bin("Geri Dönüşüm Kutusu", "Çöp")} okunamıyor. Geri alma çalışmayacağı için hiçbir şey taşınmadı.`;
+      case "cancelled":
+        return "İşlem iptal edildi.";
+      case "db":
+        return `Geçmiş kaydı yazılamadı: ${e.detail}`;
+      case "io":
+        return `İşlem tamamlanamadı: ${e.detail}`;
+    }
+  },
+};
+
+export type Dict = typeof tr;

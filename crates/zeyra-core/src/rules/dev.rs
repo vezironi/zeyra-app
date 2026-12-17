@@ -44,7 +44,7 @@ impl Rule for ProjectArtifacts {
         for path in found {
             let project = path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy();
             let kind = path.file_name().unwrap_or_default().to_string_lossy();
-            let label = format!("{project} · {kind}");
+            let label = format!("{project}, {kind}");
             out.extend(cx.item(Category::ProjectArtifacts, Safety::Review, label, &path)?);
         }
         Ok(out)

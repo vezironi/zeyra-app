@@ -68,14 +68,14 @@ impl Rule for BrowserCache {
                 let name = profile.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 if name == "Default" || name.starts_with("Profile ") {
                     for cache in caches {
-                        found.push((owner, format!("{owner} · {name} · {cache}"), profile.join(cache)));
+                        found.push((owner, format!("{owner}, {name}, {cache}"), profile.join(cache)));
                     }
                 }
             }
         }
         for profile in firefox.iter().flat_map(|root| children(root)) {
             let name = profile.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            found.push(("Firefox", format!("Firefox · {name}"), profile.join("cache2")));
+            found.push(("Firefox", format!("Firefox, {name}"), profile.join("cache2")));
         }
 
         let mut out = vec![];

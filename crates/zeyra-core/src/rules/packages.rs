@@ -21,8 +21,8 @@ impl Rule for PackageCache {
         for (label, path) in [
             ("npm", npm),
             ("pip", pip),
-            ("cargo · cache", registry.join("cache")),
-            ("cargo · src", registry.join("src")),
+            ("cargo, cache", registry.join("cache")),
+            ("cargo, src", registry.join("src")),
         ] {
             out.extend(cx.item(Category::PackageCache, Safety::Safe, label, &path)?);
         }
