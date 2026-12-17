@@ -226,6 +226,14 @@ export const en: Dict = {
     failed: (n) => `${items(n)} could not be moved`,
     unlocated: (n) => `${items(n)} moved but not found in the trash yet. Undo will look again.`,
   },
+  toast: {
+    label: "Notification",
+    moved: "Moved to the trash",
+    undo: "Undo the move",
+    undone: "Restored",
+    partial: "Some items could not be restored",
+    history: "See in History",
+  },
   op: {
     undo: "Undo",
     purge: "Permanently delete what Zeyra moved",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { Category } from "./bindings/Category";
 import type { Settings as Values } from "./bindings/Settings";
@@ -7,6 +7,7 @@ import { formatBytes } from "./format";
 import { en } from "./i18n/en";
 import { tr } from "./i18n/tr";
 import { Titlebar } from "./components/Titlebar";
+import { ToastContext, useToastHost } from "./components/Toast";
 import { LangContext, resolveLang, toCoreError } from "./i18n";
 import { Apps } from "./screens/Apps";
 import { Cleanup } from "./screens/Cleanup";
@@ -21,7 +22,7 @@ import { Privacy } from "./screens/Privacy";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { useCare } from "./useCare";
-import { totalBytes, useCleanup } from "./useCleanup";
+import { totalBytes, useCleanup, type CleanupState } from "./useCleanup";
 import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
 
@@ -54,7 +55,13 @@ export function App() {
 
   const d = useDisks(settings?.onboarded ?? false);
   const f = useFiles(settings?.onboarded ?? false);
-  const c = useCleanup(settings?.onboarded ?? false, t, lang, settings?.scanOnStart ?? true);
+  const host = useToastHost(() => setScreen("history"));
+  // Bildirimden geri alınınca Temizlik'in sonuç düğmeleri en güncel durumla yenilenir.
+  const latest = useRef<CleanupState | null>(null);
+  const c = useCleanup(settings?.onboarded ?? false, t, lang, settings?.scanOnStart ?? true, (r) =>
+    host.toast.moved(r, () => latest.current?.refreshUndo()),
+  );
+  latest.current = c;
   const care = useCare(c, f, d);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
@@ -118,54 +125,57 @@ export function App() {
         />
         <main>
           {notices}
-          <div className="screen" key={screen}>
-            {screen === "overview" && (
-              <Overview
-                c={c}
-                d={d}
-                care={care}
-                onDuplicates={() => setScreen("duplicates")}
-                onLarge={() => setScreen("large")}
-                onApps={() => setScreen("apps")}
-                onOpen={(category) => {
-                  setActive(category ?? null);
-                  setScreen("cleanup");
-                }}
-                onHistory={() => setScreen("history")}
-                onMap={(m) => {
-                  setMount(m);
-                  setScreen("map");
-                }}
-              />
-            )}
-            {screen === "cleanup" && (
-              <Cleanup
-                c={c}
-                hasScanFolders={settings.scanFolders.length > 0}
-                active={active}
-                onActive={setActive}
-              />
-            )}
-            {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
-            {screen === "large" && <LargeFiles f={f} threshold={settings.largeThresholdMb} />}
-            {screen === "duplicates" && <Duplicates f={f} />}
-            {screen === "home" && <Home
-                c={c}
-                care={care}
-                d={d}
-                onGo={setScreen}
-                lowSpacePercent={settings.lowSpacePercent}
-                onMap={(m) => {
-                  setMount(m);
-                  setScreen("map");
-                }}
-              />}
-            {screen === "health" && <Health />}
-            {screen === "apps" && <Apps />}
-            {screen === "privacy" && <Privacy />}
-            {screen === "history" && <History />}
-            {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
-          </div>
+          <ToastContext value={host.toast}>
+            <div className="screen" key={screen}>
+              {screen === "overview" && (
+                <Overview
+                  c={c}
+                  d={d}
+                  care={care}
+                  onDuplicates={() => setScreen("duplicates")}
+                  onLarge={() => setScreen("large")}
+                  onApps={() => setScreen("apps")}
+                  onOpen={(category) => {
+                    setActive(category ?? null);
+                    setScreen("cleanup");
+                  }}
+                  onHistory={() => setScreen("history")}
+                  onMap={(m) => {
+                    setMount(m);
+                    setScreen("map");
+                  }}
+                />
+              )}
+              {screen === "cleanup" && (
+                <Cleanup
+                  c={c}
+                  hasScanFolders={settings.scanFolders.length > 0}
+                  active={active}
+                  onActive={setActive}
+                />
+              )}
+              {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
+              {screen === "large" && <LargeFiles f={f} threshold={settings.largeThresholdMb} />}
+              {screen === "duplicates" && <Duplicates f={f} />}
+              {screen === "home" && <Home
+                  c={c}
+                  care={care}
+                  d={d}
+                  onGo={setScreen}
+                  lowSpacePercent={settings.lowSpacePercent}
+                  onMap={(m) => {
+                    setMount(m);
+                    setScreen("map");
+                  }}
+                />}
+              {screen === "health" && <Health />}
+              {screen === "apps" && <Apps />}
+              {screen === "privacy" && <Privacy />}
+              {screen === "history" && <History />}
+              {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
+            </div>
+            {host.view}
+          </ToastContext>
         </main>
       </div>
     </LangContext>

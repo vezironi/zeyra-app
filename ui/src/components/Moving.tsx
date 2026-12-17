@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { api } from "../api";
 import type { CleanReport } from "../bindings/CleanReport";
 import type { MoveWarning } from "../bindings/MoveWarning";
 import { toCoreError, useI18n } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { OperationActions } from "./OperationActions";
+import { ToastContext } from "./Toast";
 
 /** `note`: onay penceresinde ayrıca gösterilecek uyarı. */
 type Request = { scanId: string; ids: string[]; title: string; path?: string; note?: string };
@@ -14,6 +15,7 @@ const movedCount = (r: CleanReport) => r.results.filter((x) => x.outcome.status 
 /** Onay, taşıma, sonuç ve geri alma. Dosya araçlarının üçü de bunu kullanır. */
 export function useMoving(onChanged: () => void): { ask: (r: Request) => void; busy: boolean; view: ReactNode } {
   const { t, size } = useI18n();
+  const toast = useContext(ToastContext);
   const [request, setRequest] = useState<(Request & { warnings: MoveWarning[] }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<CleanReport | null>(null);
@@ -45,6 +47,11 @@ export function useMoving(onChanged: () => void): { ask: (r: Request) => void; b
       setReport(r);
       setUndoable(movedCount(r) > 0);
       setUndone(false);
+      toast.moved(r, () => {
+        setUndoable(false);
+        setUndone(true);
+        onChanged();
+      });
     } catch (e) {
       setError(t.error(toCoreError(e)));
     } finally {

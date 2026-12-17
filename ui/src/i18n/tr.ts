@@ -238,6 +238,14 @@ export const tr = {
     unlocated: (n: number) =>
       `${n} öğe taşındı ama çöpte henüz bulunamadı. Geri alırken yeniden aranacak.`,
   },
+  toast: {
+    label: "Bildirim",
+    moved: "Çöpe taşındı",
+    undo: "Taşımayı geri al",
+    undone: "Geri yüklendi",
+    partial: "Bir kısmı geri yüklenemedi",
+    history: "Geçmiş'te gör",
+  },
   op: {
     undo: "Geri al",
     purge: "Zeyra'nın taşıdıklarını kalıcı sil",

@@ -254,3 +254,21 @@ test("geri alınca taşındı başlığı kalkar, yer açmayan taşıma da söyl
   expect(await screen.findByText("1 öğe geri alındı.")).toBeInTheDocument();
   expect(screen.queryByText("1 öğe çöpe taşındı")).toBeNull();
 });
+
+test("taşıma bildirimi çıkar; bildirimden geri alınca sayfadaki Geri al da kalkar", async () => {
+  const m = mockFiles();
+  m.largeFiles.mockResolvedValue({ scanId: "L", files: [file("film.mkv")] });
+  m.clean.mockResolvedValue(moved("film.mkv"));
+  m.restore.mockResolvedValue([{ record: 1, displayPath: "x", outcome: { kind: "restored" } }]);
+  const user = await go("Büyük Dosyalar");
+  await m.indexDone();
+  await user.click(await screen.findByRole("checkbox", { name: "film.mkv" }));
+  await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+  await screen.findByRole("dialog");
+  await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
+  const toast = await screen.findByRole("status", { name: "Bildirim" });
+  expect(toast).toHaveTextContent("Çöpe taşındı");
+  await user.click(within(toast).getByRole("button", { name: "Taşımayı geri al" }));
+  expect(m.restore).toHaveBeenCalledWith(5, "skip");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Geri al" })).toBeNull());
+});
