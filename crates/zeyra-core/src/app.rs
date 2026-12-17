@@ -34,6 +34,8 @@ pub struct App {
     usage_path: PathBuf,
     /// Aynı anda tek disk gezisi.
     pub(crate) measuring: Mutex<()>,
+    /// Bilgisayar Sağlığı'nın son örneği; işlemci oranı bir öncekine göre hesaplanır.
+    pub(crate) system: Mutex<Option<sysinfo::System>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -187,6 +189,7 @@ impl App {
             current: Mutex::default(),
             usage_path: data_dir.join("disks.json"),
             measuring: Mutex::default(),
+            system: Mutex::default(),
         })
     }
 
