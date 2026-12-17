@@ -172,3 +172,20 @@ Ertelenenler (küçük):
 - Sidebar ile useShortcuts arasında döngüsel içe aktarma.
 - Disk açıklamasındaki odaklanabilir öğelerin rolü yok.
 - Pencere durumu "görünür" bilgisini de saklıyor; Paket B'deki tepsi işinden önce bu bayrak dışarıda bırakılmalı.
+
+
+## Ertelenen hataların düzeltilmesi (2026-12-17)
+
+Yukarıdaki "ertelenen" listelerindeki hatalar düzeltildi; ayrıntılı liste ve yapılmayanlar:
+`docs/superpowers/plans/2026-12-17-ertelenen-hatalar.md`. Yeni kararlar:
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Gerçek çöp çağrıları süreç genelinde tek iş parçacığında | Paralel kabuk/COM çağrıları yığını bozuyordu | Aynı anda iki çöp işi sırayla yapılır |
+| Tarayıcı açık olduğu için engelli öğeler "yer açılabilir"e girmez, ayrıca söylenir | Taşınamayan yer vaat edilmesin | Toplam daha küçük görünür |
+| `PIP_CACHE_DIR` yalnızca pip'in kendi klasörlerini içeriyorsa önbellek sayılır | Yanlış ayarlanmış değişken kişisel klasörü önermesin | Garip içerikli gerçek pip önbelleği atlanır |
+| Liste dışı ayar değerleri en yakın izinli değere çekilir | Tek bozuk sayı bütün ayarları sıfırlamasın | Elle yazılan özel değer korunmaz |
+| Kişisel klasörlerdeki (Belgeler, Masaüstü, İndirilenler…) kurulum klasörü kalıntı sayılmaz | Kullanıcının dosyaları olabilir | Oraya kurulan uygulamanın kalıntısı önerilmez |
+| Aynı anda tek kaldırıcı (`Busy`) | Paket yöneticileri kilitlenir, kaldırıcılar birbirini bozar | İkinci kaldırma beklemelidir |
+| Açılışta tarama kapalıysa kalıntılar açılışta aranmaz | Ayar "açılışta diske dokunma" demek | Kalıntı rozeti Uygulamalar açılana kadar görünmez |
+| `.lnk` için COM başlatılmadı | Testte COM'suz iş parçacığında da çalıştı | Yok |
