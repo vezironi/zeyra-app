@@ -52,6 +52,7 @@ fn record(id: &str, kind: AppKind, uninstall: Uninstall) -> AppRecord {
         uninstall,
         install_location: None,
         family: None,
+        icon: None,
     }
 }
 

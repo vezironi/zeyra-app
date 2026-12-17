@@ -65,6 +65,7 @@ impl StartupBackend for ReadOnly {
             source: StartupSource::MachineRegistry,
             enabled: true,
             can_toggle: false,
+            icon: None,
         }]
     }
     fn set(&self, _: &StartupItem, _: bool) -> Result<(), CoreError> {

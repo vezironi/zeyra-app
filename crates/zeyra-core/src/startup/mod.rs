@@ -35,6 +35,10 @@ pub struct StartupItem {
     pub enabled: bool,
     /// Yönetici izni gerekmeden açılıp kapatılabilir.
     pub can_toggle: bool,
+    /// Simgenin okunacağı yer; arayüze gitmez.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub icon: Option<crate::icons::IconSource>,
 }
 
 pub trait StartupBackend: Send + Sync {

@@ -104,6 +104,10 @@ fn item(name: &str, path: &Path, source: StartupSource, fallback: Option<PathBuf
         source,
         enabled: !off("Hidden", "true") && !off("X-GNOME-Autostart-enabled", "false"),
         can_toggle: !is_link(path),
+        icon: keys
+            .get("Icon")
+            .and_then(|n| crate::icons::find_named(n, &crate::icons::icon_roots()))
+            .map(crate::icons::IconSource::Image),
     })
 }
 

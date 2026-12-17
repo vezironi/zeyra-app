@@ -120,6 +120,7 @@ fn installed(id: &str, name: &str, family: Option<&str>) -> AppRecord {
         uninstall: Uninstall::Command(r"C:\x.exe".into()),
         install_location: None,
         family: family.map(Into::into),
+        icon: None,
     }
 }
 

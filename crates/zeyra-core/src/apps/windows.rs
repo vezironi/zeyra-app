@@ -80,6 +80,13 @@ fn record(key: &Key, name: &str, prefix: &str) -> Option<AppRecord> {
         .map(|l| l.trim_matches('"').trim_end_matches('\\').to_owned())
         .filter(|l| !l.is_empty())
         .map(PathBuf::from);
+    let icon =
+        text("DisplayIcon").and_then(|d| crate::icons::parse_display_icon(&d)).or_else(|| match &uninstall {
+            // Kaldırıcı programın simgesi çoğu zaman uygulamanınkidir.
+            Uninstall::Command(c) => super::uninstall::split_command(c)
+                .map(|(path, _)| crate::icons::IconSource::File { path, index: 0 }),
+            _ => None,
+        });
     Some(AppRecord {
         entry: AppEntry {
             id: format!("{prefix}:{name}"),
@@ -92,6 +99,7 @@ fn record(key: &Key, name: &str, prefix: &str) -> Option<AppRecord> {
         uninstall,
         install_location: location,
         family: None,
+        icon,
     })
 }
 

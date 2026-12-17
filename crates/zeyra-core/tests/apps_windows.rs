@@ -90,3 +90,21 @@ fn bad_date_is_none() {
     add(&k, "T", &[("DisplayName", "T"), ("UninstallString", "C:\\t.exe"), ("InstallDate", "2025-13")], &[]);
     assert_eq!(find(&apps.list().unwrap(), "hkcu:T").unwrap().entry.installed, None);
 }
+
+/// Kayıtta simge yoksa kaldırıcı programının simgesi kullanılır (çoğu zaman uygulamanın simgesidir).
+#[test]
+fn icon_falls_back_to_the_uninstaller() {
+    use zeyra_core::icons::IconSource;
+    let (k, apps) = setup();
+    add(
+        &k,
+        "Ikonsuz",
+        &[("DisplayName", "İkonsuz"), ("UninstallString", r#""C:\I\Update.exe" --uninstall"#)],
+        &[],
+    );
+    let list = apps.list().unwrap();
+    assert_eq!(
+        find(&list, "hkcu:Ikonsuz").unwrap().icon,
+        Some(IconSource::File { path: r"C:\I\Update.exe".into(), index: 0 })
+    );
+}

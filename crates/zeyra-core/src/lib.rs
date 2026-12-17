@@ -8,6 +8,7 @@ pub mod error;
 pub mod files;
 pub mod health;
 pub mod history;
+pub mod icons;
 pub mod index;
 pub mod model;
 pub mod platform;

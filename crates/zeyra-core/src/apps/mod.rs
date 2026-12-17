@@ -59,6 +59,8 @@ pub struct AppRecord {
     pub install_location: Option<PathBuf>,
     /// Store paket ailesi veya Linux uygulama kimliği.
     pub family: Option<String>,
+    /// Simgenin okunacağı yer; arayüze gitmez.
+    pub icon: Option<crate::icons::IconSource>,
 }
 
 pub trait AppSource: Send + Sync {

@@ -50,6 +50,10 @@ pub struct App {
     pub(crate) removed_path: PathBuf,
     pub(crate) leftover_dirs: crate::apps::leftovers::LeftoverDirs,
     pub(crate) privacy_dirs: crate::privacy::PrivacyDirs,
+    /// Çizilmiş simgeler; okunamayan kaynak da `None` olarak saklanır.
+    pub(crate) icon_cache: Mutex<std::collections::HashMap<crate::icons::IconSource, Option<String>>>,
+    /// Bilgisayar Sağlığı'ndaki program adı ve programın dosyası.
+    pub(crate) process_icons: Mutex<std::collections::HashMap<String, crate::icons::IconSource>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -214,6 +218,8 @@ impl App {
             removed_path: data_dir.join("removed-apps.json"),
             leftover_dirs: crate::apps::leftovers::LeftoverDirs::current(),
             privacy_dirs: crate::privacy::PrivacyDirs::current(),
+            icon_cache: Mutex::default(),
+            process_icons: Mutex::default(),
         })
     }
 

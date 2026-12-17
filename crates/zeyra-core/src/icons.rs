@@ -1,0 +1,285 @@
+//! Uygulama simgeleri. Arayüz yol göndermez; tür ve kimlik gönderir, kaynağı çekirdek kendi son
+//! listesinden bulur ve yalnızca okur. Sonuç 32 px PNG (Linux'ta gerekirse SVG) veri adresidir.
+use crate::app::{lock, App};
+use base64::Engine;
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+use ts_rs::TS;
+
+/// Bundan büyük resim dosyası okunmaz.
+const MAX_IMAGE: u64 = 512 * 1024;
+const SIZE: u32 = 32;
+
+/// Simgenin nereden okunacağı; arayüze gitmez.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum IconSource {
+    /// Program, kütüphane, `.ico` veya kısayol; `index` simge sırası (eksiyse kaynak kimliği).
+    File { path: PathBuf, index: i32 },
+    /// Hazır PNG veya SVG dosyası.
+    Image(PathBuf),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum IconKind {
+    App,
+    Startup,
+    /// Kimlik: Bilgisayar Sağlığı'ndaki program adı.
+    Process,
+}
+
+/// `%Ad%` biçimindeki ortam değişkenlerini açar; bilinmeyen değişken olduğu gibi kalır.
+fn expand(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(start) = rest.find('%') {
+        let Some(len) = rest[start + 1..].find('%') else { break };
+        let name = &rest[start + 1..start + 1 + len];
+        out.push_str(&rest[..start]);
+        match std::env::var(name) {
+            Ok(v) if !name.is_empty() => out.push_str(&v),
+            _ => out.push_str(&rest[start..start + len + 2]),
+        }
+        rest = &rest[start + len + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Kurulum kaydındaki `DisplayIcon`: `"yol",sıra`, `yol,sıra` veya yalnızca yol. Göreli yol kabul edilmez.
+pub fn parse_display_icon(s: &str) -> Option<IconSource> {
+    let s = expand(s.trim());
+    let (path, index) = match s.rsplit_once(',') {
+        Some((p, i)) if i.trim().parse::<i32>().is_ok() => (p.trim(), i.trim().parse().unwrap_or(0)),
+        _ => (s.as_str(), 0),
+    };
+    let path = PathBuf::from(path.trim().trim_matches('"'));
+    (path.is_absolute() && path.file_name().is_some()).then_some(IconSource::File { path, index })
+}
+
+/// Store logosu: bildirilen ad yoksa ölçek varyantları (`.scale-100`, `.targetsize-32` ...).
+pub fn store_logo(declared: &Path) -> Option<PathBuf> {
+    if declared.is_file() {
+        return Some(declared.to_owned());
+    }
+    let (dir, stem, ext) =
+        (declared.parent()?, declared.file_stem()?.to_str()?, declared.extension()?.to_str()?);
+    ["scale-100", "scale-125", "scale-150", "scale-200", "targetsize-32", "targetsize-48", "scale-400"]
+        .iter()
+        .map(|v| dir.join(format!("{stem}.{v}.{ext}")))
+        .find(|p| p.is_file())
+}
+
+/// Simge temasında adla arama (hicolor ve pixmaps). Ad yol parçası içeremez; mutlak yol doğrudan kullanılır.
+pub fn find_named(name: &str, roots: &[PathBuf]) -> Option<PathBuf> {
+    let name = name.trim();
+    if Path::new(name).is_absolute() {
+        return Path::new(name).is_file().then(|| PathBuf::from(name));
+    }
+    if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') {
+        return None;
+    }
+    let sizes = ["48x48", "64x64", "128x128", "256x256", "32x32"];
+    roots.iter().find_map(|root| {
+        sizes
+            .iter()
+            .map(|s| root.join("hicolor").join(s).join("apps").join(format!("{name}.png")))
+            .chain([
+                root.join("hicolor/scalable/apps").join(format!("{name}.svg")),
+                root.join(format!("{name}.png")),
+                root.join(format!("{name}.svg")),
+            ])
+            .find(|p| p.is_file())
+    })
+}
+
+/// Linux simge kökleri.
+pub fn icon_roots() -> Vec<PathBuf> {
+    let home = dirs::home_dir().unwrap_or_default();
+    vec![
+        home.join(".local/share/icons"),
+        "/usr/share/icons".into(),
+        "/usr/share/pixmaps".into(),
+        "/var/lib/flatpak/exports/share/icons".into(),
+        home.join(".local/share/flatpak/exports/share/icons"),
+    ]
+}
+
+fn data_url(mime: &str, bytes: &[u8]) -> String {
+    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Veri adresi; kaynak okunamazsa `None`.
+pub fn render(src: &IconSource) -> Option<String> {
+    match src {
+        IconSource::Image(p) => {
+            let meta = std::fs::metadata(p).ok()?;
+            if !meta.is_file() || meta.len() > MAX_IMAGE {
+                return None;
+            }
+            let mime = match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+                "png" => "image/png",
+                "svg" => "image/svg+xml",
+                _ => return None,
+            };
+            Some(data_url(mime, &std::fs::read(p).ok()?))
+        }
+        IconSource::File { path, index } => {
+            if !path.is_file() {
+                return None;
+            }
+            #[cfg(windows)]
+            return win::render_file(path, *index).map(|png| data_url("image/png", &png));
+            #[cfg(not(windows))]
+            {
+                let _ = index;
+                None
+            }
+        }
+    }
+}
+
+/// RGBA → PNG.
+fn encode_png(rgba: &[u8], size: u32) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, size, size);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().ok()?.write_image_data(rgba).ok()?;
+    Some(out)
+}
+
+#[cfg(windows)]
+mod win {
+    use super::{encode_png, SIZE};
+    use std::path::Path;
+    use windows::core::HSTRING;
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+        DIB_RGB_COLORS, HGDIOBJ,
+    };
+    use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
+    use windows::Win32::UI::Shell::{
+        ExtractIconExW, SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
+
+    /// Dosyadaki simge; kısayolda kabuğun gösterdiği simge.
+    pub fn render_file(path: &Path, index: i32) -> Option<Vec<u8>> {
+        let wide = HSTRING::from(path.as_os_str());
+        let lnk = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+        let icon = unsafe {
+            if lnk {
+                let mut info = SHFILEINFOW::default();
+                let ok = SHGetFileInfoW(
+                    &wide,
+                    FILE_FLAGS_AND_ATTRIBUTES(0),
+                    Some(&mut info),
+                    std::mem::size_of::<SHFILEINFOW>() as u32,
+                    SHGFI_ICON | SHGFI_LARGEICON,
+                );
+                (ok != 0 && !info.hIcon.is_invalid()).then_some(info.hIcon)
+            } else {
+                let mut large = HICON::default();
+                let n = ExtractIconExW(&wide, index, Some(&mut large), None, 1);
+                (n > 0 && !large.is_invalid()).then_some(large)
+            }
+        }?;
+        let png = unsafe { icon_png(icon) };
+        unsafe {
+            let _ = DestroyIcon(icon);
+        }
+        png
+    }
+
+    /// Simgenin renk bitmap'i 32 bit okunur; alfa yoksa maskeden üretilir.
+    unsafe fn icon_png(icon: HICON) -> Option<Vec<u8>> {
+        let mut info = ICONINFO::default();
+        unsafe { GetIconInfo(icon, &mut info).ok()? };
+        let dc = unsafe { CreateCompatibleDC(None) };
+        let read = |bm, bits: &mut Vec<u8>| -> bool {
+            let mut bi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: SIZE as i32,
+                    biHeight: -(SIZE as i32),
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            bits.resize((SIZE * SIZE * 4) as usize, 0);
+            unsafe {
+                GetDIBits(dc, bm, 0, SIZE, Some(bits.as_mut_ptr().cast()), &mut bi, DIB_RGB_COLORS)
+                    == SIZE as i32
+            }
+        };
+        let mut color = Vec::new();
+        let mut mask = Vec::new();
+        let ok = !info.hbmColor.is_invalid() && read(info.hbmColor, &mut color);
+        let has_mask = !info.hbmMask.is_invalid() && read(info.hbmMask, &mut mask);
+        unsafe {
+            let _ = DeleteDC(dc);
+            let _ = DeleteObject(HGDIOBJ(info.hbmColor.0));
+            let _ = DeleteObject(HGDIOBJ(info.hbmMask.0));
+        }
+        if !ok {
+            return None;
+        }
+        let alpha_known = color.chunks(4).any(|p| p[3] != 0);
+        let mut rgba = Vec::with_capacity(color.len());
+        for (n, p) in color.chunks(4).enumerate() {
+            // Maskede beyaz (0 olmayan) saydamdır.
+            let a = if alpha_known {
+                p[3]
+            } else if has_mask && mask[n * 4] != 0 {
+                0
+            } else {
+                255
+            };
+            rgba.extend_from_slice(&[p[2], p[1], p[0], a]);
+        }
+        encode_png(&rgba, SIZE)
+    }
+}
+
+impl App {
+    /// Kimlik son listede yoksa `None`; yol verilse de okunmaz.
+    pub fn icons(&self, kind: IconKind, ids: &[String]) -> Vec<Option<String>> {
+        let sources: Vec<Option<IconSource>> = match kind {
+            IconKind::App => {
+                let listing = lock(&self.app_listing);
+                ids.iter()
+                    .map(|id| {
+                        listing.iter().find(|(_, r)| r.entry.id == *id).and_then(|(_, r)| r.icon.clone())
+                    })
+                    .collect()
+            }
+            IconKind::Startup => {
+                let listing = lock(&self.startup_listing);
+                ids.iter()
+                    .map(|id| listing.iter().find(|i| i.id == *id).and_then(|i| i.icon.clone()))
+                    .collect()
+            }
+            IconKind::Process => {
+                let known = lock(&self.process_icons);
+                ids.iter().map(|id| known.get(id).cloned()).collect()
+            }
+        };
+        sources
+            .into_iter()
+            .map(|src| {
+                let src = src?;
+                if let Some(hit) = lock(&self.icon_cache).get(&src) {
+                    return hit.clone();
+                }
+                let made = render(&src);
+                lock(&self.icon_cache).insert(src, made.clone());
+                made
+            })
+            .collect()
+    }
+}

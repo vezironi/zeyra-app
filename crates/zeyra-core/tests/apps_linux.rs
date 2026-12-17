@@ -32,6 +32,7 @@ fn app(kind: AppKind, id: &str, packages: &[&str]) -> AppRecord {
         uninstall: Uninstall::Package(packages.iter().map(|s| s.to_string()).collect()),
         install_location: None,
         family: None,
+        icon: None,
     }
 }
 

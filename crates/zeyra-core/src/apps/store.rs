@@ -7,6 +7,30 @@ use windows::Management::Deployment::PackageManager;
 
 pub struct StoreApps;
 
+/// Paketin logo dosyası; adres `file:///C:/...` biçimindedir.
+fn logo(p: &Package) -> Option<crate::icons::IconSource> {
+    let uri = p.Logo().ok()?.AbsoluteCanonicalUri().ok()?.to_string();
+    let raw = uri.strip_prefix("file:///")?;
+    let mut path = String::new();
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    // Yüzde kodlamasını çöz (%20 gibi).
+    let mut out = Vec::new();
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(b) = u8::from_str_radix(&raw[i + 1..i + 3], 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    path.push_str(&String::from_utf8_lossy(&out).replace('/', "\\"));
+    crate::icons::store_logo(std::path::Path::new(&path)).map(crate::icons::IconSource::Image)
+}
+
 /// Çatı ve kaynak paketleri ile sistem imzalı (kaldırılamaz) paketler gösterilmez.
 /// "Stub" işareti gizleme nedeni değildir: Windows'la gelen Haberler, To Do gibi uygulamalar böyledir.
 pub fn visible(is_framework: bool, is_resource: bool, system_signed: bool) -> bool {
@@ -54,6 +78,7 @@ fn record(p: &Package) -> Option<AppRecord> {
         uninstall: Uninstall::Store(id.FullName().ok()?.to_string()),
         install_location: p.InstalledPath().ok().map(|s| s.to_string().into()),
         family: Some(family),
+        icon: logo(p),
     })
 }
 

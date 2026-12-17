@@ -2,6 +2,7 @@
 //! (`Explorer\StartupApproved`); Run değeri ve kısayol yerinde kalır.
 use super::{StartupBackend, StartupItem, StartupSource};
 use crate::error::CoreError;
+use crate::icons::IconSource;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_registry::{Key, Type, CURRENT_USER, LOCAL_MACHINE};
@@ -48,8 +49,9 @@ struct Place<'a> {
 }
 
 impl Place<'_> {
-    fn item(&self, name: String, label: String, command: String) -> StartupItem {
+    fn item(&self, name: String, label: String, command: String, icon: Option<IconSource>) -> StartupItem {
         StartupItem {
+            icon,
             id: format!("{}:{name}", self.prefix),
             enabled: enabled(self.root, self.base, self.sub, &name),
             name: label,
@@ -64,7 +66,12 @@ impl Place<'_> {
         let Ok(values) = key.values() else { return vec![] };
         values
             .filter_map(|(name, v)| String::try_from(v).ok().map(|cmd| (name, cmd)))
-            .map(|(name, cmd)| self.item(name.clone(), name, cmd))
+            .map(|(name, cmd)| {
+                // Komuttaki program; ortam değişkeni ve tırnak açılır.
+                let icon = crate::apps::uninstall::split_command(&expand_env(&cmd))
+                    .map(|(path, _)| IconSource::File { path, index: 0 });
+                self.item(name.clone(), name, cmd, icon)
+            })
             .collect()
     }
 
@@ -77,7 +84,8 @@ impl Place<'_> {
             .map(|n| {
                 let label =
                     std::path::Path::new(&n).file_stem().map_or(n.clone(), |s| s.to_string_lossy().into());
-                self.item(n.clone(), label, n)
+                let icon = Some(IconSource::File { path: dir.join(&n), index: 0 });
+                self.item(n.clone(), label, n, icon)
             })
             .collect()
     }
@@ -143,4 +151,15 @@ impl StartupBackend for WinStartup {
             .map_err(|e| CoreError::Io(e.to_string()))?;
         io(key.set_bytes(name, Type::Bytes, &mark(on)))
     }
+}
+
+/// `%Ad%` ortam değişkenlerini açar.
+fn expand_env(s: &str) -> String {
+    let mut out = s.to_owned();
+    if out.contains('%') {
+        for (k, v) in std::env::vars() {
+            out = out.replace(&format!("%{k}%"), &v);
+        }
+    }
+    out
 }

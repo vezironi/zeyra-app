@@ -119,6 +119,7 @@ fn machine_items_are_read_only() {
         source: StartupSource::MachineRegistry,
         enabled: true,
         can_toggle: false,
+        icon: None,
     };
     assert_eq!(t.b.set(&fake, false), Err(CoreError::NotAllowed));
 }

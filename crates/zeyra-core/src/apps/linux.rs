@@ -129,6 +129,20 @@ fn desktop_name(path: &Path) -> Option<String> {
     (app && !yes("NoDisplay") && !yes("Hidden")).then(|| keys.get("Name").cloned()).flatten()
 }
 
+/// `[Desktop Entry]` içindeki `Icon=`; simge temasında aranır.
+fn desktop_icon(path: &Path) -> Option<crate::icons::IconSource> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut inside = false;
+    let name = text.lines().map(str::trim).find_map(|l| {
+        if l.starts_with('[') {
+            inside = l == "[Desktop Entry]";
+            return None;
+        }
+        l.strip_prefix("Icon=").filter(|_| inside).map(str::to_owned)
+    })?;
+    crate::icons::find_named(&name, &crate::icons::icon_roots()).map(crate::icons::IconSource::Image)
+}
+
 fn desktop_files(dir: &Path) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut v: Vec<_> =
@@ -149,6 +163,7 @@ fn record(
         uninstall: Uninstall::Package(packages),
         install_location: None,
         family,
+        icon: None,
     }
 }
 
@@ -195,7 +210,10 @@ impl LinuxApps {
         Some(
             by_package
                 .into_iter()
-                .map(|(pkg, name)| record(kind, format!("{prefix}:{pkg}"), name, vec![pkg], None))
+                .map(|(pkg, name)| {
+                    let icon = files.iter().find(|(_, n)| *n == name).and_then(|(p, _)| desktop_icon(p));
+                    AppRecord { icon, ..record(kind, format!("{prefix}:{pkg}"), name, vec![pkg], None) }
+                })
                 .collect(),
         )
     }
@@ -215,7 +233,16 @@ impl LinuxApps {
             parse_flatpak_list(&out)
                 .into_iter()
                 .map(|(id, name, inst)| {
-                    record(AppKind::Flatpak, format!("flatpak:{inst}:{id}"), name, vec![id.clone()], Some(id))
+                    let icon = crate::icons::find_named(&id, &crate::icons::icon_roots())
+                        .map(crate::icons::IconSource::Image);
+                    let r = record(
+                        AppKind::Flatpak,
+                        format!("flatpak:{inst}:{id}"),
+                        name,
+                        vec![id.clone()],
+                        Some(id),
+                    );
+                    AppRecord { icon, ..r }
                 })
                 .collect(),
         )
@@ -231,7 +258,8 @@ impl LinuxApps {
                         .iter()
                         .find(|p| file_stem(p).is_some_and(|s| s.starts_with(&format!("{n}_"))))?;
                     let name = desktop_name(file).unwrap_or_else(|| n.clone());
-                    Some(record(AppKind::Snap, format!("snap:{n}"), name, vec![n.clone()], Some(n)))
+                    let r = record(AppKind::Snap, format!("snap:{n}"), name, vec![n.clone()], Some(n));
+                    Some(AppRecord { icon: desktop_icon(file), ..r })
                 })
                 .collect(),
         )

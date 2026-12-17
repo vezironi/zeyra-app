@@ -98,8 +98,28 @@ impl App {
         sys.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
-            ProcessRefreshKind::nothing().with_memory().with_cpu(),
+            ProcessRefreshKind::nothing()
+                .with_memory()
+                .with_cpu()
+                .with_exe(sysinfo::UpdateKind::OnlyIfNotSet),
         );
+        // Her program için en çok bellek kullanan sürecin dosyası; simgesi buradan okunur.
+        let mut exes: std::collections::HashMap<String, (u64, std::path::PathBuf)> =
+            std::collections::HashMap::new();
+        for p in sys.processes().values() {
+            let name = p.name().to_string_lossy();
+            let key = name
+                .strip_suffix(".exe")
+                .or_else(|| name.strip_suffix(".EXE"))
+                .unwrap_or(&name)
+                .to_lowercase();
+            if let Some(exe) = p.exe().filter(|e| e.is_absolute()) {
+                let e = exes.entry(key).or_insert((0, exe.to_owned()));
+                if p.memory() >= e.0 {
+                    *e = (p.memory(), exe.to_owned());
+                }
+            }
+        }
         let samples = sys
             .processes()
             .values()
@@ -109,11 +129,19 @@ impl App {
                 cpu: p.cpu_usage(),
             })
             .collect();
+        let programs = group(samples, sys.cpus().len(), cpu_known);
+        *lock(&self.process_icons) = programs
+            .iter()
+            .filter_map(|p| {
+                let (_, exe) = exes.get(&p.name.to_lowercase())?;
+                Some((p.name.clone(), crate::icons::IconSource::File { path: exe.clone(), index: 0 }))
+            })
+            .collect();
         Health {
             memory_total: sys.total_memory(),
             memory_used: sys.used_memory(),
             cpu: cpu_known.then(|| sys.global_cpu_usage().clamp(0.0, 100.0)),
-            programs: group(samples, sys.cpus().len(), cpu_known),
+            programs,
             task_manager: task_manager().is_some(),
         }
     }
