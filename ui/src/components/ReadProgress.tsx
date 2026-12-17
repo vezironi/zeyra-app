@@ -5,16 +5,23 @@ import { LangContext, useI18n } from "../i18n";
 
 export type Progress = { files: number; bytes: number; used: number };
 
-/** `since` (Unix saniyesi) sonrası bitenler tam, sürenler okunduğu kadar sayılır; önceki
- *  ölçümler bu okumanın parçası değildir. `used`: bütün disklerin dolu alanı. */
-export function readProgress(disks: DiskView[], usage: Record<string, DiskUsage>, since: number): Progress {
+/** `since` (Unix saniyesi) sonrası bitenler tam, sürenler okunduğu kadar sayılır. `used`: bu okumada
+ *  gezilecek disklerin dolu alanı. `skipFrom`–`since` arasında bitmiş disklerin dizini zaten vardır;
+ *  bu okuma onları atlar, paydaya da girmezler. */
+export function readProgress(
+  disks: DiskView[],
+  usage: Record<string, DiskUsage>,
+  since: number,
+  skipFrom = since,
+): Progress {
   let files = 0;
   let bytes = 0;
   let used = 0;
   for (const d of disks) {
     const full = d.totalBytes - d.freeBytes;
-    used += full;
     const u = usage[d.mount];
+    if (u?.finished && u.measuredAt >= skipFrom && u.measuredAt < since) continue;
+    used += full;
     if (!u) continue;
     if (!u.finished) {
       files += u.files;

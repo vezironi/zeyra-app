@@ -94,9 +94,12 @@ export function Apps(props: { onLeftovers?: (count: number) => void } = {}) {
     started.current = Date.now();
     setNow(started.current);
     setFlow({ at: "running", app });
+    const token = waiting.current;
     try {
       await api.uninstall(app.id);
-      void check(app, 0);
+      // Kaldırıcı açıkken bekleme bırakıldıysa denetim başlamaz.
+      if (token !== waiting.current) return;
+      void check(app, 0, token);
     } catch (e) {
       setFlow({ at: "idle" });
       setError(t.error(toCoreError(e)));

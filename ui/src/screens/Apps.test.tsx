@@ -182,3 +182,16 @@ test("beklerken geçen süre görünür ve bekleme bırakılabilir", async () =>
   expect(screen.getByRole("button", { name: "Yeniden kontrol et" })).toBeInTheDocument();
   expect(screen.queryByText("0:52")).toBeNull();
 });
+
+test("kaldırıcı açıkken bekleme bırakılırsa kaldırıcı kapanınca denetim başlamaz", async () => {
+  const m = mockApi();
+  await go(m);
+  let closed!: () => void;
+  m.uninstall.mockImplementation(() => new Promise<void>((r) => (closed = r)));
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Beklemeyi bırak" }));
+  await act(async () => closed());
+  expect(m.stillInstalled).not.toHaveBeenCalled();
+  expect(screen.getByText("Deneme hâlâ kurulu görünüyor.")).toBeInTheDocument();
+});

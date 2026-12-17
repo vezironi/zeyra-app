@@ -9,6 +9,9 @@ type Duplicates = { at: "none" | "ready" } | { at: "searching"; done: number; to
 export function useFiles(enabled: boolean, d?: DisksState) {
   /** Son okumanın başladığı an (Unix saniyesi); ondan önceki ölçümler ilerlemeye girmez. */
   const [since, setSince] = useState(() => Math.floor(Date.now() / 1000));
+  /** Bu oturumda bu andan sonra ölçülen disklerin dizini bellektedir; zorlanmayan okuma onları atlar. */
+  const [opened] = useState(() => Math.floor(Date.now() / 1000));
+  const [forced, setForced] = useState(false);
   const [index, setIndex] = useState<"none" | "reading" | "ready">("none");
   /** Her yeni dizinde artar; ekranlar listelerini buna göre yeniler. */
   const [version, setVersion] = useState(0);
@@ -32,6 +35,7 @@ export function useFiles(enabled: boolean, d?: DisksState) {
     if (asked.current && !force) return;
     asked.current = true;
     setSince(Math.floor(Date.now() / 1000));
+    setForced(force);
     setIndex("reading");
     setDuplicates({ at: "none" });
     void api.buildIndex(force);
@@ -42,7 +46,7 @@ export function useFiles(enabled: boolean, d?: DisksState) {
     void api.findDuplicates();
   }, []);
 
-  const progress = readProgress(d?.disks ?? [], d?.usage ?? {}, since);
+  const progress = readProgress(d?.disks ?? [], d?.usage ?? {}, since, forced ? since : opened);
   return { index, version, read, duplicates, search, progress };
 }
 

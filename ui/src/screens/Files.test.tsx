@@ -282,3 +282,41 @@ test("diskler okunurken ilerleme görünür", async () => {
   expect(bar).toHaveAttribute("aria-valuenow", "39");
   expect(screen.getByText("128.400 dosya · 212,0 GB okundu")).toBeInTheDocument();
 });
+
+test("sayfadan geri alınınca bildirimdeki Geri al da kalkar", async () => {
+  const m = mockFiles();
+  m.largeFiles.mockResolvedValue({ scanId: "L", files: [file("film.mkv")] });
+  m.clean.mockResolvedValue(moved("film.mkv"));
+  m.restore.mockResolvedValue([{ record: 1, displayPath: "x", outcome: { kind: "restored" } }]);
+  const user = await go("Büyük Dosyalar");
+  await m.indexDone();
+  await user.click(await screen.findByRole("checkbox", { name: "film.mkv" }));
+  await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+  await screen.findByRole("dialog");
+  await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
+  await screen.findByRole("status", { name: "Bildirim" });
+  await user.click(screen.getByRole("button", { name: "Geri al" }));
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Bildirim" })).toBeNull());
+  expect(m.restore).toHaveBeenCalledTimes(1);
+});
+
+test("bildirimden geri alma tam olmazsa sayfadaki Geri al kalır", async () => {
+  const m = mockFiles();
+  m.largeFiles.mockResolvedValue({ scanId: "L", files: [file("film.mkv")] });
+  m.clean.mockResolvedValue(moved("film.mkv"));
+  m.restore.mockResolvedValue([{ record: 1, displayPath: "x", outcome: { kind: "collision" } }]);
+  m.listHistory.mockResolvedValue([
+    { id: 5, startedAt: 1, finishedAt: 1, records: [{ state: "trashed" }] } as never,
+  ]);
+  const user = await go("Büyük Dosyalar");
+  await m.indexDone();
+  await user.click(await screen.findByRole("checkbox", { name: "film.mkv" }));
+  await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+  await screen.findByRole("dialog");
+  await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
+  const toast = await screen.findByRole("status", { name: "Bildirim" });
+  await user.click(within(toast).getByRole("button", { name: "Taşımayı geri al" }));
+  expect(await within(toast).findByText("Bir kısmı geri yüklenemedi")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Geri al" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "1,0 GB çöpe taşındı" })).toBeInTheDocument();
+});

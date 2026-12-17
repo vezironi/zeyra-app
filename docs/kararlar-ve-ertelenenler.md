@@ -155,3 +155,20 @@ Ertelenenler (küçük):
 - İpucu yalnızca fareyle açılır (lejant aynı bilgiyi verir); Ayarlar etiketleri denetimlere bağlı değil (denetimlerin kendi etiketi var).
 - Açılışta tarama kapalıyken özet, dizin bitse de temizlik taraması olmadan dolmuyor.
 - `windows_self_startup_roundtrip` testi bir assert başarısız olursa `HKCU\Software\ZeyraTest-*` anahtarını geride bırakır.
+
+## UX Paket A incelemesi (2026-12-17)
+
+Düzeltilenler: sayfadan geri alınınca bildirimdeki Geri al kapanıyor; bildirimden geri alma yarım kalırsa sayfadaki Geri al yerinde kalıyor; kaldırıcı açıkken "Beklemeyi bırak" artık işe yarıyor; disk okuma çubuğu bu okumada atlanan diskleri paydaya katmıyor.
+
+Ertelenenler (küçük):
+- "Yeniden kontrol et" sonrası geçen süre sıfırlanmıyor.
+- Ayarlar sıfırlanıp karşılama yeniden görülünce hatırlanan ekran açılıyor (Ana Sayfa yerine).
+- Uygulamalar'dan kalıntı taşınınca Ana Sayfa uyarısı ve Akıllı Bakım satırı bakım özeti yenilenene kadar eski sayıyı gösteriyor.
+- Bildirimin Esc'i, bir pencereyi Esc ile kapatırken de bildirimi kapatıyor.
+- Klavyeyle odaklanan düğme kaybolursa bildirim kendiliğinden kapanmayabilir.
+- Bildirim ve "Kaydedildi" metinle birlikte eklendiği için ekran okuyucu her zaman duyurmayabilir.
+- Açılışta tarama açıkken Ana Sayfa'daki "Henüz taranmadı" kartı bir an görünüp kayboluyor.
+- Kalıntı araması her açılışta yapılıyor (yalnızca okur).
+- Sidebar ile useShortcuts arasında döngüsel içe aktarma.
+- Disk açıklamasındaki odaklanabilir öğelerin rolü yok.
+- Pencere durumu "görünür" bilgisini de saklıyor; Paket B'deki tepsi işinden önce bu bayrak dışarıda bırakılmalı.

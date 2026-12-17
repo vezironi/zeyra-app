@@ -24,3 +24,14 @@ test("çubuk en çok %99 gösterir ve metni yazar", () => {
   expect(bar).toHaveAttribute("aria-valuenow", "99");
   expect(screen.getByText("128.400 dosya · 600,0 GB okundu")).toBeInTheDocument();
 });
+
+test("bu oturumda okunmuş ve bu okumada atlanan disk paydaya girmez", () => {
+  // C: açılışta (opened=50) ölçüldü ve dizini var; okuma 100'de başladı, yalnızca D: okunuyor.
+  const usage = {
+    "C:\\": { mount: "C:\\", finished: true, measuredAt: 60, files: 9, parts: [] },
+    "D:\\": { mount: "D:\\", finished: false, measuredAt: 0, files: 5, parts: [{ kind: "apps" as const, bytes: 125 * GB }] },
+  };
+  expect(readProgress(disks, usage, 100, 50)).toEqual({ files: 5, bytes: 125 * GB, used: 250 * GB });
+  // Önceki açılıştan kalan ölçüm (opened öncesi) yeniden okunacaktır; paydada kalır.
+  expect(readProgress(disks, { ...usage, "C:\\": { ...usage["C:\\"], measuredAt: 10 } }, 100, 50).used).toBe(550 * GB);
+});

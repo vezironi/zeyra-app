@@ -6,11 +6,13 @@ import { toCoreError, useI18n } from "../i18n";
 
 export type ToastApi = {
   /** Çöpe taşıma bitti; en az bir öğe taşındıysa geri al bildirimi çıkar. */
-  moved(report: CleanReport, onUndone: () => void): void;
+  moved(report: CleanReport, onUndone: (complete: boolean) => void): void;
+  /** İşlem başka yerden geri alındı ya da kalıcı silindi; bildirimi o işlem içinse kapatır. */
+  dismiss(op: number): void;
 };
 
 /** Sağlayıcı yoksa bildirim çıkmaz (tek başına ekran testleri). */
-export const ToastContext = createContext<ToastApi>({ moved() {} });
+export const ToastContext = createContext<ToastApi>({ moved() {}, dismiss() {} });
 
 const SHOW_MS = 8000;
 
@@ -20,7 +22,7 @@ type Shown = {
   op: number;
   bytes: number;
   count: number;
-  onUndone: () => void;
+  onUndone: (complete: boolean) => void;
   at: "moved" | "undoing" | "undone" | "partial" | "failed";
   error?: string;
 };
@@ -30,13 +32,14 @@ export function useToastHost(onHistory: () => void) {
   const [shown, setShown] = useState<Shown | null>(null);
   const keys = useRef(0);
 
-  const moved = useCallback((report: CleanReport, onUndone: () => void) => {
+  const moved = useCallback((report: CleanReport, onUndone: (complete: boolean) => void) => {
     const count = report.results.filter((r) => r.outcome.status === "trashed").length;
     if (count === 0) return;
     setShown({ key: ++keys.current, op: report.op, bytes: report.trashedBytes, count, onUndone, at: "moved" });
   }, []);
 
-  const toast = useMemo<ToastApi>(() => ({ moved }), [moved]);
+  const dismiss = useCallback((op: number) => setShown((s) => (s?.op === op && s.at !== "undoing" ? null : s)), []);
+  const toast = useMemo<ToastApi>(() => ({ moved, dismiss }), [moved, dismiss]);
   const view = shown && (
     <ToastView key={shown.key} shown={shown} set={setShown} onHistory={onHistory} />
   );
@@ -69,14 +72,15 @@ function ToastView(props: {
 
   async function undo() {
     update({ at: "undoing" });
+    let ok = false;
     try {
       const results = await api.restore(shown.op, "skip");
-      const ok = results.every((r) => r.outcome.kind === "restored" || r.outcome.kind === "restoredPartly");
+      ok = results.every((r) => r.outcome.kind === "restored" || r.outcome.kind === "restoredPartly");
       update({ at: ok ? "undone" : "partial" });
     } catch (e) {
       update({ at: "failed", error: t.error(toCoreError(e)) });
     } finally {
-      shown.onUndone();
+      shown.onUndone(ok);
     }
   }
 
