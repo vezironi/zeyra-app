@@ -85,5 +85,5 @@ pub fn default_sources() -> Vec<Box<dyn AppSource>> {
     #[cfg(windows)]
     return vec![Box::new(windows::RegistryApps::current()), Box::new(store::StoreApps)];
     #[cfg(not(windows))]
-    return vec![Box::new(linux::LinuxApps::current())];
+    return linux::parts(linux::LinuxApps::current());
 }

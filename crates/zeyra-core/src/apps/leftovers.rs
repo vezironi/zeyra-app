@@ -13,6 +13,17 @@ use ts_rs::TS;
 const COMMON: [&str; 8] =
     ["microsoft", "google", "mozilla", "packages", "programs", "common files", "temp", "cache"];
 
+/// Kullanıcının kendi dosyalarını tuttuğu klasörler; içlerindeki "kurulum klasörü" kalıntı sayılmaz.
+fn personal_folders(home: &Path) -> Vec<PathBuf> {
+    let english = ["Documents", "Desktop", "Downloads", "Pictures", "Music", "Videos", "OneDrive"];
+    let mut out: Vec<PathBuf> = english.iter().map(|n| home.join(n)).collect();
+    // Linux'ta yerelleştirilmiş adlar (ör. Belgeler) ve Windows'ta taşınmış klasörler.
+    for d in [dirs::document_dir(), dirs::desktop_dir(), dirs::download_dir(), dirs::picture_dir()] {
+        out.extend(d.and_then(|d| dunce::canonicalize(d).ok()).filter(|d| d.starts_with(home)));
+    }
+    out
+}
+
 pub struct LeftoverDirs {
     /// Windows: Roaming, Local, Local\Programs. Linux: ~/.config, ~/.local/share, ~/.cache.
     pub roots: Vec<PathBuf>,
@@ -97,7 +108,10 @@ pub fn candidates(app: &Removed, dirs: &LeftoverDirs) -> Vec<PathBuf> {
     if let Some(loc) = &app.install_location {
         let real = dunce::canonicalize(loc).ok();
         let home = dunce::canonicalize(&dirs.home).unwrap_or_else(|_| dirs.home.clone());
-        if let Some(real) = real.filter(|r| r.is_dir() && r.starts_with(&home) && *r != home) {
+        let personal = personal_folders(&home);
+        if let Some(real) = real.filter(|r| {
+            r.is_dir() && r.starts_with(&home) && *r != home && !personal.iter().any(|p| r.starts_with(p))
+        }) {
             out.push(real);
         }
     }

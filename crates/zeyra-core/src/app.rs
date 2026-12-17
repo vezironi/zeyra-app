@@ -45,6 +45,8 @@ pub struct App {
     pub(crate) app_listing: Mutex<Vec<(usize, crate::apps::AppRecord)>>,
     /// Kaldırıcısı başlatılmış ve gidip gitmediği henüz anlaşılmamış uygulamalar (kaynak numarasıyla).
     pub(crate) pending_uninstalls: Mutex<Vec<(usize, crate::apps::AppRecord)>>,
+    /// Kaldırıcısı şu an açık olan uygulamanın adı; ikinci bir kaldırıcı aynı anda açılmaz.
+    pub(crate) uninstalling: Mutex<Option<String>>,
     pub(crate) launcher: Box<dyn crate::apps::uninstall::Launcher>,
     pub(crate) runner: Box<dyn crate::apps::linux::Runner>,
     pub(crate) removed_path: PathBuf,
@@ -215,6 +217,7 @@ impl App {
             app_sources: crate::apps::default_sources(),
             app_listing: Mutex::default(),
             pending_uninstalls: Mutex::default(),
+            uninstalling: Mutex::default(),
             launcher: Box::new(crate::apps::uninstall::SystemLauncher),
             runner: Box::new(crate::apps::linux::SystemRunner),
             removed_path: data_dir.join("removed-apps.json"),

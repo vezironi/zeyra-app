@@ -195,3 +195,18 @@ test("kaldırıcı açıkken bekleme bırakılırsa kaldırıcı kapanınca dene
   expect(m.stillInstalled).not.toHaveBeenCalled();
   expect(screen.getByText("Deneme hâlâ kurulu görünüyor.")).toBeInTheDocument();
 });
+
+test("ekran kapanırken süren denetim yeni yoklama başlatmaz", async () => {
+  const m = mockApi();
+  await go(m);
+  let answer!: (still: boolean) => void;
+  m.stillInstalled.mockImplementation(() => new Promise((r) => (answer = r)));
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" }));
+  await waitFor(() => expect(m.stillInstalled).toHaveBeenCalledTimes(1));
+  fireEvent.click(nav(/^Geçmiş/));
+  vi.useFakeTimers();
+  await act(async () => answer(true));
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(m.stillInstalled).toHaveBeenCalledTimes(1);
+});

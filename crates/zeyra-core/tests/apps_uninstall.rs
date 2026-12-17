@@ -250,3 +250,60 @@ fn gone_while_screen_was_closed_is_remembered() {
     assert!(a.apps().is_empty());
     assert_eq!(a.removed_apps().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["hkcu:d"]);
 }
+
+/// İlk kaldırıcı test bırakana kadar açık kalır; sonrakiler hemen kapanır (kilitlenmesin).
+#[derive(Clone)]
+struct Slow(
+    Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+    Arc<std::sync::Barrier>,
+    Arc<std::sync::atomic::AtomicBool>,
+);
+impl Launcher for Slow {
+    fn run(&self, _: &Path, _: Args) -> Result<(), CoreError> {
+        if !self.2.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            self.1.wait();
+            let _ = self.0.lock().unwrap().recv();
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn second_uninstall_waits_for_the_first() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let started = Arc::new(std::sync::Barrier::new(2));
+    #[cfg(windows)]
+    let (kind, how) = (AppKind::Desktop, Uninstall::Command(r"C:\d\u.exe".into()));
+    #[cfg(not(windows))]
+    let (kind, how) = (AppKind::Apt, Uninstall::Package(vec!["d".into()]));
+    let mut second = record("hkcu:e", kind, how.clone());
+    second.entry.name = "E".into();
+    let a = Arc::new(
+        app(tmp.path())
+            .with_apps(vec![Box::new(Fixed(vec![record("hkcu:d", kind, how), second]))])
+            .with_launcher(Box::new(Slow(Arc::new(Mutex::new(rx)), started.clone(), Arc::default())))
+            .with_runner(Box::new(Clear)),
+    );
+    a.apps();
+    let first = std::thread::spawn({
+        let a = a.clone();
+        move || a.uninstall("hkcu:d")
+    });
+    started.wait();
+    assert_eq!(a.uninstall("hkcu:e"), Err(CoreError::Busy("Deneme".into())), "ikinci kaldırıcı açılmaz");
+    tx.send(()).unwrap();
+    assert_eq!(first.join().unwrap(), Ok(()));
+}
+
+#[cfg(windows)]
+#[test]
+fn folder_name_with_exe_does_not_fool_unquoted_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("araç.exe kurulum");
+    std::fs::create_dir_all(&dir).unwrap();
+    let u = dir.join("unins000.exe");
+    std::fs::write(&u, "x").unwrap();
+    let line = format!("{} /SILENT", u.display());
+    assert_eq!(split_command(&line), Some((u, "/SILENT".into())));
+}

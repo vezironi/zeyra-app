@@ -393,6 +393,8 @@ export const en: Dict = {
         return "It contains files that exist only in the cloud. Moving them could download them, so it was left alone.";
       case "blocked":
         return `${e.detail} is an essential system package; it cannot be removed.`;
+      case "busy":
+        return `Wait for the ${e.detail} uninstaller to finish first.`;
       case "itemChanged":
         return "The item changed; the list was refreshed.";
       case "cancelled":

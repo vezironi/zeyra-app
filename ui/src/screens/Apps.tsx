@@ -59,7 +59,11 @@ export function Apps(props: { onLeftovers?: (count: number) => void } = {}) {
   useEffect(() => {
     void loadApps();
     void loadLeft();
-    return () => clearTimeout(timer.current);
+    return () => {
+      clearTimeout(timer.current);
+      // Süren denetimin geç gelen yanıtı yeni bir yoklama başlatmasın.
+      waiting.current += 1;
+    };
   }, [loadApps, loadLeft]);
   const moving = useMoving(() => void loadLeft());
 

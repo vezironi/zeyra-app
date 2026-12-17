@@ -405,6 +405,8 @@ export const tr = {
         return "İçinde yalnızca bulutta duran dosyalar var. Taşımak onları indirebileceği için dokunulmadı.";
       case "blocked":
         return `${e.detail} sistemin temel parçası; kaldırılamaz.`;
+      case "busy":
+        return `Önce ${e.detail} kaldırıcısının bitmesini bekle.`;
       case "itemChanged":
         return "Öğe değişmiş, liste yenilendi.";
       case "cancelled":
