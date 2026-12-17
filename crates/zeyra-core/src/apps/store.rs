@@ -58,15 +58,13 @@ fn record(p: &Package) -> Option<AppRecord> {
 }
 
 impl AppSource for StoreApps {
-    fn list(&self) -> Vec<AppRecord> {
-        let Ok(found) = PackageManager::new().and_then(|m| m.FindPackagesByUserSecurityId(&HSTRING::new()))
-        else {
-            return vec![];
-        };
+    fn list(&self) -> Option<Vec<AppRecord>> {
+        let found =
+            PackageManager::new().and_then(|m| m.FindPackagesByUserSecurityId(&HSTRING::new())).ok()?;
         let mut out: Vec<_> = found.into_iter().filter_map(|p| record(&p)).collect();
         out.sort_by(|a, b| a.entry.id.cmp(&b.entry.id));
         out.dedup_by(|a, b| a.entry.id == b.entry.id);
-        out
+        Some(out)
     }
 }
 

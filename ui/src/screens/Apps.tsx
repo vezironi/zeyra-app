@@ -14,6 +14,8 @@ import { toggled } from "./LargeFiles";
 /** Kaldırıcı kapandıktan sonra kaydın gitmesi için: 2 sn'de bir, en çok 2 dakika. */
 const EVERY_MS = 2000;
 const TRIES = 60;
+/** Kayıt gittikten sonra kaldırıcı dosyaları silmeyi sürdürebilir; kalıntılar biraz sonra aranır. */
+const SETTLE_MS = 3000;
 
 type Flow =
   | { at: "idle" }
@@ -53,7 +55,7 @@ export function Apps() {
       if (!still) {
         setFlow({ at: "gone", app });
         void loadApps();
-        void loadLeft();
+        timer.current = setTimeout(() => void loadLeft(), SETTLE_MS);
       } else if (tries + 1 >= TRIES) {
         setFlow({ at: "still", app });
       } else {

@@ -62,7 +62,8 @@ pub struct AppRecord {
 }
 
 pub trait AppSource: Send + Sync {
-    fn list(&self) -> Vec<AppRecord>;
+    /// Okunamadıysa `None`: bu, uygulamaların gittiği anlamına gelmez.
+    fn list(&self) -> Option<Vec<AppRecord>>;
 }
 
 /// Zeyra ile kaldırılan uygulama; kalıntıları bununla aranır.

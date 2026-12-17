@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AppEntry } from "../bindings/AppEntry";
 import { GB, item, mockApi, open, summaryOf } from "../test-app";
 
@@ -85,8 +85,8 @@ test("uygulama gidene kadar bekler, sonra seçilmemiş kalıntıları gösterir"
   await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" }));
   expect(m.uninstall).toHaveBeenCalledWith("hkcu:a");
   expect(await screen.findByText("Deneme kaldırıldı.", {}, { timeout: 4000 })).toBeInTheDocument();
-  expect(screen.getByRole("checkbox", { name: /C:\\AppData\\Deneme/ })).not.toBeChecked();
-});
+  expect(await screen.findByRole("checkbox", { name: /C:\\AppData\\Deneme/ }, { timeout: 5000 })).not.toBeChecked();
+}, 10_000);
 
 test("iki dakika sonra hâlâ kuruluysa yeniden kontrol önerir", async () => {
   const m = mockApi();
@@ -115,3 +115,15 @@ test("Akıllı Bakım kalıntıları gösterir ve Uygulamalar'a götürür", asy
   await user.click(row);
   expect(screen.getByRole("heading", { level: 1, name: "Uygulamalar" })).toBeInTheDocument();
 });
+
+test("kalıntılar, kaldırıcı dosyalarını silmeyi bitirsin diye biraz sonra aranır", async () => {
+  const m = mockApi();
+  const { user } = await go(m);
+  await user.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" }));
+  await screen.findByText("Deneme kaldırıldı.");
+  const before = m.leftovers.mock.calls.length;
+  await new Promise((r) => setTimeout(r, 500));
+  expect(m.leftovers.mock.calls.length).toBe(before);
+  await waitFor(() => expect(m.leftovers.mock.calls.length).toBe(before + 1), { timeout: 4000 });
+}, 10_000);

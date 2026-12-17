@@ -153,7 +153,7 @@ fn record(
 }
 
 impl LinuxApps {
-    fn system_packages(&self) -> Vec<AppRecord> {
+    fn system_packages(&self) -> Option<Vec<AppRecord>> {
         let files: Vec<(PathBuf, String)> = self
             .desktop_dirs
             .iter()
@@ -161,7 +161,7 @@ impl LinuxApps {
             .filter_map(|p| desktop_name(&p).map(|n| (p, n)))
             .collect();
         if files.is_empty() {
-            return vec![];
+            return Some(vec![]);
         }
         let paths: Vec<String> = files.iter().map(|(p, _)| p.display().to_string()).collect();
         let args = |first: &[&'static str]| -> Vec<String> {
@@ -174,7 +174,7 @@ impl LinuxApps {
         let (kind, owners): (AppKind, Vec<(String, PathBuf)>) = match call(DPKG, args(&["-S"])) {
             Some(out) => (AppKind::Apt, parse_dpkg_search(&out)),
             None => {
-                let out = call(RPM, args(&["-qf", "--qf", "%{NAME}\n"])).unwrap_or_default();
+                let out = call(RPM, args(&["-qf", "--qf", "%{NAME}\n"]))?;
                 let names = out.lines().map(str::trim);
                 let owned = files
                     .iter()
@@ -192,33 +192,49 @@ impl LinuxApps {
                 by_package.entry(pkg).or_insert_with(|| name.clone());
             }
         }
-        by_package
-            .into_iter()
-            .map(|(pkg, name)| record(kind, format!("{prefix}:{pkg}"), name, vec![pkg], None))
-            .collect()
+        Some(
+            by_package
+                .into_iter()
+                .map(|(pkg, name)| record(kind, format!("{prefix}:{pkg}"), name, vec![pkg], None))
+                .collect(),
+        )
     }
 
-    fn flatpaks(&self) -> Vec<AppRecord> {
-        let out = self.runner.run(FLATPAK, &["list", "--app", "--columns=application,name,installation"]);
-        parse_flatpak_list(&out.unwrap_or_default())
-            .into_iter()
-            .map(|(id, name, inst)| {
-                record(AppKind::Flatpak, format!("flatpak:{inst}:{id}"), name, vec![id.clone()], Some(id))
-            })
-            .collect()
+    /// Program kurulu değilse boş çıktı; kurulu ama çalışmadıysa `None`.
+    fn optional(&self, program: &str, args: &[&str]) -> Option<String> {
+        match self.runner.run(program, args) {
+            Some(out) => Some(out),
+            None if Path::new(program).exists() => None,
+            None => Some(String::new()),
+        }
     }
 
-    fn snaps(&self) -> Vec<AppRecord> {
+    fn flatpaks(&self) -> Option<Vec<AppRecord>> {
+        let out = self.optional(FLATPAK, &["list", "--app", "--columns=application,name,installation"])?;
+        Some(
+            parse_flatpak_list(&out)
+                .into_iter()
+                .map(|(id, name, inst)| {
+                    record(AppKind::Flatpak, format!("flatpak:{inst}:{id}"), name, vec![id.clone()], Some(id))
+                })
+                .collect(),
+        )
+    }
+
+    fn snaps(&self) -> Option<Vec<AppRecord>> {
         let desktop = desktop_files(Path::new(SNAP_DESKTOP));
-        parse_snap_list(&self.runner.run(SNAP, &["list"]).unwrap_or_default())
-            .into_iter()
-            .filter_map(|n| {
-                let file =
-                    desktop.iter().find(|p| file_stem(p).is_some_and(|s| s.starts_with(&format!("{n}_"))))?;
-                let name = desktop_name(file).unwrap_or_else(|| n.clone());
-                Some(record(AppKind::Snap, format!("snap:{n}"), name, vec![n.clone()], Some(n)))
-            })
-            .collect()
+        Some(
+            parse_snap_list(&self.optional(SNAP, &["list"])?)
+                .into_iter()
+                .filter_map(|n| {
+                    let file = desktop
+                        .iter()
+                        .find(|p| file_stem(p).is_some_and(|s| s.starts_with(&format!("{n}_"))))?;
+                    let name = desktop_name(file).unwrap_or_else(|| n.clone());
+                    Some(record(AppKind::Snap, format!("snap:{n}"), name, vec![n.clone()], Some(n)))
+                })
+                .collect(),
+        )
     }
 }
 
@@ -227,11 +243,11 @@ fn file_stem(p: &Path) -> Option<String> {
 }
 
 impl AppSource for LinuxApps {
-    fn list(&self) -> Vec<AppRecord> {
-        let mut out = self.system_packages();
-        out.extend(self.flatpaks());
-        out.extend(self.snaps());
-        out
+    fn list(&self) -> Option<Vec<AppRecord>> {
+        let mut out = self.system_packages()?;
+        out.extend(self.flatpaks()?);
+        out.extend(self.snaps()?);
+        Some(out)
     }
 }
 
@@ -261,7 +277,7 @@ pub fn plan_removal(runner: &dyn Runner, app: &AppRecord) -> Result<RemovalPlan,
         AppKind::Apt => {
             let args: Vec<&str> = ["-s", "remove"].into_iter().chain(refs.iter().copied()).collect();
             let removes = parse_apt_simulate(&runner.run(APT_GET, &args).ok_or_else(none)?);
-            let q: Vec<&str> = ["-W", "-f", "${Package} ${Essential} ${Priority}\n"]
+            let q: Vec<&str> = ["-W", "-f", "${Package}\t${Essential}\t${Priority}\n"]
                 .into_iter()
                 .chain(removes.iter().map(String::as_str))
                 .collect();
@@ -270,10 +286,12 @@ pub fn plan_removal(runner: &dyn Runner, app: &AppRecord) -> Result<RemovalPlan,
             } else {
                 runner.run(DPKG_QUERY, &q).unwrap_or_default()
             };
+            // Alanı olmayan pakette dpkg boş yazar; bu yüzden sekmeyle bölünür.
             let blocked_by = info.lines().find_map(|l| {
-                let f: Vec<_> = l.split_whitespace().collect();
-                let base = matches!(f.as_slice(), [_, "yes", ..] | [_, _, "required" | "important"]);
-                base.then(|| f[0].to_owned())
+                let f: Vec<&str> = l.split('\t').map(str::trim).collect();
+                let essential = f.get(1).is_some_and(|e| *e == "yes");
+                let priority = f.get(2).is_some_and(|p| matches!(*p, "required" | "important"));
+                (essential || priority).then(|| f[0].to_owned())
             });
             RemovalPlan { removes, blocked_by }
         }

@@ -46,7 +46,7 @@ fn lists_visible_entries() {
         ],
         &[("EstimatedSize", 2048)],
     );
-    let list = apps.list();
+    let list = apps.list().unwrap();
     let r = find(&list, "hkcu:Deneme").expect("listelenir");
     assert_eq!(r.entry.name, "Deneme Uygulaması");
     assert_eq!(r.entry.publisher, "Zeyra");
@@ -66,7 +66,7 @@ fn hides_components_updates_and_broken() {
     add(&k, "Duzeltme", &[("DisplayName", "Düzeltme"), u, ("ReleaseType", "Hotfix")], &[]);
     add(&k, "Adsiz", &[u], &[]);
     add(&k, "Kaldiricisiz", &[("DisplayName", "Kaldırıcısız")], &[]);
-    assert!(apps.list().is_empty());
+    assert!(apps.list().unwrap().is_empty());
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn msi_entry_uses_product_code() {
         &[("DisplayName", "Msi"), ("UninstallString", &format!("MsiExec.exe /I{code}"))],
         &[("WindowsInstaller", 1)],
     );
-    let list = apps.list();
+    let list = apps.list().unwrap();
     let r = find(&list, &format!("hkcu:{code}")).unwrap();
     assert!(matches!(&r.uninstall, Uninstall::Msi(c) if c == code));
 }
@@ -88,5 +88,5 @@ fn msi_entry_uses_product_code() {
 fn bad_date_is_none() {
     let (k, apps) = setup();
     add(&k, "T", &[("DisplayName", "T"), ("UninstallString", "C:\\t.exe"), ("InstallDate", "2025-13")], &[]);
-    assert_eq!(find(&apps.list(), "hkcu:T").unwrap().entry.installed, None);
+    assert_eq!(find(&apps.list().unwrap(), "hkcu:T").unwrap().entry.installed, None);
 }

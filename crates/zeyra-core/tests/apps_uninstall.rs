@@ -16,8 +16,17 @@ fn app(dir: &Path) -> App {
 
 struct Fixed(Vec<AppRecord>);
 impl AppSource for Fixed {
-    fn list(&self) -> Vec<AppRecord> {
-        self.0.clone()
+    fn list(&self) -> Option<Vec<AppRecord>> {
+        Some(self.0.clone())
+    }
+}
+
+/// Testin değiştirebildiği kaynak; `None` okunamayan listeyi temsil eder.
+#[derive(Clone)]
+struct Shared(Arc<Mutex<Option<Vec<AppRecord>>>>);
+impl AppSource for Shared {
+    fn list(&self) -> Option<Vec<AppRecord>> {
+        self.0.lock().unwrap().clone()
     }
 }
 
@@ -90,7 +99,7 @@ impl Runner for Plan {
     fn run(&self, program: &str, _: &[&str]) -> Option<String> {
         Some(match program.rsplit('/').next().unwrap() {
             "apt-get" => "Remv a [1]\nRemv b [2]\n".into(),
-            "dpkg-query" => "a no optional\nb yes required\n".into(),
+            "dpkg-query" => "a\t\toptional\nb\tyes\trequired\n".into(),
             _ => String::new(),
         })
     }
@@ -164,4 +173,58 @@ mod real {
         assert!(a.still_installed("hkcu:Deneme"));
         assert!(!tmp.path().join("veri/removed-apps.json").exists());
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn relative_program_must_be_a_plain_system32_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let real = dunce::canonicalize(tmp.path()).unwrap();
+    std::fs::write(real.join("x.exe"), "").unwrap();
+    // Dosyaya System32'den `..` ile ve sürücü kökünden giden yollar; ikisi de var olan bir dosyayı gösterir.
+    let rest = real.join("x.exe").to_string_lossy()[3..].to_owned();
+    let bad = [format!(r"..\..\{rest} /S"), format!(r"\{rest}")];
+    let spy = Spy::default();
+    let records = bad
+        .iter()
+        .enumerate()
+        .map(|(n, c)| record(&format!("hkcu:{n}"), AppKind::Desktop, Uninstall::Command(c.clone())))
+        .collect();
+    let a = app(tmp.path()).with_apps(vec![Box::new(Fixed(records))]).with_launcher(Box::new(spy.clone()));
+    a.apps();
+    for (n, c) in bad.iter().enumerate() {
+        assert_eq!(a.uninstall(&format!("hkcu:{n}")), Err(CoreError::NotAllowed), "{c}");
+    }
+    assert!(spy.0.lock().unwrap().is_empty());
+}
+
+fn shared_app(dir: &Path) -> (Shared, App) {
+    let src = Shared(Arc::new(Mutex::new(Some(vec![record(
+        "hkcu:d",
+        AppKind::Desktop,
+        Uninstall::Command(r"C:\d\u.exe".into()),
+    )]))));
+    let a = app(dir).with_apps(vec![Box::new(src.clone())]).with_launcher(Box::new(Spy::default()));
+    a.apps();
+    a.uninstall("hkcu:d").unwrap();
+    (src, a)
+}
+
+#[test]
+fn failed_listing_counts_as_installed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (src, a) = shared_app(tmp.path());
+    *src.0.lock().unwrap() = None;
+    assert!(a.still_installed("hkcu:d"), "okunamayan liste kaldırıldı demek değildir");
+    assert!(a.removed_apps().is_empty());
+}
+
+#[test]
+fn gone_while_screen_was_closed_is_remembered() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (src, a) = shared_app(tmp.path());
+    // Kaldırıcı sürerken ekran kapandı; uygulama gittikten sonra liste yeniden alındı.
+    *src.0.lock().unwrap() = Some(vec![]);
+    assert!(a.apps().is_empty());
+    assert_eq!(a.removed_apps().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["hkcu:d"]);
 }

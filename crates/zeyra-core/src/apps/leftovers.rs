@@ -127,9 +127,29 @@ impl App {
     pub fn leftovers(&self) -> Leftovers {
         let checker = self.current_policy().checker();
         let mut items = Vec::new();
-        for app in self.removed_apps() {
-            for path in candidates(&app, &self.leftover_dirs) {
-                if checker.check(&path, Tool::Cleanup).is_err() {
+        // Kurulu uygulamalar bilinmeden hiçbir klasör kalıntı sayılmaz.
+        let listing = self.installed_apps();
+        let ready = listing.is_some();
+        let installed = listing.unwrap_or_default();
+        let mut removed = self.removed_apps();
+        // Yeniden kurulan uygulama unutulur; verisi artık kullanılıyordur.
+        let before = removed.len();
+        removed.retain(|r| !installed.iter().any(|i| i.entry.id == r.id));
+        if removed.len() != before {
+            self.save_removed(&removed);
+        }
+        let in_use = |app: &Removed, path: &Path| {
+            installed.iter().any(|i| {
+                i.entry.name.eq_ignore_ascii_case(&app.name)
+                    || (app.family.is_some() && i.family == app.family)
+                    || i.install_location
+                        .as_deref()
+                        .is_some_and(|l| path.starts_with(l) || l.starts_with(path))
+            })
+        };
+        for app in removed.iter().filter(|_| ready) {
+            for path in candidates(app, &self.leftover_dirs) {
+                if in_use(app, &path) || checker.check(&path, Tool::Cleanup).is_err() {
                     continue;
                 }
                 let Ok(fp) = fingerprint(&path) else { continue };

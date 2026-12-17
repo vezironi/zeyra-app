@@ -73,3 +73,27 @@
 7. Ekrana geri dönülünce ilk işlemci değeri "—" yerine uzun aralığın ortalamasıdır.
 8. Aç/kapa düğmesine çift tıklamak yersiz "Öğe değişmiş" uyarısı verebilir.
 9. `taskmgr.exe` tam yoluyla değil adıyla başlatılır; Linux'ta göreli PATH girdileri süzülmez.
+
+## Uygulamalar (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Store'da sistem imzalı paketler kaldırılamaz sayılır | WinRT "kaldırılamaz" bayrağı vermiyor | Kaldırılabilir bir sistem paketi gizlenebilir |
+| "Stub" işaretli Store uygulamaları listelenir | Windows'la gelen Haberler, To Do bunlardır | Kaldırılamayan Uygulama Yükleyicisi de görünür |
+| Göreli kaldırıcı yalnızca System32'deki düz bir dosya adıysa çalışır | Kayıt defterindeki değer kullanıcı tarafından yazılabilir | Göreli yollu nadir kaldırıcılar çalışmaz |
+| Kayıttaki `msiexec` komutu her zaman `/x {kod}` olarak çalıştırılır | `/I` kurulum komutudur | Yok |
+| Paket adı `-` ile başlayamaz, yalnızca izinli karakterler | Seçenek olarak okunmasın | Yok |
+| Herhangi bir uygulama kaynağı okunamazsa hiç kalıntı önerilmez | Klasörün kullanılmadığı kanıtlanamaz | Geçici hatada kalıntılar görünmez |
+| Yeniden kurulan uygulama hatırlananlardan silinir | Verisi yeniden kullanılıyordur | Yok |
+| Yalnızca klasörler kalıntı sayılır | Tek dosyada yanlış eşleşme riski | Tek dosyalık kalıntılar önerilmez |
+| Kalıntılar kayıt gittikten 3 sn sonra aranır | Kaldırıcı dosyaları silmeyi sürdürebilir | Kısa bekleme |
+
+### Denetimden ertelenen küçük işler
+
+1. `removed-apps.json` geçici dosya olmadan yazılır; bozuk dosya bir sonraki kaldırmada üzerine yazılır.
+2. Ekran kapanırken süren denetim bir yoklama daha başlatabilir.
+3. Kaldırıcının çıkış kodu okunmaz; "İptal" sonrası ekran 2 dakikaya kadar "denetleniyor" der.
+4. dnf4'ün uzun paket adlarını alt satıra kaydırması, rpm'in çok sahipli dosyaları ve dpkg yönlendirme satırları yanlış ayrıştırılabilir.
+5. Tırnaksız yolda klasör adında ".exe" geçerse yanlış program seçilir.
+6. Belgeler içindeki bir kurulum klasörü bütünüyle kalıntı önerilebilir (İncele sınıfı, geri alınabilir).
+7. Aynı anda iki kaldırmaya karşı koruma yalnızca arayüzdedir.

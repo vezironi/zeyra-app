@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use zeyra_core::app::App;
 use zeyra_core::apps::leftovers::{candidates, LeftoverDirs};
-use zeyra_core::apps::Removed;
+use zeyra_core::apps::{AppEntry, AppKind, AppRecord, AppSource, Removed, Uninstall};
 use zeyra_core::engine::CollisionChoice;
 use zeyra_core::trash::FakeTrash;
 use zeyra_core::{Category, Safety};
@@ -100,7 +100,34 @@ fn store_packages_folder() {
     assert_eq!(candidates(&r, &d), [p]);
 }
 
+struct Installed(Vec<AppRecord>);
+impl AppSource for Installed {
+    fn list(&self) -> Option<Vec<AppRecord>> {
+        Some(self.0.clone())
+    }
+}
+
+fn installed(id: &str, name: &str, family: Option<&str>) -> AppRecord {
+    AppRecord {
+        entry: AppEntry {
+            id: id.into(),
+            name: name.into(),
+            publisher: String::new(),
+            bytes: None,
+            installed: None,
+            kind: AppKind::Desktop,
+        },
+        uninstall: Uninstall::Command(r"C:\x.exe".into()),
+        install_location: None,
+        family: family.map(Into::into),
+    }
+}
+
 fn app_with(w: &World, removed_apps: &[Removed]) -> App {
+    app_installed(w, removed_apps, vec![])
+}
+
+fn app_installed(w: &World, removed_apps: &[Removed], apps: Vec<AppRecord>) -> App {
     let base = w.policy();
     let policy = move |excluded| zeyra_core::safety::SafetyPolicy { excluded, ..base.clone() };
     let data = w.root.join("veri");
@@ -113,7 +140,10 @@ fn app_with(w: &World, removed_apps: &[Removed]) -> App {
         snap: None,
         home: w.home.clone(),
     };
-    App::open(&data, Box::new(FakeTrash::new(&w.root)), Box::new(policy)).unwrap().with_leftover_dirs(d)
+    App::open(&data, Box::new(FakeTrash::new(&w.root)), Box::new(policy))
+        .unwrap()
+        .with_leftover_dirs(d)
+        .with_apps(vec![Box::new(Installed(apps))])
 }
 
 #[test]
@@ -142,4 +172,60 @@ fn care_counts_leftovers() {
     let s = a.care_summary();
     assert_eq!(s.leftovers.map(|l| l.count), Some(1));
     assert_eq!(s.freeable_bytes, 2, "kalıntı toplama girer");
+}
+
+#[test]
+fn folder_of_a_still_installed_app_is_not_proposed() {
+    let w = world();
+    mk(w.appdata.join("Ortak"));
+    // Aynı adlı başka bir kurulum (ör. hem 32 hem 64 bit kaydı) hâlâ duruyor.
+    let a = app_installed(&w, &[removed("Ortak", "", "hklm32:o")], vec![installed("hklm:o", "Ortak", None)]);
+    assert!(a.leftovers().items.is_empty());
+}
+
+#[test]
+fn reinstalled_app_is_forgotten() {
+    let w = world();
+    mk(w.appdata.join("Discord"));
+    let a = app_installed(
+        &w,
+        &[removed("Discord", "", "hkcu:Discord")],
+        vec![installed("hkcu:Discord", "Discord", None)],
+    );
+    assert!(a.leftovers().items.is_empty());
+    assert!(a.removed_apps().is_empty(), "yeniden kurulan uygulama hatırlanmaz");
+}
+
+#[test]
+fn same_family_installed_elsewhere_is_not_proposed() {
+    let w = world();
+    let d = w.home.join(".var/app/org.x.Y");
+    mk(d.clone());
+    let mut r = removed("Y Uygulaması", "", "flatpak:user:org.x.Y");
+    r.family = Some("org.x.Y".into());
+    let mut a =
+        app_installed(&w, &[r], vec![installed("flatpak:system:org.x.Y", "Y Uygulaması", Some("org.x.Y"))]);
+    a = a.with_leftover_dirs(LeftoverDirs {
+        roots: vec![],
+        packages: None,
+        flatpak: Some(w.home.join(".var/app")),
+        snap: None,
+        home: w.home.clone(),
+    });
+    assert!(a.leftovers().items.is_empty());
+}
+
+#[test]
+fn cleanup_item_inside_leftover_counted_once() {
+    let w = world();
+    let left = mk(w.appdata.join("Discord"));
+    fs::create_dir_all(left.join("Cache")).unwrap();
+    fs::write(left.join("Cache/c"), "0123456789").unwrap();
+    let a = app_with(&w, &[removed("Discord", "", "hkcu:d")]);
+    a.finish_scan(&a.begin_scan(), vec![item(&left.join("Cache"))]).unwrap();
+    a.leftovers();
+    let s = a.care_summary();
+    assert_eq!(s.review.bytes, 10);
+    assert_eq!(s.leftovers.map(|l| l.bytes), Some(12));
+    assert_eq!(s.freeable_bytes, 12, "Cache hem Temizlik'te hem kalıntının içinde; bir kez sayılır");
 }

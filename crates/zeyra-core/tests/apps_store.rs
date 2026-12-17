@@ -14,7 +14,7 @@ fn visibility_rules() {
 /// Windows'la gelen Haberler, To Do gibi uygulamalar "stub" işaretlidir ama gerçek uygulamadır.
 #[test]
 fn bundled_windows_apps_are_listed_when_present() {
-    let list = StoreApps.list();
+    let list = StoreApps.list().unwrap();
     let installed = |fam: &str| {
         let m = windows::Management::Deployment::PackageManager::new().unwrap();
         m.FindPackagesByUserSecurityId(&windows::core::HSTRING::new())
@@ -31,7 +31,7 @@ fn bundled_windows_apps_are_listed_when_present() {
 
 #[test]
 fn real_store_list_reads() {
-    let list = StoreApps.list();
+    let list = StoreApps.list().unwrap();
     for r in &list {
         assert!(r.entry.id.starts_with("store:"), "{}", r.entry.id);
         assert_eq!(r.entry.kind, AppKind::Store);

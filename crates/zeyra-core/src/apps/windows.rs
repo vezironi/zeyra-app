@@ -96,7 +96,8 @@ fn record(key: &Key, name: &str, prefix: &str) -> Option<AppRecord> {
 }
 
 impl AppSource for RegistryApps {
-    fn list(&self) -> Vec<AppRecord> {
+    /// Bulunmayan anahtar boş sayılır; kayıt defteri okunabilir.
+    fn list(&self) -> Option<Vec<AppRecord>> {
         let mut out = Vec::new();
         for (root, path) in &self.roots {
             let Ok(list) = root_key(*root).open(path) else { continue };
@@ -107,6 +108,6 @@ impl AppSource for RegistryApps {
                 }
             }
         }
-        out
+        Some(out)
     }
 }

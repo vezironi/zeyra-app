@@ -74,17 +74,18 @@ fn parses_flatpak_and_snap() {
 fn apt_plan_lists_extra_packages() {
     let mut f = Fake::default();
     f.out.insert("apt-get", "Remv a [1]\nRemv b [2]\n".into());
-    f.out.insert("dpkg-query", "a no optional\nb no optional\n".into());
+    f.out.insert("dpkg-query", "a\t\toptional\nb\t\toptional\n".into());
     let plan = plan_removal(&f, &app(AppKind::Apt, "apt:a", &["a"])).unwrap();
     assert_eq!(plan, RemovalPlan { removes: vec!["a".into(), "b".into()], blocked_by: None });
 }
 
 #[test]
 fn essential_blocks() {
-    for line in ["b yes optional", "b no required", "b no important"] {
+    // dpkg-query, Essential alanı olmayan pakette boş yazar; alanlar sekmeyle ayrılır.
+    for line in ["b\tyes\toptional", "b\t\trequired", "b\t\timportant"] {
         let mut f = Fake::default();
         f.out.insert("apt-get", "Remv a [1]\nRemv b [2]\n".into());
-        f.out.insert("dpkg-query", format!("a no optional\n{line}\n"));
+        f.out.insert("dpkg-query", format!("a\t\toptional\n{line}\n"));
         let plan = plan_removal(&f, &app(AppKind::Apt, "apt:a", &["a"])).unwrap();
         assert_eq!(plan.blocked_by.as_deref(), Some("b"), "{line}");
     }
@@ -147,7 +148,7 @@ fn lists_desktop_apps_by_package() {
     let mut f = Fake::default();
     f.out.insert("dpkg", format!("firefox: {}\n", dir.join("firefox.desktop").display()));
     let apps = LinuxApps { runner: Box::new(f), desktop_dirs: vec![dir] };
-    let list = apps.list();
+    let list = apps.list().unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!((list[0].entry.id.as_str(), list[0].entry.name.as_str()), ("apt:firefox", "Firefox"));
     assert_eq!(list[0].entry.kind, AppKind::Apt);
