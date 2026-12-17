@@ -60,6 +60,11 @@ export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
     openTaskManager: vi.spyOn(api, "openTaskManager").mockResolvedValue(),
     startupItems: vi.spyOn(api, "startupItems").mockResolvedValue([]),
     setStartup: vi.spyOn(api, "setStartup"),
+    apps: vi.spyOn(api, "apps").mockResolvedValue([]),
+    removalPlan: vi.spyOn(api, "removalPlan"),
+    uninstall: vi.spyOn(api, "uninstall").mockResolvedValue(),
+    stillInstalled: vi.spyOn(api, "stillInstalled").mockResolvedValue(false),
+    leftovers: vi.spyOn(api, "leftovers").mockResolvedValue({ scanId: "K", items: [] }),
     cancelScan: vi.spyOn(api, "cancelScan").mockResolvedValue(),
     clean: vi.spyOn(api, "clean"),
     cleanSystemPackages: vi.spyOn(api, "cleanSystemPackages").mockResolvedValue(GB),
@@ -83,7 +88,7 @@ const pick = (i: ItemView) => i.safety === "safe" && !i.blockedBy && i.reversibl
 
 export function summaryOf(items: ItemView[], over: Partial<CareSummary> = {}): CareSummary {
   const s = { scanId: "s1", safe: sum(items.filter(pick)), review: sum(items.filter((i) => !pick(i))), duplicates: null, leftovers: null, large: null, ...over };
-  return { ...s, freeableBytes: s.safe.bytes + s.review.bytes + (s.duplicates?.bytes ?? 0) };
+  return { ...s, freeableBytes: s.safe.bytes + s.review.bytes + (s.duplicates?.bytes ?? 0) + (s.leftovers?.bytes ?? 0) };
 }
 
 export async function open() {

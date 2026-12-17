@@ -23,6 +23,7 @@ export function Overview(props: {
   onOpen: (category?: Category) => void;
   onDuplicates: () => void;
   onLarge: () => void;
+  onApps: () => void;
   onHistory: () => void;
   onMap: (mount: string) => void;
 }) {
@@ -135,6 +136,17 @@ export function Overview(props: {
                   : t.care.notSearched}
               </small>
             </span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        )}
+        {!done && care.summary?.leftovers && care.summary.leftovers.count > 0 && (
+          <button className="row" onClick={props.onApps}>
+            <CategoryTile category="leftover" size={30} />
+            <span>
+              <b>{t.apps.careRow}</b>
+              <small>{`${t.safety.review}, ${t.cleanup.items(care.summary.leftovers.count)}`}</small>
+            </span>
+            <em>{size(care.summary.leftovers.bytes)}</em>
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         )}

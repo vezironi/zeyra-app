@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", overview: "Smart Care", health: "Computer Health", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", overview: "Smart Care", health: "Computer Health", apps: "Apps", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
@@ -38,6 +38,32 @@ export const en: Dict = {
       commonFolder: "All users",
       systemAutostart: "All users",
     },
+  },
+  apps: {
+    list: "Installed apps",
+    none: "No installed apps were found.",
+    search: "Search",
+    sortBy: "Sort by",
+    byName: "Name",
+    bySize: "Size",
+    remove: "Uninstall",
+    removeOne: (name) => `Uninstall ${name}`,
+    confirm: (name) => `Uninstall ${name}?`,
+    confirmText: "This cannot be undone. The app's own uninstaller does the removal.",
+    confirmPackages: "This cannot be undone. The package manager does the removal and may ask for your password.",
+    packages: "Packages to be removed",
+    blocked: (pkg) => `${pkg} is an essential system package; it cannot be removed.`,
+    running: (name) => `${name} uninstaller is open`,
+    runningText: "Finish the steps in the uninstaller.",
+    checking: "Checking the removal",
+    gone: (name) => `${name} was uninstalled.`,
+    goneText: "Anything it left behind is listed below.",
+    still: (name) => `${name} still looks installed.`,
+    stillText: "If the uninstaller was cancelled, the app stays.",
+    recheck: "Check again",
+    leftovers: "Leftovers",
+    leftoversText: "Data left behind by apps you removed with Zeyra. It goes to the trash and can be undone.",
+    careRow: "Leftovers of removed apps",
   },
   care: {
     start: "Start care",

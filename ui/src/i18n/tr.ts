@@ -15,7 +15,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -49,6 +49,32 @@ export const tr = {
       commonFolder: "Bütün kullanıcılar",
       systemAutostart: "Bütün kullanıcılar",
     } satisfies Record<StartupSource, string>,
+  },
+  apps: {
+    list: "Kurulu uygulamalar",
+    none: "Kurulu uygulama bulunamadı.",
+    search: "Ara",
+    sortBy: "Sıralama",
+    byName: "Ad",
+    bySize: "Boyut",
+    remove: "Kaldır",
+    removeOne: (name: string) => `${name} kaldır`,
+    confirm: (name: string) => `${name} kaldırılsın mı?`,
+    confirmText: "Bu işlem geri alınamaz. Kaldırma uygulamanın kendi kaldırıcısıyla yapılır.",
+    confirmPackages: "Bu işlem geri alınamaz. Kaldırma paket yöneticisiyle yapılır ve parolanı isteyebilir.",
+    packages: "Silinecek paketler",
+    blocked: (pkg: string) => `${pkg} sistemin temel parçası; kaldırılamaz.`,
+    running: (name: string) => `${name} kaldırıcısı açık`,
+    runningText: "Kaldırıcıdaki adımları tamamla.",
+    checking: "Kaldırma denetleniyor",
+    gone: (name: string) => `${name} kaldırıldı.`,
+    goneText: "Geride kalan verisi varsa aşağıda listelenir.",
+    still: (name: string) => `${name} hâlâ kurulu görünüyor.`,
+    stillText: "Kaldırıcı iptal edildiyse uygulama yerinde kalır.",
+    recheck: "Yeniden kontrol et",
+    leftovers: "Kalıntılar",
+    leftoversText: "Zeyra ile kaldırdığın uygulamalardan kalan veriler. Çöpe taşınır ve geri alınabilir.",
+    careRow: "Kaldırılan uygulamaların kalıntıları",
   },
   care: {
     start: "Bakımı başlat",

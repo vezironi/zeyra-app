@@ -8,6 +8,7 @@ import { en } from "./i18n/en";
 import { tr } from "./i18n/tr";
 import { Titlebar } from "./components/Titlebar";
 import { LangContext, resolveLang, toCoreError } from "./i18n";
+import { Apps } from "./screens/Apps";
 import { Cleanup } from "./screens/Cleanup";
 import { DiskMap } from "./screens/DiskMap";
 import { Duplicates } from "./screens/Duplicates";
@@ -121,6 +122,7 @@ export function App() {
                 care={care}
                 onDuplicates={() => setScreen("duplicates")}
                 onLarge={() => setScreen("large")}
+                onApps={() => setScreen("apps")}
                 onOpen={(category) => {
                   setActive(category ?? null);
                   setScreen("cleanup");
@@ -144,6 +146,7 @@ export function App() {
             {screen === "large" && <LargeFiles f={f} />}
             {screen === "duplicates" && <Duplicates f={f} />}
             {screen === "health" && <Health />}
+            {screen === "apps" && <Apps />}
             {screen === "history" && <History />}
             {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
           </div>
