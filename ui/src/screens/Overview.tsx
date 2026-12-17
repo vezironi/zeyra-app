@@ -44,7 +44,8 @@ export function Overview(props: {
   const scanning = c.phase.at === "scanning";
   const busy = c.phase.at === "moving" || c.phase.at === "deletingPackages";
   const done = c.phase.at === "done" ? c.phase.report : null;
-  const safe = totalBytes(c.items.filter((i) => i.safety === "safe"));
+  // Başlıktaki toplamla aynı kural: açık program yüzünden bekleyenler sayılmaz.
+  const safe = totalBytes(c.items.filter((i) => i.safety === "safe" && !i.blockedBy));
   const working = care.step === "cleanup" || care.step === "disks" || care.step === "duplicates";
   // Özet çekirdekten gelir; bu taramanınki gelene kadar Temizlik'in kendi sonucu gösterilir.
   const s = c.phase.at === "ready" && care.summary?.scanId === c.phase.scanId ? care.summary : null;

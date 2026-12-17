@@ -220,3 +220,13 @@ fn non_utf8_name_cannot_be_toggled() {
     assert_eq!(items.len(), 1);
     assert!(!items[0].can_toggle, "kimlik bozuk; işaret yanlış dosyaya yazılırdı");
 }
+
+#[test]
+fn crlf_file_without_final_newline_stays_crlf() {
+    let d = dirs();
+    put(&d.user, "v.desktop", "[Desktop Entry]\r\nName=V\r\nExec=v");
+    let b = backend(&d);
+    b.set(&find(&b, "autostart:v.desktop"), false).unwrap();
+    let text = fs::read_to_string(d.user.join("v.desktop")).unwrap();
+    assert_eq!(text, "[Desktop Entry]\r\nName=V\r\nExec=v\r\nHidden=true");
+}

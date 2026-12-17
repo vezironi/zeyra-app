@@ -242,3 +242,23 @@ fn file_opened_after_scan_is_not_moved() {
     assert_eq!(r.clean(vec![item(&a)]), vec![Outcome::Skipped(Reason::InUse)]);
     assert!(a.exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn open_file_through_a_symlinked_folder_is_caught() {
+    let mut r = rig();
+    let real = r.w.home.join("gercek");
+    std::fs::create_dir_all(&real).unwrap();
+    let f = real.join("a");
+    std::fs::write(&f, "x").unwrap();
+    let link = r.w.home.join("baglanti");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // /proc gerçek yolu verir; öğe bağlantı üzerinden bulunmuş olabilir.
+    let open = std::fs::canonicalize(&f).unwrap();
+    r.engine = std::mem::replace(
+        &mut r.engine,
+        Engine::new(r.w.policy(), Box::new(r.trash.clone()), History::open(&r.w.root.join("h3.db")).unwrap()),
+    )
+    .with_open_probe(Box::new(move || vec![open.clone()]));
+    assert_eq!(r.clean(vec![item(&link.join("a"))]), vec![Outcome::Skipped(Reason::InUse)]);
+}

@@ -297,8 +297,10 @@ impl Engine {
         if !item.reversible || item.blocked_by.is_some() {
             return Outcome::Skipped(Reason::Blocked);
         }
-        // Taramadan sonra açılmış dosya ya da içinde açık dosya olan klasör.
-        if open.iter().any(|o| o.starts_with(&item.path)) {
+        // Taramadan sonra açılmış dosya ya da içinde açık dosya olan klasör. Açık dosyalar gerçek yolla
+        // gelir; öğe bir bağlantı üzerinden bulunmuş olabilir.
+        let real = dunce::canonicalize(&item.path).unwrap_or_else(|_| item.path.clone());
+        if open.iter().any(|o| o.starts_with(&item.path) || o.starts_with(&real)) {
             return Outcome::Skipped(Reason::InUse);
         }
         // Program taramadan sonra açılmış olabilir.

@@ -55,7 +55,8 @@ pub fn split_command(s: &str) -> Option<(PathBuf, String)> {
         let ends: Vec<usize> = lower
             .match_indices(".exe")
             .map(|(i, _)| i + 4)
-            .filter(|&e| s[e..].chars().next().is_none_or(char::is_whitespace))
+            // Ardından harf ya da rakam gelmeyen ".exe" ("u.exe /S", "u.exe/S"); "a.exempt" değil.
+            .filter(|&e| s[e..].chars().next().is_none_or(|c| !c.is_alphanumeric()))
             .collect();
         let end =
             ends.iter().copied().find(|&e| Path::new(s[..e].trim()).is_file()).or(ends.first().copied())?;

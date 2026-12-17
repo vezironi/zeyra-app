@@ -128,8 +128,11 @@ test("aç/kapa isteği sürerken anahtar kilitlidir", async () => {
   const { user } = await go(m);
   const sw = await screen.findByRole("switch", { name: "hkcu-run:A" });
   await user.click(sw);
-  expect(sw).toBeDisabled();
-  done(startup({ id: "hkcu-run:A", enabled: false }));
-  await waitFor(() => expect(sw).toBeEnabled());
+  // İkinci tıklama yok sayılır; anahtar odağını kaybetmez (klavye kullanıcısı yerini yitirmesin).
+  await user.click(sw);
   expect(m.setStartup).toHaveBeenCalledTimes(1);
+  expect(sw).toHaveFocus();
+  expect(sw).toHaveAttribute("aria-busy", "true");
+  done(startup({ id: "hkcu-run:A", enabled: false }));
+  await waitFor(() => expect(sw).not.toHaveAttribute("aria-busy", "true"));
 });

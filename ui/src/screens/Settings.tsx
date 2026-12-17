@@ -163,7 +163,8 @@ export function Settings({
             <Switch
               label={t.settings.startWithComputer}
               checked={selfStart ?? false}
-              disabled={selfStart === null || selfBusy}
+              disabled={selfStart === null}
+              busy={selfBusy}
               onChange={(on) => void toggleSelfStart(on)}
             />
           </div>

@@ -56,9 +56,12 @@ function ToastView(props: {
 }) {
   const { t, size } = useI18n();
   const { shown, set } = props;
-  const [held, setHeld] = useState(false);
-  // Durum değişince (ör. Geri al düğmesi kalktı) odak gitmiş olabilir; blur gelmez, süre takılı kalmasın.
-  useEffect(() => setHeld(false), [shown.at]);
+  // Fare üstündeyken ya da odak içindeyken süre durur. Durum değişince (ör. Geri al düğmesi kalktı)
+  // odak gitmiş olabilir ve blur gelmez; yalnızca odak bilgisi sıfırlanır, fare hâlâ üstündeyse süre durur.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => setFocused(false), [shown.at]);
+  const held = hovered || focused;
   const close = useCallback(() => set((s) => (s?.key === shown.key ? null : s)), [set, shown.key]);
   const update = (patch: Partial<Shown>) => set((s) => (s?.key === shown.key ? { ...s, ...patch } : s));
 
@@ -109,10 +112,10 @@ function ToastView(props: {
       role="group"
       aria-label={t.toast.label}
       data-at={shown.at}
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={() => setHeld(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       <span>
         <b>{title}</b>

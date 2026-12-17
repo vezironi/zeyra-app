@@ -62,7 +62,12 @@ fn worker() -> &'static Mutex<Sender<Job>> {
     static JOBS: std::sync::OnceLock<Mutex<Sender<Job>>> = std::sync::OnceLock::new();
     JOBS.get_or_init(|| {
         let (jobs, rx) = channel::<Job>();
-        std::thread::spawn(move || rx.into_iter().for_each(|job| job()));
+        // Bir iş paniklese de işçi yaşar; yoksa uygulama yeniden başlayana kadar çöp kullanılamazdı.
+        std::thread::spawn(move || {
+            rx.into_iter().for_each(|job| {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+            })
+        });
         Mutex::new(jobs)
     })
 }
@@ -141,7 +146,7 @@ fn place(mut item: TrashItem, staging: &Path, target: &Path) -> Result<(), Resto
     finish(staging, target).or_else(|e| match e {
         // Hedef tam bu sırada oluştu. Öğe çöpten çıktığı için kopya adıyla verilir.
         RestoreError::Collision(_) => (1..=99)
-            .map(|n| finish(staging, &copy_name(target, n, DEFAULT_COPY_LABEL)))
+            .map(|n| finish(staging, &numbered(target, n)))
             .find(|r| !matches!(r, Err(RestoreError::Collision(_))))
             .unwrap_or(Err(e)),
         e => Err(e),
@@ -181,6 +186,19 @@ fn place(item: TrashItem, _staging: &Path, _target: &Path) -> Result<(), Restore
 }
 
 /// `a.txt` → `a (geri alınan).txt`, sonra `a (geri alınan 2).txt`. `label` arayüz dilindedir.
+/// `a (geri alınan).txt` → `a (geri alınan) (2).txt`: hedefin adı zaten arayüz dilindedir; yalnızca
+/// sayı eklenir (geri alma sürerken aynı adda dosya belirdiyse).
+#[cfg(windows)]
+fn numbered(path: &Path, n: u32) -> PathBuf {
+    let mut name = path.file_stem().unwrap_or_default().to_owned();
+    name.push(format!(" ({})", n + 1));
+    if let Some(ext) = path.extension() {
+        name.push(".");
+        name.push(ext);
+    }
+    path.with_file_name(name)
+}
+
 /// Arayüz dili bilinmezse.
 pub const DEFAULT_COPY_LABEL: &str = "geri alınan";
 

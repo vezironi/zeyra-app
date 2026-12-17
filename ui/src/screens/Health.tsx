@@ -154,7 +154,8 @@ export function Health() {
             <Switch
               label={i.name}
               checked={i.enabled}
-              disabled={!i.canToggle || busy.has(i.id)}
+              disabled={!i.canToggle}
+              busy={busy.has(i.id)}
               onChange={(on) => void toggle(i, on)}
             />
           </div>

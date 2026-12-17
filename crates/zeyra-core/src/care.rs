@@ -61,7 +61,9 @@ impl App {
         let mut review = Amount::default();
         let mut blocked = Amount::default();
         for i in &cleanup {
-            let to = if i.blocked_by.is_some() || !i.reversible {
+            // Yalnızca açık bir program yüzünden bekleyenler; geri alınamaz öğe (ör. apt önbelleği)
+            // tarayıcıyla ilgisizdir, incelemeye girer.
+            let to = if i.blocked_by.is_some() {
                 &mut blocked
             } else if is_safe_pick(i) {
                 &mut safe
@@ -71,8 +73,7 @@ impl App {
             add(to, i.fingerprint.bytes);
         }
         // Taşınabilecekler; engelliler toplama ve kopya karşılaştırmasına girmez.
-        let cleanup: Vec<ScanItem> =
-            cleanup.into_iter().filter(|i| i.blocked_by.is_none() && i.reversible).collect();
+        let cleanup: Vec<ScanItem> = cleanup.into_iter().filter(|i| i.blocked_by.is_none()).collect();
         let left: Vec<ScanItem> =
             lock(&self.engine).slot_items(ScanSlot::Leftovers).map(|(_, i)| i.to_vec()).unwrap_or_default();
         let leftovers = lock(&self.engine).slot_items(ScanSlot::Leftovers).map(|_| {

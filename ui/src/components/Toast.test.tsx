@@ -149,3 +149,13 @@ test("canlı bölge baştan beri sayfadadır; bildirim onun içine gelir", () =>
   fireEvent.click(screen.getByText("taşı 7"));
   expect(region).toContainElement(screen.getByRole("group", { name: "Bildirim" }));
 });
+
+test("Geri al'dan sonra fare hâlâ üstündeyse bildirim kapanmaz", async () => {
+  vi.spyOn(api, "restore").mockResolvedValue(restored("restored"));
+  render(<Harness reports={[report(7)]} />);
+  fireEvent.click(screen.getByText("taşı 7"));
+  fireEvent.mouseEnter(toast()!);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Taşımayı geri al" })));
+  act(() => void vi.advanceTimersByTime(10_000));
+  expect(toast()).not.toBeNull();
+});

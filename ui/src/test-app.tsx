@@ -107,7 +107,7 @@ const sum = (items: ItemView[]) => ({ count: items.length, bytes: items.reduce((
 const pick = (i: ItemView) => i.safety === "safe" && !i.blockedBy && i.reversible;
 
 export function summaryOf(items: ItemView[], over: Partial<CareSummary> = {}): CareSummary {
-  const blocked = (i: ItemView) => !!i.blockedBy || !i.reversible;
+  const blocked = (i: ItemView) => !!i.blockedBy;
   const s = {
     scanId: "s1",
     safe: sum(items.filter(pick)),

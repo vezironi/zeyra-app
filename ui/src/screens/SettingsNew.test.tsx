@@ -100,14 +100,14 @@ test("bilgisayarla başlama hata verirse yazılır ve gerçek durum yeniden okun
   await goSettings(user);
   const sw = await screen.findByRole("switch", { name: "Bilgisayar açılınca başlat" });
   await user.click(sw);
-  expect(sw).toBeDisabled();
+  expect(sw).toHaveAttribute("aria-busy", "true");
   const reads = m.selfStartup.mock.calls.length;
   fail({ kind: "io", detail: "erişim engellendi" });
   const startup = screen.getByRole("region", { name: "Başlangıç" });
   expect(await within(startup).findByRole("alert")).toHaveTextContent("erişim engellendi");
   await waitFor(() => expect(m.selfStartup.mock.calls.length).toBe(reads + 1));
   expect(sw).toHaveAttribute("aria-checked", "false");
-  expect(sw).not.toBeDisabled();
+  expect(sw).not.toHaveAttribute("aria-busy");
 });
 
 test("klasör seçme penceresi açıkken ikinci kez açılamaz", async () => {

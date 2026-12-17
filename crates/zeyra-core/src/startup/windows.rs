@@ -82,14 +82,19 @@ impl Place<'_> {
         rd.flatten()
             // Klasörler ve klasöre giden bağlantılar (junction) başlangıçta çalışmaz.
             .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()) && !e.path().is_dir())
-            // UTF-16 olarak okunamayan ad bozuk bir kimlik verirdi; işaret yanlış ada yazılırdı.
-            .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|n| !n.eq_ignore_ascii_case("desktop.ini"))
-            .map(|n| {
+            // UTF-16 olarak okunamayan ad bozuk bir kimlik verir; işaret yanlış ada yazılırdı.
+            // Öğe görünür ama açılıp kapatılamaz.
+            .map(|e| {
+                let raw = e.file_name();
+                (raw.to_string_lossy().into_owned(), raw.to_str().is_some())
+            })
+            .filter(|(n, _)| !n.eq_ignore_ascii_case("desktop.ini"))
+            .map(|(n, readable)| {
                 let label =
                     std::path::Path::new(&n).file_stem().map_or(n.clone(), |s| s.to_string_lossy().into());
                 let icon = Some(IconSource::File { path: dir.join(&n), index: 0 });
-                self.item(n.clone(), label, n, icon)
+                let item = self.item(n.clone(), label, n, icon);
+                StartupItem { can_toggle: item.can_toggle && readable, ..item }
             })
             .collect()
     }

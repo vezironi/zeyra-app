@@ -207,3 +207,16 @@ fn cancelled_search_is_not_searched() {
     assert_eq!(a.find_duplicates(&|_, _| a.cancel_duplicates()), Err(CoreError::Cancelled));
     assert_eq!(a.care_summary().duplicates, None);
 }
+
+#[test]
+fn non_reversible_item_is_review_not_blocked() {
+    // Linux paket önbelleği geri alınamaz ama tarayıcıyla ilgisi yok: incelemeye girer.
+    let (w, a, _d) = setup();
+    let f = w.file("apt", "abcd");
+    let pkg = ScanItem { reversible: false, ..with(&f, Safety::Review) };
+    a.finish_scan(&a.begin_scan(), vec![pkg]).unwrap();
+    let s = a.care_summary();
+    assert_eq!(s.blocked, amount(0, 0));
+    assert_eq!(s.review, amount(1, on_disk(&f)));
+    assert_eq!(s.freeable_bytes, on_disk(&f));
+}

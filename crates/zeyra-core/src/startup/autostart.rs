@@ -150,7 +150,13 @@ fn set_key(text: &str, key: &str, value: &str, only_if_present: bool) -> String 
     }
     if !only_if_present {
         if let Some(n) = last {
-            lines.insert(n + 1, format!("{key}={value}{end}"));
+            if n + 1 == lines.len() {
+                // Son satır sonsuz: araya girilen satır son olur, önceki satıra satır sonu eklenir.
+                lines[n].push_str(end);
+                lines.push(format!("{key}={value}"));
+            } else {
+                lines.insert(n + 1, format!("{key}={value}{end}"));
+            }
         }
     }
     lines.join("\n")

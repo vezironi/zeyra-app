@@ -307,3 +307,12 @@ fn folder_name_with_exe_does_not_fool_unquoted_command() {
     let line = format!("{} /SILENT", u.display());
     assert_eq!(split_command(&line), Some((u, "/SILENT".into())));
 }
+
+#[cfg(windows)]
+#[test]
+fn exe_followed_by_slash_is_still_a_program() {
+    assert_eq!(
+        split_command(r"C:\x\unins000.exe/SILENT"),
+        Some((PathBuf::from(r"C:\x\unins000.exe"), "/SILENT".into()))
+    );
+}

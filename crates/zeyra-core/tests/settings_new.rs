@@ -170,3 +170,18 @@ fn out_of_range_settings_are_clamped_not_reset() {
     assert!(s.onboarded);
     assert_eq!((s.low_space_percent, s.large_threshold_mb, s.definitions_max_days), (20, 100, 3));
 }
+
+#[test]
+fn linux_entry_written_by_an_older_zeyra_still_counts() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("autostart");
+    fs::create_dir_all(&dir).unwrap();
+    // Önceki sürümün yazdığı biçim: yalnızca tırnak.
+    fs::write(
+        dir.join("zeyra.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Zeyra\nExec=\"/opt/zeyra/zeyra\"\nX-GNOME-Autostart-enabled=true\n",
+    )
+    .unwrap();
+    let s = SelfStartup { run_key: None, autostart: dir };
+    assert!(s.enabled(Path::new("/opt/zeyra/zeyra")));
+}
