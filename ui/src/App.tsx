@@ -25,6 +25,7 @@ import { useCare } from "./useCare";
 import { totalBytes, useCleanup, type CleanupState } from "./useCleanup";
 import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
+import { useShortcuts } from "./useShortcuts";
 import { useStatus } from "./useStatus";
 
 const SCREEN_KEY = "zeyra.screen";
@@ -84,6 +85,7 @@ export function App() {
   latest.current = c;
   const care = useCare(c, f, d);
   const status = useStatus(settings?.onboarded ?? false);
+  useShortcuts(setScreen, settings?.onboarded ?? false);
   // Bakım kalıntıları da arar; özetteki sayı rozeti günceller.
   const careLeft = care.summary?.leftovers?.count;
   const { onLeftovers } = status;
