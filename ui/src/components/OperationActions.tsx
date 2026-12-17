@@ -2,7 +2,8 @@ import { useContext, useState } from "react";
 import { api } from "../api";
 import type { CollisionChoice } from "../bindings/CollisionChoice";
 import type { RestoreOutcome } from "../bindings/RestoreOutcome";
-import { toCoreError, useI18n } from "../i18n";
+import type { RestoreResult } from "../bindings/RestoreResult";
+import { LangContext, toCoreError, useI18n } from "../i18n";
 import { ConfirmDialog, Dialog } from "./ConfirmDialog";
 import { ToastContext } from "./Toast";
 
@@ -14,6 +15,7 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
   const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const toast = useContext(ToastContext);
+  const lang = useContext(LangContext);
 
   async function run(f: () => Promise<string[]>) {
     setAsk(null);
@@ -31,9 +33,13 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
     }
   }
 
+  /** İlk turun sonuçları; çakışanlar kopya olarak geri alınınca ikisi birlikte anlatılır. */
+  const [first, setFirst] = useState<RestoreResult[]>([]);
   const restore = (choice: CollisionChoice) =>
     run(async () => {
-      const results = await api.restore(props.op, choice);
+      const got = await api.restore(props.op, choice, lang);
+      const results = choice === "skip" ? got : [...first.filter((r) => r.outcome.kind !== "collision"), ...got];
+      if (choice === "skip") setFirst(got);
       const count = (k: RestoreOutcome["kind"]) => results.filter((r) => r.outcome.kind === k).length;
       const details = (k: "failed" | "stranded" | "browserOpen") =>
         results.flatMap((r) => (r.outcome.kind === k && "detail" in r.outcome ? [r.outcome.detail] : []));
@@ -91,6 +97,13 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
       {ask === "collision" && (
         <Dialog title={t.op.collisionTitle} onCancel={() => setAsk(null)}>
           <p>{t.op.collisionText}</p>
+          <ul className="paths">
+            {first
+              .filter((r) => r.outcome.kind === "collision")
+              .map((r) => (
+                <li key={r.record}>{r.displayPath}</li>
+              ))}
+          </ul>
           <div className="buttons end">
             <button className="plain" autoFocus onClick={() => setAsk(null)}>
               {t.op.skip}

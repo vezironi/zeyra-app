@@ -299,7 +299,20 @@ impl App {
     }
 
     pub fn restore(&self, op: OpId, on_collision: CollisionChoice) -> Result<Vec<RestoreResult>, CoreError> {
-        let results = lock(&self.engine).restore(op, on_collision)?;
+        self.restore_in(op, on_collision, "tr")
+    }
+
+    /// `lang`: arayüz dili; kopya olarak geri alınan dosyanın adındaki söz bu dilde yazılır.
+    pub fn restore_in(
+        &self,
+        op: OpId,
+        on_collision: CollisionChoice,
+        lang: &str,
+    ) -> Result<Vec<RestoreResult>, CoreError> {
+        let mut engine = lock(&self.engine);
+        engine.set_copy_label(if lang == "en" { "restored" } else { crate::trash::DEFAULT_COPY_LABEL });
+        let results = engine.restore(op, on_collision)?;
+        drop(engine);
         self.remember_restored(&results);
         Ok(results)
     }

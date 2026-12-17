@@ -21,6 +21,8 @@ pub struct Engine {
     /// Açık dosyaların yolları. Linux açık dosyayı da taşır; taşımadan hemen önce yeniden sorulur.
     open: OpenProbe,
     packages: Option<PkgCache>,
+    /// Kopya olarak geri alınan dosyanın adına eklenen söz, arayüz dilinde.
+    copy_label: String,
 }
 
 pub type OpenProbe = Box<dyn Fn() -> Vec<PathBuf> + Send>;
@@ -115,12 +117,17 @@ impl Engine {
             processes: Box::new(running_processes),
             open: Box::new(platform::open_paths),
             packages: PkgCache::system(),
+            copy_label: crate::trash::DEFAULT_COPY_LABEL.into(),
         }
     }
 
     pub fn with_process_probe(mut self, processes: ProcessProbe) -> Self {
         self.processes = processes;
         self
+    }
+
+    pub fn set_copy_label(&mut self, label: &str) {
+        self.copy_label = label.into();
     }
 
     pub fn with_open_probe(mut self, open: OpenProbe) -> Self {
@@ -392,7 +399,7 @@ impl Engine {
                 if !matches!(result, Err(RestoreError::Collision(_))) {
                     break;
                 }
-                result = self.trash.restore_as(&entry, &copy_name(&record.path, n));
+                result = self.trash.restore_as(&entry, &copy_name(&record.path, n, &self.copy_label));
             }
         }
         match result {

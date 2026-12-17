@@ -141,7 +141,7 @@ fn place(mut item: TrashItem, staging: &Path, target: &Path) -> Result<(), Resto
     finish(staging, target).or_else(|e| match e {
         // Hedef tam bu sırada oluştu. Öğe çöpten çıktığı için kopya adıyla verilir.
         RestoreError::Collision(_) => (1..=99)
-            .map(|n| finish(staging, &copy_name(target, n)))
+            .map(|n| finish(staging, &copy_name(target, n, DEFAULT_COPY_LABEL)))
             .find(|r| !matches!(r, Err(RestoreError::Collision(_))))
             .unwrap_or(Err(e)),
         e => Err(e),
@@ -180,10 +180,13 @@ fn place(item: TrashItem, _staging: &Path, _target: &Path) -> Result<(), Restore
     })
 }
 
-/// `a.txt` → `a (geri alınan).txt`, sonra `a (geri alınan 2).txt`.
-pub(crate) fn copy_name(path: &Path, n: u32) -> PathBuf {
+/// `a.txt` → `a (geri alınan).txt`, sonra `a (geri alınan 2).txt`. `label` arayüz dilindedir.
+/// Arayüz dili bilinmezse.
+pub const DEFAULT_COPY_LABEL: &str = "geri alınan";
+
+pub(crate) fn copy_name(path: &Path, n: u32, label: &str) -> PathBuf {
     let mut name = path.file_stem().unwrap_or_default().to_owned();
-    name.push(if n == 1 { " (geri alınan)".to_string() } else { format!(" (geri alınan {n})") });
+    name.push(if n == 1 { format!(" ({label})") } else { format!(" ({label} {n})") });
     if let Some(ext) = path.extension() {
         name.push(".");
         name.push(ext);

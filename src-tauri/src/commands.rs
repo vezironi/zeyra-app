@@ -274,8 +274,13 @@ pub fn clean_system_packages(app: State<App>, scan_id: String, item_id: String) 
 }
 
 #[tauri::command(async)]
-pub fn restore(app: State<App>, op: i64, choice: CollisionChoice) -> Res<Vec<RestoreResult>> {
-    app.restore(op, choice)
+pub fn restore(
+    app: State<App>,
+    op: i64,
+    choice: CollisionChoice,
+    lang: Option<String>,
+) -> Res<Vec<RestoreResult>> {
+    app.restore_in(op, choice, lang.as_deref().unwrap_or("tr"))
 }
 
 #[tauri::command(async)]

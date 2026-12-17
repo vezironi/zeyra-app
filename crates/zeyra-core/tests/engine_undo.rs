@@ -195,3 +195,14 @@ fn recovery_does_not_claim_much_later_deletions() {
     e.purge(op.id).unwrap();
     assert_eq!(t.list().unwrap().len(), 1);
 }
+
+#[test]
+fn restored_copy_name_follows_the_language() {
+    let (w, _t, mut e) = setup();
+    let a = w.file("a.txt", "eski");
+    let op = clean(&mut e, &[&a]);
+    w.file("a.txt", "yeni");
+    e.set_copy_label("restored");
+    assert_eq!(outcomes(&mut e, op, CollisionChoice::RestoreAsCopy), [RestoreOutcome::Restored]);
+    assert_eq!(fs::read_to_string(w.home.join("a (restored).txt")).unwrap(), "eski");
+}

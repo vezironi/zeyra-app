@@ -404,3 +404,6 @@ nav button small.count { min-width: 18px; padding: 0 6px; border-radius: 999px; 
 .toast.update[data-at="failed"] b { color: var(--amber); }
 .coffee { display: inline-flex; align-items: center; gap: 6px; }
 
+
+/* Çakışan dosyaların listesi (geri alma penceresi). */
+dialog .paths { max-height: 140px; overflow: auto; margin: 0 0 14px; padding: 8px 12px; border-radius: 8px; list-style: none; font-size: 12px; color: var(--fg-2); background: var(--subtle); overflow-wrap: anywhere; }
