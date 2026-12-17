@@ -29,7 +29,7 @@ zeyra-core = { path = ".", features = ["test-util"] }
 test-util = ["dep:tempfile"]
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell", "ApplicationModel", "Foundation", "Foundation_Collections", "Management_Deployment"] }
 windows-registry = "0.101.0"
 
 [target.'cfg(unix)'.dependencies]

@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use ts_rs::TS;
 
 #[cfg(windows)]
+pub mod store;
+#[cfg(windows)]
 pub mod windows;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
