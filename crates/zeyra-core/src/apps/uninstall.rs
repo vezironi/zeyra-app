@@ -138,6 +138,8 @@ impl App {
         }
         let entries = all.iter().map(|(_, r)| r.entry.clone()).collect();
         *lock(&self.app_listing) = all;
+        // Güncellenen uygulamanın simgesi değişmiş olabilir; liste yeniden okununca simgeler de.
+        lock(&self.icon_cache).clear();
         entries
     }
 

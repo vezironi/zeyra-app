@@ -86,7 +86,7 @@ export function App() {
   );
   latest.current = c;
   const care = useCare(c, f, d);
-  const status = useStatus(settings?.onboarded ?? false);
+  const status = useStatus(settings?.onboarded ?? false, settings?.scanOnStart ?? true);
   useShortcuts(setScreen, settings?.onboarded ?? false);
   const update = useUpdate(settings?.onboarded ?? false, settings?.autoUpdate ?? true);
   // Bakım kalıntıları da arar; özetteki sayı rozeti günceller.
@@ -199,13 +199,22 @@ export function App() {
                   security={status.security}
                   onGo={setScreen}
                   lowSpacePercent={settings.lowSpacePercent}
+                scanOnStart={settings.scanOnStart}
                   onMap={(m) => {
                     setMount(m);
                     setScreen("map");
                   }}
                 />}
               {screen === "health" && <Health />}
-              {screen === "apps" && <Apps onLeftovers={status.onLeftovers} />}
+              {screen === "apps" && (
+                <Apps
+                  onLeftovers={(n) => {
+                    status.onLeftovers(n);
+                    // Ana Sayfa uyarısı ve Akıllı Bakım satırı da yeni sayıyı göstersin.
+                    care.refresh();
+                  }}
+                />
+              )}
               {screen === "privacy" && <Privacy onSecurity={status.onSecurity} />}
               {screen === "history" && <History />}
               {screen === "settings" && <Settings value={settings} onSave={change} onInstall={(u) => void update.install(u)} />}

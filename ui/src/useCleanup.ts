@@ -35,6 +35,7 @@ export function useCleanup(
   const moved = useRef(onMoved);
   moved.current = onMoved;
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
+  const [scanned, setScanned] = useState(false);
   const [items, setItems] = useState<ItemView[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [unreadable, setUnreadable] = useState(false);
@@ -50,6 +51,7 @@ export function useCleanup(
   const fail = useCallback((e: unknown) => setError(text.current.error(toCoreError(e))), []);
 
   const scan = useCallback(async () => {
+    setScanned(true);
     setPhase({ at: "scanning" });
     setItems([]);
     setSelected(new Set());
@@ -115,6 +117,8 @@ export function useCleanup(
   }
 
   return {
+    /** Bu açılışta en az bir tarama başladı mı. */
+    scanned,
     phase,
     items,
     groups,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { SecurityStatus } from "./bindings/SecurityStatus";
 
@@ -6,14 +6,18 @@ const UNREADABLE: SecurityStatus = { items: [], readable: false, canOpen: false 
 
 /** Kenar çubuğu rozetleri ve Ana Sayfa için: güvenlik durumu ve kalıntı sayısı.
  *  Güvenlik sorgusu pahalıdır; açılışta bir kez yapılır, ekranlar yenisini bildirir. */
-export function useStatus(enabled: boolean) {
+export function useStatus(enabled: boolean, scanOnStart = true) {
   const [security, setSecurity] = useState<SecurityStatus | null>(null);
   const [leftovers, setLeftovers] = useState<number | null>(null);
+  // Yalnızca açılış anındaki değer; ayar sonradan değişince güvenlik sorgusu yeniden çalışmasın.
+  const scanAtStart = useRef(scanOnStart);
+  scanAtStart.current = scanOnStart;
 
   useEffect(() => {
     if (!enabled) return;
     api.security().then(setSecurity, () => setSecurity(UNREADABLE));
-    api.leftovers().then((l) => setLeftovers(l.items.length), () => {});
+    // Kalıntı araması diski okur; "Açılışta tara" kapalıysa açılışta yapılmaz.
+    if (scanAtStart.current) api.leftovers().then((l) => setLeftovers(l.items.length), () => {});
   }, [enabled]);
 
   const level =
