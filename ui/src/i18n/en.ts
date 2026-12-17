@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", home: "Home", overview: "Smart Care", health: "Computer Health", apps: "Apps", privacy: "Protection & Privacy", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", groups: { general: "General", cleanup: "Cleanup", computer: "Computer" }, home: "Home", overview: "Smart Care", health: "Computer Health", apps: "Apps", privacy: "Protection & Privacy", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
