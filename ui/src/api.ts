@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CleanReport } from "./bindings/CleanReport";
 import type { CollisionChoice } from "./bindings/CollisionChoice";
+import type { DiskUsage } from "./bindings/DiskUsage";
 import type { DiskView } from "./bindings/DiskView";
 import type { CoreError } from "./bindings/CoreError";
 import type { OperationView } from "./bindings/OperationView";
@@ -21,6 +22,9 @@ let currentScan = 0;
 export const api = {
   startup: () => invoke<Startup>("startup"),
   disks: () => invoke<DiskView[]>("disks"),
+  cachedUsage: () => invoke<DiskUsage[]>("cached_usage"),
+  measureDisks: (force: boolean) => invoke<void>("measure_disks", { force }),
+  onDiskUsage: (f: (u: DiskUsage) => void) => listen<DiskUsage>("disks://usage", (e) => f(e.payload)),
   startScan: () => {
     currentScan = Math.max(Date.now(), currentScan + 1);
     return invoke<void>("start_scan", { token: currentScan });

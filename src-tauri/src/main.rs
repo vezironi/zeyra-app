@@ -43,6 +43,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::startup,
             commands::disks,
+            commands::cached_usage,
+            commands::measure_disks,
             commands::start_scan,
             commands::cancel_scan,
             commands::clean,

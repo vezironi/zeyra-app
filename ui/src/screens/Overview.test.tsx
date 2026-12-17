@@ -63,3 +63,46 @@ test("karşılama ekranındayken tarama başlamaz", async () => {
   await user.click(screen.getByRole("button", { name: "Başla" }));
   expect(m.startScan).toHaveBeenCalledTimes(1);
 });
+
+test("disk doluluğunu türlere böler", async () => {
+  const m = mockApi();
+  m.cachedUsage.mockResolvedValue([
+    {
+      mount: "C:\\",
+      finished: true,
+      measuredAt: 1,
+      parts: [
+        { kind: "system", bytes: 40 * GB },
+        { kind: "videos", bytes: 200 * GB },
+        { kind: "music", bytes: 2 * GB },
+        { kind: "unmeasured", bytes: 58 * GB },
+      ],
+    },
+  ]);
+  await ready(m);
+  expect(m.measureDisks).toHaveBeenCalledWith(false);
+  const c = within(await screen.findByRole("listitem", { name: "C:" }));
+  const names = c.getAllByRole("term").map((e) => e.textContent);
+  // Büyükten küçüğe; kırıntılar Diğer'de toplanır, ölçülemeyen en sonda.
+  expect(names).toEqual(["Videolar", "Sistem", "Diğer", "Okunamayan"]);
+  expect(c.getByText("2,0 GB", { selector: "dd" })).toBeInTheDocument();
+  expect(c.getByText("200,0 GB", { selector: "dd" })).toBeInTheDocument();
+});
+
+test("ölçüm sürerken bunu söyler ve canlı güncellenir", async () => {
+  const m = mockApi();
+  await ready(m);
+  const d = within(await screen.findByRole("listitem", { name: "Oyunlar (D:)" }));
+  m.usage({ mount: "D:\\", finished: false, measuredAt: 0, parts: [{ kind: "apps", bytes: 90 * GB }] });
+  expect(d.getByText("Uygulamalar")).toBeInTheDocument();
+  expect(d.getByText("Ölçülüyor")).toBeInTheDocument();
+  m.usage({ mount: "D:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 250 * GB }] });
+  expect(d.queryByText("Ölçülüyor")).toBeNull();
+});
+
+test("yeniden tara diskleri de baştan ölçer", async () => {
+  const m = mockApi();
+  const user = await ready(m);
+  await user.click(screen.getByRole("button", { name: "Yeniden tara" }));
+  expect(m.measureDisks).toHaveBeenLastCalledWith(true);
+});

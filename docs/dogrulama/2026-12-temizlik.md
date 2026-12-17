@@ -6,13 +6,14 @@ Tarih: 2026-12-17 · Dal: `cekirdek-ve-temizlik` · Sistem: Windows 11 Pro
 
 | Denetim | Sonuç |
 |---|---|
-| Çekirdek testleri (`cargo test -p zeyra-core -- --test-threads=1`) | 117/117; gerçek Geri Dönüşüm Kutusu testleri dahil |
-| Arayüz testleri (`pnpm test`) | 34/34 |
+| Çekirdek testleri (`cargo test -p zeyra-core -- --test-threads=1`) | 122/122; gerçek Geri Dönüşüm Kutusu testleri dahil |
+| Arayüz testleri (`pnpm test`) | 37/37 |
 | `cargo fmt --check`, `cargo clippy -D warnings` | Temiz |
 | Üretim kodunda `remove_file` / `remove_dir` | Yok |
 | Gerçek uygulamada tara, seç, taşı, geri al | Geçti; dosya bayt bayt aynı döndü |
 | Konsol hatası (CSP dahil) | Yok |
 | 100.000 dosyalık klasör | 11,7 sn (geliştirme derlemesi); arayüz en fazla 33 ms duraklıyor |
+| Üç diskin türlere göre ölçümü (toplam 1,8 TB, 440 GB dolu) | 23 sn; C: diskinde okunamayan 2,1 GB |
 | Taramayı durdurma | 0,2 sn |
 | Bozuk ayar dosyası | Uyarı gösteriliyor, eskisi `.bak` olarak kalıyor |
 | Açılamayan geçmiş dosyası | Uygulama sessizce kapanmıyor, uyarı penceresi çıkıyor |

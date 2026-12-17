@@ -1,15 +1,17 @@
 //! Arayüz kabuğunun kullandığı durum: tek motor, ayarlar ve o anki tarama.
 use crate::engine::{CleanReport, CollisionChoice, Engine, PurgeReport, RestoreResult};
 use crate::error::CoreError;
-use crate::history::{History, Operation, RecordState};
+use crate::history::{now, History, Operation, RecordState};
 use crate::model::{Category, ItemId, OpId, ScanId, ScanItem};
 use crate::rules;
 use crate::safety::SafetyPolicy;
 use crate::scan::{run_scan, CancelToken, KnownDirs, ScanContext, ScanEvent};
 use crate::settings::{set_aside, Settings};
 use crate::trash::TrashBackend;
+use crate::usage::{complete, measure, DiskUsage};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 use ts_rs::TS;
@@ -18,6 +20,8 @@ use ts_rs::TS;
 pub type PolicyBuilder = Box<dyn Fn(Vec<PathBuf>) -> SafetyPolicy + Send + Sync>;
 
 const HISTORY_LIMIT: u32 = 200;
+/// Saklanan disk ölçümünün geçerlilik süresi (saniye).
+const USAGE_MAX_AGE: i64 = 24 * 3600;
 
 pub struct App {
     engine: Mutex<Engine>,
@@ -25,6 +29,8 @@ pub struct App {
     settings_path: PathBuf,
     policy: PolicyBuilder,
     current: Mutex<ScanTicket>,
+    usage_path: PathBuf,
+    measuring: AtomicBool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -163,6 +169,8 @@ impl App {
             settings_path,
             policy,
             current: Mutex::default(),
+            usage_path: data_dir.join("disks.json"),
+            measuring: AtomicBool::new(false),
         })
     }
 
@@ -241,6 +249,53 @@ impl App {
 
     pub fn list_history(&self) -> Result<Vec<OperationView>, CoreError> {
         Ok(lock(&self.engine).history().list(HISTORY_LIMIT)?.into_iter().map(Into::into).collect())
+    }
+
+    /// Son ölçümler; hiç ölçülmediyse veya dosya okunamıyorsa boş.
+    pub fn cached_usage(&self) -> Vec<DiskUsage> {
+        std::fs::read(&self.usage_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    /// Diskleri sırayla ölçer ve sonucu saklar. Bir günden yeni ölçüm, `force` değilse yinelenmez.
+    /// Zaten süren bir ölçüm varsa ikincisi başlamaz.
+    pub fn measure_disks(&self, disks: &[DiskView], force: bool, emit: &(dyn Fn(DiskUsage) + Sync)) {
+        if self.measuring.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        struct Finished<'a>(&'a AtomicBool);
+        impl Drop for Finished<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _finished = Finished(&self.measuring);
+
+        let home = dirs::home_dir().and_then(|h| dunce::canonicalize(h).ok()).unwrap_or_default();
+        let mut saved = self.cached_usage();
+        for disk in disks {
+            let fresh = |u: &DiskUsage| u.mount == disk.mount && now() - u.measured_at < USAGE_MAX_AGE;
+            if !force && saved.iter().any(fresh) {
+                continue;
+            }
+            let usage = |parts, finished| DiskUsage {
+                mount: disk.mount.clone(),
+                parts,
+                finished,
+                measured_at: if finished { now() } else { 0 },
+            };
+            let partial = |parts| emit(usage(parts, false));
+            let Some(parts) = measure(Path::new(&disk.mount), &home, &CancelToken::new(), &partial) else {
+                continue;
+            };
+            let result = usage(complete(parts, disk.total_bytes - disk.free_bytes), true);
+            saved.retain(|u| u.mount != disk.mount);
+            saved.push(result.clone());
+            emit(result);
+            // Saklanamazsa yalnızca sonraki açılışta yeniden ölçülür.
+            if let Ok(json) = serde_json::to_vec(&saved) {
+                let _ = std::fs::write(&self.usage_path, json);
+            }
+        }
     }
 
     /// Yalnızca dosya yöneticisinde göstermek için.

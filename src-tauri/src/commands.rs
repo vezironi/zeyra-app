@@ -6,6 +6,7 @@ use tauri_plugin_opener::reveal_item_in_dir;
 use zeyra_core::app::{App, DiskView, OperationView, Startup};
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
 use zeyra_core::settings::Settings;
+use zeyra_core::usage::DiskUsage;
 use zeyra_core::CoreError;
 
 type Res<T> = Result<T, CoreError>;
@@ -49,6 +50,21 @@ pub fn startup(app: State<App>) -> Startup {
 #[tauri::command(async)]
 pub fn disks() -> Vec<DiskView> {
     zeyra_core::app::disks()
+}
+
+#[tauri::command(async)]
+pub fn cached_usage(app: State<App>) -> Vec<DiskUsage> {
+    app.cached_usage()
+}
+
+/// Hemen döner; ara ve son sonuçlar `disks://usage` ile gelir.
+#[tauri::command(async)]
+pub fn measure_disks(handle: AppHandle, force: bool) {
+    std::thread::spawn(move || {
+        handle.state::<App>().measure_disks(&zeyra_core::app::disks(), force, &|usage| {
+            let _ = handle.emit("disks://usage", usage);
+        });
+    });
 }
 
 /// Hemen döner; sonuçlar `scan://event` ve `scan://done` ile gelir.

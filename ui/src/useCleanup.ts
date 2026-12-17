@@ -15,7 +15,7 @@ export type Phase =
   | { at: "deletingPackages"; scanId: string }
   | { at: "done"; report: CleanReport };
 
-export const totalBytes = (items: ItemView[]) => items.reduce((sum, i) => sum + i.bytes, 0);
+export const totalBytes = (items: { bytes: number }[]) => items.reduce((sum, i) => sum + i.bytes, 0);
 
 /** Tarama ve taşıma durumu. Genel Bakış ile Temizlik aynı sonucu paylaşır.
  *  `enabled` olunca bir kez kendiliğinden tarar; taramak hiçbir şeyi değiştirmez. */

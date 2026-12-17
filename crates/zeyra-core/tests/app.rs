@@ -124,3 +124,31 @@ fn all_disks_are_listed_home_first() {
     mounts.dedup();
     assert_eq!(mounts.len(), disks.len());
 }
+
+#[test]
+fn disk_usage_is_remembered_and_refreshed_only_when_old() {
+    use zeyra_core::app::DiskView;
+    let w = world();
+    w.file("foto/a.jpg", &"x".repeat(8192));
+    let disk = DiskView {
+        mount: w.root.display().to_string(),
+        label: String::new(),
+        total_bytes: 1 << 30,
+        free_bytes: 1 << 29,
+    };
+    let seen = std::sync::Mutex::new(vec![]);
+    let a = app(&w);
+    assert!(a.cached_usage().is_empty());
+    a.measure_disks(std::slice::from_ref(&disk), false, &|u| seen.lock().unwrap().push(u));
+    let last = seen.lock().unwrap().pop().unwrap();
+    assert!(last.finished);
+    assert_eq!(last.parts.iter().map(|p| p.bytes).sum::<u64>(), 1 << 29);
+    drop(a);
+    let a = app(&w);
+    assert_eq!(a.cached_usage(), [last]);
+    seen.lock().unwrap().clear();
+    a.measure_disks(std::slice::from_ref(&disk), false, &|u| seen.lock().unwrap().push(u));
+    assert!(seen.lock().unwrap().is_empty(), "yeni ölçüm varken tekrar ölçülmemeli");
+    a.measure_disks(&[disk], true, &|u| seen.lock().unwrap().push(u));
+    assert!(seen.lock().unwrap().last().unwrap().finished);
+}

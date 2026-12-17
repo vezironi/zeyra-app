@@ -169,3 +169,8 @@ pub fn open_paths() -> Vec<PathBuf> {
     }
     out
 }
+
+/// Klasör, üstünden farklı bir dosya sisteminde mi?
+pub fn is_other_disk(path: &Path, meta: &Metadata) -> bool {
+    path.parent().and_then(|p| p.symlink_metadata().ok()).is_some_and(|p| p.dev() != meta.dev())
+}

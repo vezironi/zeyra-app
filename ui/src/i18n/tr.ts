@@ -1,6 +1,7 @@
 import type { CoreError } from "../bindings/CoreError";
 import type { Reason } from "../bindings/Reason";
 import type { RecordState } from "../bindings/RecordState";
+import type { UsageKind } from "../bindings/UsageKind";
 
 export const onWindows = () => navigator.userAgent.includes("Windows");
 const bin = (windows: string, linux: string) => (onWindows() ? windows : linux);
@@ -23,8 +24,23 @@ export const tr = {
     free: (total: string) => `boş, toplam ${total}`,
     noDisk: "Disk bilgisi okunamadı.",
     canFree: (size: string) => `${size} açılabilir`,
+    measuring: "Ölçülüyor",
     lastMove: "Son taşıma",
   },
+  usage: {
+    system: "Sistem",
+    apps: "Uygulamalar",
+    appData: "Uygulama verisi",
+    developer: "Geliştirici",
+    documents: "Belgeler",
+    photos: "Fotoğraflar",
+    videos: "Videolar",
+    music: "Müzik",
+    archives: "Arşivler",
+    trash: "Çöp",
+    other: "Diğer",
+    unmeasured: "Okunamayan",
+  } satisfies Record<UsageKind, string>,
   category: {
     temp: { name: "Geçici dosyalar", what: "Yedi gündür dokunulmamış dosyalar. Kurtarılmış bir belge olabilir, silmeden göz at." },
     thumbnails: { name: "Küçük resimler", what: "Dosya yöneticisinin resim önizlemeleri. Klasörü açınca yeniden oluşur." },

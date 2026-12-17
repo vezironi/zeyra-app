@@ -14,6 +14,7 @@ import { Overview } from "./screens/Overview";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { totalBytes, useCleanup } from "./useCleanup";
+import { useDisks } from "./useDisks";
 
 export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
@@ -41,6 +42,7 @@ export function App() {
     document.documentElement.dataset.theme = theme;
   }, [lang, theme]);
 
+  const d = useDisks(settings?.onboarded ?? false);
   const c = useCleanup(settings?.onboarded ?? false, t, lang);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
@@ -106,6 +108,7 @@ export function App() {
             {screen === "overview" && (
               <Overview
                 c={c}
+                d={d}
                 onOpen={(category) => {
                   setActive(category ?? null);
                   setScreen("cleanup");

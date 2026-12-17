@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { App } from "./App";
 import { api, type ScanDone } from "./api";
+import type { DiskUsage } from "./bindings/DiskUsage";
 import type { ItemView } from "./bindings/ItemView";
 import type { ScanEvent } from "./bindings/ScanEvent";
 import type { Settings } from "./bindings/Settings";
@@ -25,12 +26,17 @@ export const item = (o: Partial<ItemView> & { id: string }): ItemView => ({
 export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
   let onEvent: (e: ScanEvent) => void = () => {};
   let onDone: (e: ScanDone) => void = () => {};
+  let onUsage: (u: DiskUsage) => void = () => {};
   const off = async () => () => {};
   vi.spyOn(api, "startup").mockResolvedValue({ settings: { ...settings, ...over }, settingsWereReset: wasReset, historyWasReset: false });
   vi.spyOn(api, "onScanEvent").mockImplementation((f) => ((onEvent = f), off()));
   vi.spyOn(api, "onScanDone").mockImplementation((f) => ((onDone = f), off()));
   vi.spyOn(api, "onCleanProgress").mockImplementation(off);
+  vi.spyOn(api, "onDiskUsage").mockImplementation((f) => ((onUsage = f), off()));
   const m = {
+    cachedUsage: vi.spyOn(api, "cachedUsage").mockResolvedValue([]),
+    measureDisks: vi.spyOn(api, "measureDisks").mockResolvedValue(),
+    usage: (u: DiskUsage) => act(() => onUsage(u)),
     disks: vi.spyOn(api, "disks").mockResolvedValue([
       { mount: "C:\\", label: "", totalBytes: 500 * GB, freeBytes: 200 * GB },
       { mount: "D:\\", label: "Oyunlar", totalBytes: 1000 * GB, freeBytes: 750 * GB },

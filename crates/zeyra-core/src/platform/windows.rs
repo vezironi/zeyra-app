@@ -255,3 +255,8 @@ pub fn owned_by_me(_meta: &Metadata) -> bool {
 pub fn open_paths() -> Vec<PathBuf> {
     Vec::new()
 }
+
+/// Klasöre bağlanan diskler junction'dır; `is_link` onları zaten ayırır.
+pub fn is_other_disk(_path: &Path, _meta: &Metadata) -> bool {
+    false
+}

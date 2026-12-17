@@ -2,26 +2,29 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { Category } from "../bindings/Category";
+import type { DiskUsage } from "../bindings/DiskUsage";
 import type { DiskView } from "../bindings/DiskView";
 import type { ItemView } from "../bindings/ItemView";
 import type { OperationView } from "../bindings/OperationView";
+import type { UsagePart } from "../bindings/UsagePart";
 import { isSafe } from "../components/CategoryGroup";
 import { CategoryTile } from "../components/Tile";
 import { useI18n } from "../i18n";
 import { totalBytes, type CleanupState } from "../useCleanup";
+import type { DisksState } from "../useDisks";
 import { movedRecords } from "./History";
 
 export function Overview(props: {
   c: CleanupState;
+  d: DisksState;
   onOpen: (category?: Category) => void;
   onHistory: () => void;
 }) {
   const { t, size, date } = useI18n();
   const { c } = props;
-  const [disks, setDisks] = useState<DiskView[] | null>(null);
+  const { disks, usage, remeasure } = props.d;
   const [last, setLast] = useState<OperationView | null>(null);
   useEffect(() => {
-    api.disks().then(setDisks, () => setDisks([]));
     api.listHistory().then(
       (ops) => setLast(ops.find((o) => movedRecords(o).length > 0) ?? null),
       () => {},
@@ -54,7 +57,14 @@ export function Overview(props: {
             {t.cleanup.stop}
           </button>
         ) : (
-          <button className="plain" disabled={busy} onClick={c.scan}>
+          <button
+            className="plain"
+            disabled={busy}
+            onClick={() => {
+              remeasure();
+              void c.scan();
+            }}
+          >
             {c.phase.at === "idle" ? t.cleanup.scan : t.cleanup.rescan}
           </button>
         )}
@@ -65,7 +75,7 @@ export function Overview(props: {
       {disks && disks.length > 0 && (
         <ul className="box disks">
           {disks.map((d) => (
-            <Disk key={d.mount} disk={d} canFree={done ? 0 : totalBytes(c.items.filter((i) => diskOf(i, disks) === d))} />
+            <Disk key={d.mount} disk={d} usage={usage[d.mount]} canFree={done ? 0 : totalBytes(c.items.filter((i) => diskOf(i, disks) === d))} />
           ))}
         </ul>
       )}
@@ -128,10 +138,19 @@ function diskOf(item: ItemView, disks: DiskView[]): DiskView | undefined {
   return disks.filter(inside).sort((a, b) => b.mount.length - a.mount.length)[0];
 }
 
-function Disk({ disk, canFree }: { disk: DiskView; canFree: number }) {
+/** Büyükten küçüğe. Dolu alanın yüzde birinden küçük türler tek tek okunmaz; "Diğer"e katılır. */
+function legible(parts: UsagePart[], used: number): UsagePart[] {
+  const big = parts.filter((p) => p.kind !== "other" && p.bytes >= used / 100).sort((a, b) => b.bytes - a.bytes);
+  const other = totalBytes(parts) - totalBytes(big);
+  // Binde birin altı çubukta da yazıda da bir şey anlatmaz.
+  return other > used / 1000 ? [...big, { kind: "other", bytes: other }] : big;
+}
+
+function Disk({ disk, usage, canFree }: { disk: DiskView; usage?: DiskUsage; canFree: number }) {
   const { t, size } = useI18n();
   const used = disk.totalBytes - disk.freeBytes;
-  const shown = Math.min(canFree, used);
+  const measured = legible((usage?.parts ?? []).filter((p) => p.kind !== "unmeasured"), used);
+  const rest = Math.max(0, used - totalBytes(measured));
   const mount = disk.mount.replace(/\\$/, "");
   const name = disk.label ? `${disk.label} (${mount})` : mount;
   return (
@@ -143,11 +162,30 @@ function Disk({ disk, canFree }: { disk: DiskView; canFree: number }) {
         </span>
       </p>
       <div className="bar" aria-hidden="true">
-        <i className="used" style={{ flexGrow: used - shown }} />
-        {shown > 0 && <i className="freeable" style={{ flexGrow: shown }} />}
-        <i style={{ flexGrow: disk.freeBytes }} />
+        {measured.map((p) => (
+          <i key={p.kind} data-kind={p.kind} style={{ flexGrow: p.bytes }} />
+        ))}
+        {rest > 0 && <i data-kind="unmeasured" style={{ flexGrow: rest }} />}
+        <i className="free" style={{ flexGrow: disk.freeBytes }} />
       </div>
-      {shown > 0 && <p className="freeable">{t.overview.canFree(size(shown))}</p>}
+      {usage && (
+        <dl>
+          {measured.map((p) => (
+            <div key={p.kind} data-kind={p.kind}>
+              <dt>{t.usage[p.kind]}</dt>
+              <dd>{size(p.bytes)}</dd>
+            </div>
+          ))}
+          {usage.finished && rest > 0 && (
+            <div data-kind="unmeasured">
+              <dt>{t.usage.unmeasured}</dt>
+              <dd>{size(rest)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {usage && !usage.finished && <p>{t.overview.measuring}</p>}
+      {canFree > 0 && <p className="freeable">{t.overview.canFree(size(canFree))}</p>}
     </li>
   );
 }

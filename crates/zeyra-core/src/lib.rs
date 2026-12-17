@@ -10,6 +10,7 @@ pub mod safety;
 pub mod scan;
 pub mod settings;
 pub mod trash;
+pub mod usage;
 
 pub use error::CoreError;
 pub use model::*;
