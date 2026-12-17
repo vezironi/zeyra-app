@@ -266,6 +266,8 @@ export const en: Dict = {
         return "Part of this folder can't be read. It was left alone because its contents are unknown.";
       case "cloudOnly":
         return "It contains files that exist only in the cloud. Moving them could download them, so it was left alone.";
+      case "blocked":
+        return `${e.detail} is an essential system package; it cannot be removed.`;
       case "itemChanged":
         return "The item changed; the list was refreshed.";
       case "cancelled":

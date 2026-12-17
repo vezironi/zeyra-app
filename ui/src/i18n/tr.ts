@@ -278,6 +278,8 @@ export const tr = {
         return "Klasörün bir kısmı okunamıyor. İçinde ne olduğu bilinmediği için taşınmadı.";
       case "cloudOnly":
         return "İçinde yalnızca bulutta duran dosyalar var. Taşımak onları indirebileceği için dokunulmadı.";
+      case "blocked":
+        return `${e.detail} sistemin temel parçası; kaldırılamaz.`;
       case "itemChanged":
         return "Öğe değişmiş, liste yenilendi.";
       case "cancelled":

@@ -40,6 +40,12 @@ pub struct App {
     pub(crate) startup_items: Box<dyn StartupBackend>,
     /// Arayüze verilen son başlangıç listesi; değiştirme yalnızca bundaki öğelere yapılır.
     pub(crate) startup_listing: Mutex<Vec<StartupItem>>,
+    pub(crate) app_sources: Vec<Box<dyn crate::apps::AppSource>>,
+    /// Arayüze verilen son uygulama listesi; kaldırma yalnızca bundakilere yapılır.
+    pub(crate) app_listing: Mutex<Vec<crate::apps::AppRecord>>,
+    pub(crate) launcher: Box<dyn crate::apps::uninstall::Launcher>,
+    pub(crate) runner: Box<dyn crate::apps::linux::Runner>,
+    pub(crate) removed_path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -196,6 +202,11 @@ impl App {
             system: Mutex::default(),
             startup_items: crate::startup::default_backend(),
             startup_listing: Mutex::default(),
+            app_sources: crate::apps::default_sources(),
+            app_listing: Mutex::default(),
+            launcher: Box::new(crate::apps::uninstall::SystemLauncher),
+            runner: Box::new(crate::apps::linux::SystemRunner),
+            removed_path: data_dir.join("removed-apps.json"),
         })
     }
 

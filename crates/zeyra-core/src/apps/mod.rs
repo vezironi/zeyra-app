@@ -7,6 +7,7 @@ use ts_rs::TS;
 pub mod linux;
 #[cfg(windows)]
 pub mod store;
+pub mod uninstall;
 #[cfg(windows)]
 pub mod windows;
 
@@ -61,4 +62,24 @@ pub struct AppRecord {
 
 pub trait AppSource: Send + Sync {
     fn list(&self) -> Vec<AppRecord>;
+}
+
+/// Zeyra ile kaldırılan uygulama; kalıntıları bununla aranır.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Removed {
+    pub name: String,
+    pub publisher: String,
+    pub id: String,
+    pub family: Option<String>,
+    pub install_location: Option<PathBuf>,
+    /// Unix saniyesi.
+    pub removed_at: i64,
+}
+
+/// Bu sistemin uygulama kaynakları.
+pub fn default_sources() -> Vec<Box<dyn AppSource>> {
+    #[cfg(windows)]
+    return vec![Box::new(windows::RegistryApps::current()), Box::new(store::StoreApps)];
+    #[cfg(not(windows))]
+    return vec![Box::new(linux::LinuxApps::current())];
 }
