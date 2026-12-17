@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { SkeletonRows } from "../components/Skeleton";
 import type { Health as Values } from "../bindings/Health";
 import type { StartupItem } from "../bindings/StartupItem";
 import { AppIcon } from "../components/AppIcon";
@@ -95,6 +96,7 @@ export function Health() {
             )}
           </span>
         </div>
+        {!now && <SkeletonRows label={t.health.loadingPrograms} rows={6} icon={24} action={null} meta={false} />}
         <ul className="flat" aria-label={t.health.busiest}>
           {programs.map((p) => (
             <li key={p.name} className="row">
@@ -120,6 +122,7 @@ export function Health() {
             {note}
           </p>
         )}
+        {!items && <SkeletonRows label={t.health.loadingStartup} rows={4} action="switch" />}
         {items?.length === 0 && <p className="row">{t.health.noStartup}</p>}
         {items?.map((i) => (
           <div key={i.id} className="row">

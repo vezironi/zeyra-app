@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { SkeletonRows } from "../components/Skeleton";
 import type { AppEntry } from "../bindings/AppEntry";
 import type { Health } from "../bindings/Health";
 import type { OperationView } from "../bindings/OperationView";
@@ -133,6 +134,7 @@ export function Home(props: {
           )}
 
           <Card title={t.health.busiest} link={t.nav.health} onGo={() => props.onGo("health")}>
+            {!health && <SkeletonRows label={t.health.loadingPrograms} rows={5} icon={24} action={null} />}
             {busiest.map((p) => (
               <div key={p.name} className="row">
                 <AppIcon src={programIcons[p.name]} name={p.name} size={24} />
@@ -146,6 +148,7 @@ export function Home(props: {
           </Card>
 
           <Card title={t.nav.apps} link={apps ? t.home.appCount(apps.length) : t.nav.apps} onGo={() => props.onGo("apps")}>
+            {!apps && <SkeletonRows label={t.apps.loading} rows={5} icon={24} action={null} />}
             {biggest.map((a) => (
               <div key={a.id} className="row">
                 <AppIcon src={appIcons[a.id]} name={a.name} size={24} />

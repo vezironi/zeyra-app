@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { SkeletonRows } from "../components/Skeleton";
 import type { Category } from "../bindings/Category";
 import type { Check } from "../bindings/Check";
 import type { PrivacyScan } from "../bindings/PrivacyScan";
@@ -66,6 +67,7 @@ export function Privacy() {
               </button>
             )}
           </div>
+          {!security && <SkeletonRows label={t.privacy.loadingSecurity} rows={4} icon={0} action={null} meta={false} />}
           {security && !security.readable && <p className="row">{t.privacy.unreadable}</p>}
           {security?.readable && (
             <ul className="flat" aria-label={t.privacy.security}>

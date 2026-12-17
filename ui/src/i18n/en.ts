@@ -20,6 +20,8 @@ export const en: Dict = {
     openMap: (disk) => `Open the map of ${disk}`,
   },
   health: {
+    loadingPrograms: "Loading programs",
+    loadingStartup: "Loading startup items",
     memory: "Memory",
     cpu: "Processor",
     of: (used, total) => `${used} / ${total}`,
@@ -62,6 +64,7 @@ export const en: Dict = {
     cpuUse: (v) => `Processor ${v}`,
   },
   privacy: {
+    loadingSecurity: "Reading security status",
     security: "Security",
     unreadable: "The security status could not be read.",
     openSecurity: "Open Windows Security",
@@ -255,6 +258,7 @@ export const en: Dict = {
     asCopy: "Restore as a copy",
   },
   history: {
+    loading: "Loading history",
     empty: "You haven't moved anything yet",
     emptyText: "Items you move are listed here. You can undo while they are in the trash.",
     moved: (n, size) => `${items(n)}, ${size}`,

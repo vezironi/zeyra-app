@@ -31,6 +31,8 @@ export const tr = {
     openMap: (disk: string) => `${disk} haritasını aç`,
   },
   health: {
+    loadingPrograms: "Programlar yükleniyor",
+    loadingStartup: "Başlangıç öğeleri yükleniyor",
     memory: "Bellek",
     cpu: "İşlemci",
     of: (used: string, total: string) => `${used} / ${total}`,
@@ -73,6 +75,7 @@ export const tr = {
     cpuUse: (v: string) => `İşlemci ${v}`,
   },
   privacy: {
+    loadingSecurity: "Güvenlik durumu okunuyor",
     security: "Güvenlik",
     unreadable: "Güvenlik durumu okunamadı.",
     openSecurity: "Windows Güvenlik'i aç",
@@ -267,6 +270,7 @@ export const tr = {
     asCopy: "Kopya olarak geri al",
   },
   history: {
+    loading: "Geçmiş yükleniyor",
     empty: "Henüz bir şey taşımadın",
     emptyText: "Taşıdığın öğeler burada listelenir. Çöpte durdukları sürece geri alabilirsin.",
     moved: (n: number, size: string) => `${n} öğe, ${size}`,

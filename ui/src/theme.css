@@ -350,6 +350,7 @@ dialog .notice { color: var(--amber); }
 .sk-icon { flex: none; width: 30px; height: 30px; border-radius: 7px; }
 .sk-size { flex: none; width: 44px; height: 9px; }
 .sk-button { flex: none; width: 64px; height: 26px; border-radius: 7px; opacity: 0.6; }
+.sk-switch { flex: none; width: 32px; height: 19px; border-radius: 999px; opacity: 0.6; }
 @keyframes sk-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
