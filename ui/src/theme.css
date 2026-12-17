@@ -127,7 +127,7 @@ nav.trail button:last-child { margin-top: 0; }
 .card .row + .row::before { left: 14px; }
 .card .mini { padding: 4px 14px 12px; display: grid; gap: 10px; }
 .card .mini p { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 5px; }
-.card .mini .bar { height: 8px; border-radius: 4px; }
+.card .mini .bar { height: 16px; border-radius: 6px; }
 .card .note { font-size: 12.5px; color: var(--fg-3); padding: 0 14px 12px; }
 @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cards { grid-template-columns: minmax(0, 1fr); } .card.wide { grid-column: auto; } }
 .appicon { flex: none; border-radius: 7px; object-fit: contain; }
