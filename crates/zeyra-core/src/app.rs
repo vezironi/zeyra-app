@@ -10,6 +10,7 @@ use crate::rules;
 use crate::safety::SafetyPolicy;
 use crate::scan::{run_scan, CancelToken, KnownDirs, ScanContext, ScanEvent};
 use crate::settings::{set_aside, Settings};
+use crate::startup::{StartupBackend, StartupItem};
 use crate::trash::TrashBackend;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -34,6 +35,25 @@ pub struct App {
     usage_path: PathBuf,
     /// Aynı anda tek disk gezisi.
     pub(crate) measuring: Mutex<()>,
+    /// Bilgisayar Sağlığı'nın son örneği; işlemci oranı bir öncekine göre hesaplanır.
+    pub(crate) system: Mutex<Option<sysinfo::System>>,
+    pub(crate) startup_items: Box<dyn StartupBackend>,
+    /// Arayüze verilen son başlangıç listesi; değiştirme yalnızca bundaki öğelere yapılır.
+    pub(crate) startup_listing: Mutex<Vec<StartupItem>>,
+    pub(crate) app_sources: Vec<Box<dyn crate::apps::AppSource>>,
+    /// Arayüze verilen son uygulama listesi; kaldırma yalnızca bundakilere yapılır.
+    pub(crate) app_listing: Mutex<Vec<(usize, crate::apps::AppRecord)>>,
+    /// Kaldırıcısı başlatılmış ve gidip gitmediği henüz anlaşılmamış uygulamalar (kaynak numarasıyla).
+    pub(crate) pending_uninstalls: Mutex<Vec<(usize, crate::apps::AppRecord)>>,
+    pub(crate) launcher: Box<dyn crate::apps::uninstall::Launcher>,
+    pub(crate) runner: Box<dyn crate::apps::linux::Runner>,
+    pub(crate) removed_path: PathBuf,
+    pub(crate) leftover_dirs: crate::apps::leftovers::LeftoverDirs,
+    pub(crate) privacy_dirs: crate::privacy::PrivacyDirs,
+    /// Çizilmiş simgeler; okunamayan kaynak da `None` olarak saklanır.
+    pub(crate) icon_cache: Mutex<std::collections::HashMap<crate::icons::IconSource, Option<String>>>,
+    /// Bilgisayar Sağlığı'ndaki program adı ve programın dosyası.
+    pub(crate) process_icons: Mutex<std::collections::HashMap<String, crate::icons::IconSource>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -187,6 +207,19 @@ impl App {
             current: Mutex::default(),
             usage_path: data_dir.join("disks.json"),
             measuring: Mutex::default(),
+            system: Mutex::default(),
+            startup_items: crate::startup::default_backend(),
+            startup_listing: Mutex::default(),
+            app_sources: crate::apps::default_sources(),
+            app_listing: Mutex::default(),
+            pending_uninstalls: Mutex::default(),
+            launcher: Box::new(crate::apps::uninstall::SystemLauncher),
+            runner: Box::new(crate::apps::linux::SystemRunner),
+            removed_path: data_dir.join("removed-apps.json"),
+            leftover_dirs: crate::apps::leftovers::LeftoverDirs::current(),
+            privacy_dirs: crate::privacy::PrivacyDirs::current(),
+            icon_cache: Mutex::default(),
+            process_icons: Mutex::default(),
         })
     }
 

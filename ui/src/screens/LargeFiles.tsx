@@ -12,11 +12,12 @@ import type { FilesState } from "../useFiles";
 const MB = 1024 ** 2;
 const LIMITS = [50 * MB, 100 * MB, 500 * MB, 1024 * MB];
 
-export function LargeFiles({ f }: { f: FilesState }) {
+/** `threshold`: ayardaki başlangıç eşiği (MB). */
+export function LargeFiles({ f, threshold = 100 }: { f: FilesState; threshold?: number }) {
   const { t, size } = useI18n();
   const [found, setFound] = useState<Found | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [limit, setLimit] = useState(100 * MB);
+  const [limit, setLimit] = useState(threshold * MB);
   const [kind, setKind] = useState<UsageKind | "">("");
 
   const { read, index, version } = f;

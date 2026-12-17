@@ -6,7 +6,8 @@ import { toCoreError, useI18n } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { OperationActions } from "./OperationActions";
 
-type Request = { scanId: string; ids: string[]; title: string; path?: string };
+/** `note`: onay penceresinde ayrıca gösterilecek uyarı. */
+type Request = { scanId: string; ids: string[]; title: string; path?: string; note?: string };
 
 const movedCount = (r: CleanReport) => r.results.filter((x) => x.outcome.status === "trashed").length;
 
@@ -94,7 +95,7 @@ export function useMoving(onChanged: () => void): { ask: (r: Request) => void; b
           title={request.title}
           text={t.cleanup.confirmText()}
           path={request.path}
-          warnings={request.warnings.map((w) => t.files.warning[w])}
+          warnings={[...(request.note ? [request.note] : []), ...request.warnings.map((w) => t.files.warning[w])]}
           cancel={t.cancel}
           confirm={t.cleanup.move}
           onCancel={() => setRequest(null)}

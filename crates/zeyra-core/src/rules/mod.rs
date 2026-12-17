@@ -10,7 +10,7 @@ mod thumbs;
 use crate::scan::Rule;
 use std::path::{Path, PathBuf};
 
-pub use browser::is_running;
+pub use browser::{is_running, running_browser};
 
 pub fn default_rules() -> Vec<Box<dyn Rule>> {
     // Yavaş olanlar sonda: sonuçlar bu sırayla yayınlanır.

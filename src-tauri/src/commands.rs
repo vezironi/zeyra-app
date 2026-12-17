@@ -4,11 +4,19 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::reveal_item_in_dir;
 use zeyra_core::app::{App, DiskView, OperationView, Startup};
+use zeyra_core::apps::leftovers::Leftovers;
+use zeyra_core::apps::linux::RemovalPlan;
+use zeyra_core::apps::AppEntry;
 use zeyra_core::care::CareSummary;
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
 use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView, MoveWarning};
+use zeyra_core::health::Health;
+use zeyra_core::icons::IconKind;
 use zeyra_core::index::DiskUsage;
+use zeyra_core::privacy::PrivacyScan;
+use zeyra_core::security::SecurityStatus;
 use zeyra_core::settings::Settings;
+use zeyra_core::startup::StartupItem;
 use zeyra_core::CoreError;
 
 type Res<T> = Result<T, CoreError>;
@@ -164,6 +172,87 @@ pub fn clean(handle: AppHandle, app: State<App>, scan_id: String, item_ids: Vec<
     app.clean(&scan_id, &item_ids, &mut |done, total| {
         let _ = handle.emit("clean://progress", Progress { done, total });
     })
+}
+
+/// Yalnızca okur; hiçbir güvenlik ayarı değiştirilmez.
+#[tauri::command(async)]
+pub fn security(app: State<App>) -> SecurityStatus {
+    app.security()
+}
+
+#[tauri::command(async)]
+pub fn open_security(app: State<App>) -> Res<()> {
+    app.open_security()
+}
+
+#[tauri::command(async)]
+pub fn privacy_scan(app: State<App>) -> PrivacyScan {
+    app.privacy_scan()
+}
+
+/// Yol değil kimlik alır; kaynağı çekirdek kendi listesinden bulur.
+#[tauri::command(async)]
+pub fn icons(app: State<App>, kind: IconKind, ids: Vec<String>) -> Vec<Option<String>> {
+    app.icons(kind, &ids)
+}
+
+#[tauri::command(async)]
+pub fn self_startup(app: State<App>) -> bool {
+    app.self_startup()
+}
+
+/// Yalnızca Zeyra'nın kendi başlangıç kaydı yazılır veya silinir.
+#[tauri::command(async)]
+pub fn set_self_startup(app: State<App>, on: bool) -> Res<()> {
+    app.set_self_startup(on)
+}
+
+#[tauri::command(async)]
+pub fn apps(app: State<App>) -> Vec<AppEntry> {
+    app.apps()
+}
+
+/// Linux'ta kuru çalıştırma; hiçbir şey kaldırılmaz.
+#[tauri::command(async)]
+pub fn removal_plan(app: State<App>, id: String) -> Res<RemovalPlan> {
+    app.removal_plan(&id)
+}
+
+/// Kaldırıcı kapanınca döner; uygulamanın gidip gitmediğini `still_installed` söyler.
+#[tauri::command(async)]
+pub fn uninstall(app: State<App>, id: String) -> Res<()> {
+    app.uninstall(&id)
+}
+
+#[tauri::command(async)]
+pub fn still_installed(app: State<App>, id: String) -> bool {
+    app.still_installed(&id)
+}
+
+#[tauri::command(async)]
+pub fn leftovers(app: State<App>) -> Leftovers {
+    app.leftovers()
+}
+
+#[tauri::command(async)]
+pub fn health(app: State<App>) -> Health {
+    app.health()
+}
+
+#[tauri::command(async)]
+pub fn open_task_manager(app: State<App>) -> Res<()> {
+    app.open_task_manager()
+}
+
+#[tauri::command(async)]
+pub fn startup_items(app: State<App>) -> Vec<StartupItem> {
+    app.startup_items()
+}
+
+/// Yalnızca son listedeki öğe; değiştirmeden hemen önce yeniden okunur.
+#[tauri::command(async)]
+pub fn set_startup(app: State<App>, id: String, enabled: bool) -> Res<StartupItem> {
+    app.set_startup(&id, enabled)
 }
 
 /// Güncel Temizlik taramasındaki bütün Güvenli öğeler; seçimi çekirdek yapar.

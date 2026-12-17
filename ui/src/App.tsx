@@ -8,12 +8,16 @@ import { en } from "./i18n/en";
 import { tr } from "./i18n/tr";
 import { Titlebar } from "./components/Titlebar";
 import { LangContext, resolveLang, toCoreError } from "./i18n";
+import { Apps } from "./screens/Apps";
 import { Cleanup } from "./screens/Cleanup";
 import { DiskMap } from "./screens/DiskMap";
 import { Duplicates } from "./screens/Duplicates";
+import { Health } from "./screens/Health";
 import { History } from "./screens/History";
+import { Home } from "./screens/Home";
 import { LargeFiles } from "./screens/LargeFiles";
 import { Overview } from "./screens/Overview";
+import { Privacy } from "./screens/Privacy";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { useCare } from "./useCare";
@@ -25,7 +29,7 @@ export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
   // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
   const [reset, setReset] = useState({ settings: false, history: false });
-  const [screen, setScreen] = useState<Screen>("overview");
+  const [screen, setScreen] = useState<Screen>("home");
   const [mount, setMount] = useState<string | null>(null);
   const [active, setActive] = useState<Category | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +54,7 @@ export function App() {
 
   const d = useDisks(settings?.onboarded ?? false);
   const f = useFiles(settings?.onboarded ?? false);
-  const c = useCleanup(settings?.onboarded ?? false, t, lang);
+  const c = useCleanup(settings?.onboarded ?? false, t, lang, settings?.scanOnStart ?? true);
   const care = useCare(c, f, d);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
@@ -120,6 +124,7 @@ export function App() {
                 care={care}
                 onDuplicates={() => setScreen("duplicates")}
                 onLarge={() => setScreen("large")}
+                onApps={() => setScreen("apps")}
                 onOpen={(category) => {
                   setActive(category ?? null);
                   setScreen("cleanup");
@@ -140,8 +145,22 @@ export function App() {
               />
             )}
             {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
-            {screen === "large" && <LargeFiles f={f} />}
+            {screen === "large" && <LargeFiles f={f} threshold={settings.largeThresholdMb} />}
             {screen === "duplicates" && <Duplicates f={f} />}
+            {screen === "home" && <Home
+                c={c}
+                care={care}
+                d={d}
+                onGo={setScreen}
+                lowSpacePercent={settings.lowSpacePercent}
+                onMap={(m) => {
+                  setMount(m);
+                  setScreen("map");
+                }}
+              />}
+            {screen === "health" && <Health />}
+            {screen === "apps" && <Apps />}
+            {screen === "privacy" && <Privacy />}
             {screen === "history" && <History />}
             {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
           </div>

@@ -31,3 +31,18 @@ test("güvenli olanları taşırken öğe listesi gönderilmez", async () => {
   await api.cleanSafe("s1");
   expect(vi.mocked(invoke).mock.lastCall).toEqual(["clean_safe", { scanId: "s1" }]);
 });
+
+test("başlangıç öğesi kimlikle değiştirilir", async () => {
+  await api.setStartup("x", false);
+  expect(vi.mocked(invoke).mock.lastCall).toEqual(["set_startup", { id: "x", enabled: false }]);
+});
+
+test("uygulama kimlikle kaldırılır", async () => {
+  await api.uninstall("x");
+  expect(vi.mocked(invoke).mock.lastCall).toEqual(["uninstall", { id: "x" }]);
+});
+
+test("gizlilik taraması çekirdekten istenir", async () => {
+  await api.privacyScan();
+  expect(vi.mocked(invoke).mock.lastCall).toEqual(["privacy_scan"]);
+});

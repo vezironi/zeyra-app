@@ -19,7 +19,8 @@ export const totalBytes = (items: { bytes: number }[]) => items.reduce((sum, i) 
 
 /** Tarama ve taşıma durumu. Akıllı Bakım ile Temizlik aynı sonucu paylaşır.
  *  `enabled` olunca bir kez kendiliğinden tarar; taramak hiçbir şeyi değiştirmez. */
-export function useCleanup(enabled: boolean, t: Dict, lang: Lang) {
+/** `autoScan` yanlışsa açılışta kendiliğinden taramaz (Ayarlar: "Açılışta tara"). */
+export function useCleanup(enabled: boolean, t: Dict, lang: Lang, autoScan = true) {
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   const [items, setItems] = useState<ItemView[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -30,6 +31,8 @@ export function useCleanup(enabled: boolean, t: Dict, lang: Lang) {
   const text = useRef(t);
   text.current = t;
   const started = useRef(false);
+  const auto = useRef(autoScan);
+  auto.current = autoScan;
 
   const fail = useCallback((e: unknown) => setError(text.current.error(toCoreError(e))), []);
 
@@ -74,7 +77,7 @@ export function useCleanup(enabled: boolean, t: Dict, lang: Lang) {
     void Promise.all(subs).then(() => {
       if (started.current) return;
       started.current = true;
-      void scan();
+      if (auto.current) void scan();
     });
     return () => subs.forEach((s) => void s.then((off) => off()));
   }, [enabled, fail, scan]);

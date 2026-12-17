@@ -31,7 +31,7 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
     run(async () => {
       const results = await api.restore(props.op, choice);
       const count = (k: RestoreOutcome["kind"]) => results.filter((r) => r.outcome.kind === k).length;
-      const details = (k: "failed" | "stranded") =>
+      const details = (k: "failed" | "stranded" | "browserOpen") =>
         results.flatMap((r) => (r.outcome.kind === k && "detail" in r.outcome ? [r.outcome.detail] : []));
       if (choice === "skip" && count("collision") > 0) setAsk("collision");
       const line = (n: number, text: (n: number) => string) => (n > 0 ? [text(n)] : []);
@@ -41,6 +41,7 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
         ...line(count("gone"), t.op.gone),
         ...line(count("failed"), (n) => t.op.failed(n, details("failed").join(" "))),
         ...details("stranded").map(t.op.stranded),
+        ...[...new Set(details("browserOpen"))].map(t.op.browserOpen),
       ];
     });
 

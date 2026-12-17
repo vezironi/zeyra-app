@@ -1,6 +1,7 @@
 import type { CoreError } from "../bindings/CoreError";
 import type { Reason } from "../bindings/Reason";
 import type { RecordState } from "../bindings/RecordState";
+import type { StartupSource } from "../bindings/StartupSource";
 import type { UsageKind } from "../bindings/UsageKind";
 
 export const onWindows = () => navigator.userAgent.includes("Windows");
@@ -14,7 +15,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", overview: "Akıllı Bakım", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", groups: { general: "Genel", cleanup: "Temizlik", computer: "Bilgisayar" }, home: "Ana Sayfa", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -27,6 +28,92 @@ export const tr = {
     measuring: "Ölçülüyor",
     lastMove: "Son taşıma",
     openMap: (disk: string) => `${disk} haritasını aç`,
+  },
+  health: {
+    memory: "Bellek",
+    cpu: "İşlemci",
+    of: (used: string, total: string) => `${used} / ${total}`,
+    percent: (n: number) => `%${n}`,
+    busiest: "Çok kaynak kullananlar",
+    sortBy: "Sıralama",
+    openTaskManager: (): string => (onWindows() ? "Görev Yöneticisi'nde aç" : "Sistem İzleyicisi'nde aç"),
+    startup: "Başlangıç öğeleri",
+    startupText: "Kapatılan öğe silinmez; istediğin zaman yeniden açabilirsin.",
+    noStartup: "Başlangıçta açılan bir öğe bulunamadı.",
+    needsAdmin: "Yönetici izni gerekir",
+    source: {
+      userRegistry: "Bu kullanıcı",
+      userFolder: "Bu kullanıcı",
+      userAutostart: "Bu kullanıcı",
+      machineRegistry: "Bütün kullanıcılar",
+      commonFolder: "Bütün kullanıcılar",
+      systemAutostart: "Bütün kullanıcılar",
+    } satisfies Record<StartupSource, string>,
+  },
+  home: {
+    freeable: "Yer açılabilir",
+    safePart: (size: string) => `${size} güvenli`,
+    memoryOf: (total: string, pct: number) => `${total}'ın %${pct}'i`,
+    protected: "Korunuyor",
+    warning: "Uyarı var",
+    problem: "Sorun var",
+    notes: (n: number) => `${n} uyarı`,
+    atStartup: "Açılışta başlayan",
+    ofTotal: (n: number) => `${n} öğeden`,
+    alerts: "Uyarılar",
+    lowSpace: (disk: string, pct: number) => `${disk} diskinde %${pct} boş yer kaldı.`,
+    leftovers: (n: number) => `Kaldırılan uygulamalardan ${n} kalıntı bulundu.`,
+    disks: "Diskler",
+    files: "Dosyalar",
+    largeCount: (n: number) => `${n} büyük dosya`,
+    largeLimit: "100 MB ve üstü",
+    appCount: (n: number) => `${n} uygulama`,
+    noMoves: "Henüz bir şey taşınmadı.",
+    cpuUse: (v: string) => `İşlemci ${v}`,
+  },
+  privacy: {
+    security: "Güvenlik",
+    unreadable: "Güvenlik durumu okunamadı.",
+    openSecurity: "Windows Güvenlik'i aç",
+    on: "Açık",
+    off: "Kapalı",
+    inactive: "Etkin değil",
+    outdated: "Açık, güncel değil",
+    realTime: "Virüs koruması",
+    definitions: "Virüs tanımları",
+    daysAgo: (n: number) => (n === 0 ? "Bugün güncellendi" : `${n} gün önce`),
+    firewall: (profile: string) => (profile ? `Güvenlik duvarı (${profile})` : "Güvenlik duvarı"),
+    profile: { Domain: "Etki alanı", Private: "Özel", Public: "Ortak" },
+    traces: "Tarayıcı izleri",
+    tracesText: "Geçmiş ve çerezler. Parolalar, yer imleri ve otomatik doldurma korunur.",
+    none: "Tarayıcı geçmişi veya çerezi bulunamadı.",
+    signOut: "Bütün sitelerden çıkış yapılır.",
+  },
+  apps: {
+    list: "Kurulu uygulamalar",
+    none: "Kurulu uygulama bulunamadı.",
+    search: "Ara",
+    sortBy: "Sıralama",
+    byName: "Ad",
+    bySize: "Boyut",
+    remove: "Kaldır",
+    removeOne: (name: string) => `${name} kaldır`,
+    confirm: (name: string) => `${name} kaldırılsın mı?`,
+    confirmText: "Bu işlem geri alınamaz. Kaldırma uygulamanın kendi kaldırıcısıyla yapılır.",
+    confirmPackages: "Bu işlem geri alınamaz. Kaldırma paket yöneticisiyle yapılır ve parolanı isteyebilir.",
+    packages: "Silinecek paketler",
+    blocked: (pkg: string) => `${pkg} sistemin temel parçası; kaldırılamaz.`,
+    running: (name: string) => `${name} kaldırıcısı açık`,
+    runningText: "Kaldırıcıdaki adımları tamamla.",
+    checking: "Kaldırma denetleniyor",
+    gone: (name: string) => `${name} kaldırıldı.`,
+    goneText: "Geride kalan verisi varsa aşağıda listelenir.",
+    still: (name: string) => `${name} hâlâ kurulu görünüyor.`,
+    stillText: "Kaldırıcı iptal edildiyse uygulama yerinde kalır.",
+    recheck: "Yeniden kontrol et",
+    leftovers: "Kalıntılar",
+    leftoversText: "Zeyra ile kaldırdığın uygulamalardan kalan veriler. Çöpe taşınır ve geri alınabilir.",
+    careRow: "Kaldırılan uygulamaların kalıntıları",
   },
   care: {
     start: "Bakımı başlat",
@@ -64,6 +151,9 @@ export const tr = {
     projectArtifacts: { name: "Proje artıkları", what: "node_modules ve Rust derleme çıktıları. Projeyi yeniden kurunca geri gelir." },
     largeFile: { name: "Büyük dosya", what: "" },
     duplicate: { name: "Kopya", what: "" },
+    browserHistory: { name: "Geçmiş", what: "Ziyaret ettiğin sayfaların listesi. Yer imlerin kalır." },
+    browserCookies: { name: "Çerezler", what: "Sitelerin oturum ve tercih bilgileri. Silinince bütün sitelerden çıkış yapılır." },
+    leftover: { name: "Uygulama kalıntısı", what: "Zeyra ile kaldırdığın bir uygulamanın geride kalan verisi." },
     mapItem: { name: "Disk Haritası", what: "" },
     systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },
   },
@@ -158,6 +248,7 @@ export const tr = {
     restoredPartly: (n: number) => `${n} öğe geri alındı, ama silme yarıda kaldığı için bir kısmı eksik olabilir.`,
     gone: (n: number) => (n === 1 ? "Öğe artık çöpte değil." : `${n} öğe artık çöpte değil.`),
     failed: (n: number, why: string) => `${n} öğe geri alınamadı: ${why}`,
+    browserOpen: (browser: string) => `Önce ${accusative[browser] ?? browser} kapat, sonra yeniden geri al.`,
     stranded: (path: string) =>
       `Dosya çöpten çıktı ama bir program kullandığı için adı verilemedi. Programı kapatıp yeniden Geri al'a bas. Şu anki yeri: ${path}`,
     collisionTitle: "Burada aynı adlı bir dosya var",
@@ -183,6 +274,17 @@ export const tr = {
     } satisfies Record<RecordState, string>,
   },
   settings: {
+    scanning: "Tarama",
+    scanOnStart: "Açılışta tara",
+    scanOnStartText: "Zeyra açılınca önbellekleri kendiliğinden tarar. Tarama hiçbir şeyi değiştirmez.",
+    largeThreshold: "Büyük dosya eşiği",
+    alerts: "Uyarılar",
+    lowSpace: "Boş yer uyarısı",
+    definitions: "Virüs tanımı uyarısı",
+    days: (n: number) => `${n} gün`,
+    startup: "Başlangıç",
+    startWithComputer: "Bilgisayar açılınca başlat",
+    startWithComputerText: "Yalnızca bu kullanıcı için Zeyra'nın kendi başlangıç kaydı eklenir veya kaldırılır.",
     language: "Dil",
     systemLanguage: "Sistem dili",
     theme: "Görünüm",
@@ -256,6 +358,10 @@ export const tr = {
         return "Klasörün bir kısmı okunamıyor. İçinde ne olduğu bilinmediği için taşınmadı.";
       case "cloudOnly":
         return "İçinde yalnızca bulutta duran dosyalar var. Taşımak onları indirebileceği için dokunulmadı.";
+      case "blocked":
+        return `${e.detail} sistemin temel parçası; kaldırılamaz.`;
+      case "itemChanged":
+        return "Öğe değişmiş, liste yenilendi.";
       case "cancelled":
         return "İşlem iptal edildi.";
       case "historyCorrupt":

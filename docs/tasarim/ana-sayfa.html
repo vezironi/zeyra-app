@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Zeyra · Ana Sayfa taslağı</title>
+<link rel="stylesheet" href="../../ui/src/theme.css" />
+<style>
+  /* Yalnızca taslak için: uygulamadaki gövde düzeni. */
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; }
+  .page > .home { max-width: 1040px; }
+  .home { display: grid; gap: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .stat { text-align: left; padding: 14px; display: grid; gap: 3px; cursor: pointer; }
+  .stat:hover { border-color: var(--line-strong); }
+  .stat small { font-size: 12.5px; font-weight: 500; color: var(--fg-3); }
+  .stat b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stat .good { color: var(--green); }
+  .alerts { display: grid; gap: 6px; }
+  .alert { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500;
+    background: color-mix(in oklab, var(--amber) 10%, var(--surface)); color: var(--amber); border: 1px solid color-mix(in oklab, var(--amber) 25%, transparent); }
+  .alert span { flex: 1; } .alert a { color: inherit; font-weight: 600; }
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; padding: 13px 14px 9px; }
+  .card-head h2 { font-size: 15px; letter-spacing: -0.01em; }
+  .card-head a { font-size: 12.5px; color: var(--link); font-weight: 500; text-decoration: none; }
+  .card .row { padding: 7px 14px; }
+  .card .row em { font-style: normal; font-size: 13px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+  .card .row + .row::before { left: 14px; }
+  .row > span.appicon { flex: none; display: grid; }
+  .appicon { width: 24px; height: 24px; border-radius: 6px; flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; }
+  .mini { padding: 4px 14px 12px; display: grid; gap: 10px; }
+  .mini p { display: flex; justify-content: space-between; font-size: 13px; }
+  .mini .bar { height: 8px; border-radius: 4px; }
+  .note { font-size: 12.5px; color: var(--fg-3); padding: 0 14px 12px; }
+  .undo { margin: 0 14px 14px; }
+  nav .tile { width: 22px; height: 22px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="titlebar"><span>Zeyra</span></div>
+<div class="window">
+  <nav aria-label="Ana menü">
+    <button aria-current="page"><span class="tile" style="--tint:#2f6fe0"></span><span>Ana Sayfa</span></button>
+    <button><span class="tile" style="--tint:#697281"></span><span>Akıllı Bakım</span></button>
+    <button><span class="tile" style="--tint:#e0457b"></span><span>Bilgisayar Sağlığı</span></button>
+    <button><span class="tile" style="--tint:#4a8df0"></span><span>Uygulamalar</span></button>
+    <button><span class="tile" style="--tint:#3fa35b"></span><span>Koruma ve Gizlilik</span></button>
+    <button><span class="tile" style="--tint:#2f6fe0"></span><span>Temizlik</span><small>6,6 GB</small></button>
+    <button><span class="tile" style="--tint:#9b55d6"></span><span>Disk Haritası</span></button>
+    <button><span class="tile" style="--tint:#2e9bc6"></span><span>Büyük Dosyalar</span></button>
+    <button><span class="tile" style="--tint:#3fa35b"></span><span>Kopyalar</span></button>
+    <button><span class="tile" style="--tint:#f47d1d"></span><span>Geçmiş</span></button>
+    <button><span class="tile" style="--tint:#8e8e93"></span><span>Ayarlar</span></button>
+  </nav>
+  <main>
+    <div class="page">
+      <header class="head" style="max-width:1040px"><h1>Ana Sayfa</h1></header>
+      <div class="home">
+        <div class="stats">
+          <button class="box stat"><small>Yer açılabilir</small><b>6,3 GB</b><small>4,9 GB güvenli</small></button>
+          <button class="box stat"><small>Bellek</small><b>12,1 GB</b><small>31,8 GB'ın %38'i</small></button>
+          <button class="box stat"><small>Güvenlik</small><b class="good">Korunuyor</b><small>1 uyarı</small></button>
+          <button class="box stat"><small>Açılışta başlayan</small><b>7 öğe</b><small>13 öğeden</small></button>
+        </div>
+
+        <div class="alerts">
+          <div class="alert"><span>Kaspersky kayıtlı ama kapalı. Defender seni koruyor.</span><a href="#">Koruma ve Gizlilik</a></div>
+        </div>
+
+        <div class="cards">
+          <section class="box card">
+            <div class="card-head"><h2>Diskler</h2><a href="#">Disk Haritası</a></div>
+            <div class="mini">
+              <p><b>C:</b><span><b>608,5 GB</b> boş, toplam 930,3 GB</span></p>
+              <div class="bar"><i data-kind="appData" style="flex-grow:107"></i><i data-kind="apps" style="flex-grow:68"></i><i data-kind="system" style="flex-grow:60"></i><i data-kind="developer" style="flex-grow:59"></i><i data-kind="videos" style="flex-grow:11"></i><i class="free" style="flex-grow:608"></i></div>
+              <p><b>New Volume (D:)</b><span><b>345,4 GB</b> boş, toplam 465,8 GB</span></p>
+              <div class="bar"><i data-kind="apps" style="flex-grow:120"></i><i class="free" style="flex-grow:345"></i></div>
+              <p><b>Yeni Birim (E:)</b><span><b>437,9 GB</b> boş, toplam 447,1 GB</span></p>
+              <div class="bar"><i data-kind="archives" style="flex-grow:7"></i><i data-kind="videos" style="flex-grow:1"></i><i class="free" style="flex-grow:437"></i></div>
+            </div>
+          </section>
+
+          <section class="box card">
+            <div class="card-head"><h2>Çok kaynak kullananlar</h2><a href="#">Bilgisayar Sağlığı</a></div>
+            <div class="row"><span class="appicon" style="background:#fb542b">B</span><span><b>brave</b></span><em>2,3 GB</em></div>
+            <div class="row"><span class="appicon" style="background:#76b900">N</span><span><b>NVIDIA Broadcast</b></span><em>926 MB</em></div>
+            <div class="row"><span class="appicon" style="background:#5865f2">D</span><span><b>Discord</b></span><em>525 MB</em></div>
+            <div class="row"><span class="appicon" style="background:#175ddc">B</span><span><b>Bitwarden</b></span><em>530 MB</em></div>
+            <div class="row"><span class="appicon" style="background:#24292f">G</span><span><b>GitHubDesktop</b></span><em>470 MB</em></div>
+          </section>
+
+          <section class="box card">
+            <div class="card-head"><h2>Temizlik</h2><a href="#">Akıllı Bakım</a></div>
+            <div class="row"><span class="tile" style="--tint:#2f6fe0;width:24px;height:24px;border-radius:6px"></span><span><b>Paket önbellekleri</b><small>Güvenli, 4 öğe</small></span><em>4,8 GB</em></div>
+            <div class="row"><span class="tile" style="--tint:#2e9bc6;width:24px;height:24px;border-radius:6px"></span><span><b>Tarayıcı önbelleği</b><small>Güvenli, 6 öğe</small></span><em>1,2 GB</em></div>
+            <div class="row"><span class="tile" style="--tint:#e5484d;width:24px;height:24px;border-radius:6px"></span><span><b>Çökme raporları</b><small>İncele, 6 öğe</small></span><em>146 MB</em></div>
+            <div class="row"><span class="tile" style="--tint:#f47d1d;width:24px;height:24px;border-radius:6px"></span><span><b>Geçici dosyalar</b><small>İncele, 7 öğe</small></span><em>128 MB</em></div>
+          </section>
+
+          <section class="box card">
+            <div class="card-head"><h2>Dosyalar</h2><a href="#">Büyük Dosyalar</a></div>
+            <div class="row"><span class="tile" style="--tint:#2e9bc6;width:24px;height:24px;border-radius:6px"></span><span><b>31 büyük dosya</b><small>100 MB ve üstü</small></span><em>21,7 GB</em></div>
+            <div class="row"><span class="tile" style="--tint:#3fa35b;width:24px;height:24px;border-radius:6px"></span><span><b>Kopyalar</b><small>Aranmadı</small></span><em></em></div>
+            <div class="row"><span class="tile" style="--tint:#e0457b;width:24px;height:24px;border-radius:6px"></span><span><b>Kaldırılan uygulamaların kalıntıları</b><small>Yok</small></span><em></em></div>
+          </section>
+
+          <section class="box card">
+            <div class="card-head"><h2>Uygulamalar</h2><a href="#">120 uygulama</a></div>
+            <div class="row"><span class="appicon" style="background:#1d63ed">D</span><span><b>Docker Desktop</b><small>Docker Inc.</small></span><em>3,2 GB</em></div>
+            <div class="row"><span class="appicon" style="background:#175ddc">B</span><span><b>Bitwarden</b><small>Bitwarden Inc.</small></span><em>1,5 GB</em></div>
+            <div class="row"><span class="appicon" style="background:#e87d0d">B</span><span><b>Blender</b><small>Blender Foundation</small></span><em>960 MB</em></div>
+          </section>
+
+          <section class="box card">
+            <div class="card-head"><h2>Son taşıma</h2><a href="#">Geçmiş</a></div>
+            <div class="row"><span><b>Bugün 16:05</b><small>1 öğe çöpe taşındı</small></span><em>20 B</em></div>
+            <p class="note">Yer, çöp boşaltılınca açılır.</p>
+            <div class="undo"><button class="plain">Geri al</button></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

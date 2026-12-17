@@ -23,6 +23,10 @@ pub enum CoreError {
     CloudOnly,
     #[error("part of this folder cannot be read")]
     PartlyUnreadable,
+    #[error("{0} is an essential system package")]
+    Blocked(String),
+    #[error("the item changed since it was listed")]
+    ItemChanged,
     #[error("cancelled")]
     Cancelled,
     #[error("history file is damaged")]

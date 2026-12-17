@@ -51,3 +51,87 @@
 4. Kopyalar varken alt satırdaki güvenli ve incele toplamı başlıktaki toplamı tutmaz.
 5. Onay penceresi, Temizlik ekranındaki seçimin dikkate alınmadığını söylemez.
 6. Özetteki tekrar denetimi her kopyayı her Temizlik öğesiyle karşılaştırır; çok öğede yavaşlayabilir.
+
+## Bilgisayar Sağlığı (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Geri alma aynı ekrandan, Geçmiş'ten değil | Kullanıcı onayladı; öğe listede kalıyor | Kapatma kaydı tutulmaz |
+| Windows'ta açmak `02` + sıfır yazar, önceki işareti geri yazmaz | Görev Yöneticisi de böyle yapar | Üreticiye özel ilk bayt (ör. 06) 02 olur |
+| Linux'ta sistem öğesi kullanıcı kopyasıyla kapatılır | Yönetici izni gerekmez | Kopya, paketin sonraki güncellemelerini örter |
+| Açarken `X-GNOME-Autostart-enabled=false` da `true` yapılır | Yoksa öğe kapalı kalır | Bir satır daha değişir |
+| Ölçümler zincirli: biri bitince 2 sn sonra diğeri | Yavaş bilgisayarda istek birikmesin | Aralık 2 sn'den biraz uzun olabilir |
+
+### Denetimden ertelenen küçük işler
+
+1. CRLF satır sonlu `.desktop` dosyasında değişen satır LF ile yazılır.
+2. Aynı dosyada iki `[Desktop Entry]` bölümü varsa `Hidden` sonuncusuna eklenir.
+3. Göreli `XDG_CONFIG_DIRS` girdileri süzülmez.
+4. UTF-8 olmayan dosya veya değer adları bozuk kimlik üretir (yanlış yere işaret yazılır, bir şey bozulmaz).
+5. Başlangıç klasöründeki bağlantı ve junction'lar ile Run anahtarının adsız varsayılan değeri listelenir.
+6. `.Exe` gibi karışık harfli uzantılar `.exe` ile birleşmez.
+7. Ekrana geri dönülünce ilk işlemci değeri "—" yerine uzun aralığın ortalamasıdır.
+8. Aç/kapa düğmesine çift tıklamak yersiz "Öğe değişmiş" uyarısı verebilir.
+9. `taskmgr.exe` tam yoluyla değil adıyla başlatılır; Linux'ta göreli PATH girdileri süzülmez.
+
+## Uygulamalar (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Store'da sistem imzalı paketler kaldırılamaz sayılır | WinRT "kaldırılamaz" bayrağı vermiyor | Kaldırılabilir bir sistem paketi gizlenebilir |
+| "Stub" işaretli Store uygulamaları listelenir | Windows'la gelen Haberler, To Do bunlardır | Kaldırılamayan Uygulama Yükleyicisi de görünür |
+| Göreli kaldırıcı yalnızca System32'deki düz bir dosya adıysa çalışır | Kayıt defterindeki değer kullanıcı tarafından yazılabilir | Göreli yollu nadir kaldırıcılar çalışmaz |
+| Kayıttaki `msiexec` komutu her zaman `/x {kod}` olarak çalıştırılır | `/I` kurulum komutudur | Yok |
+| Paket adı `-` ile başlayamaz, yalnızca izinli karakterler | Seçenek olarak okunmasın | Yok |
+| Herhangi bir uygulama kaynağı okunamazsa hiç kalıntı önerilmez | Klasörün kullanılmadığı kanıtlanamaz | Geçici hatada kalıntılar görünmez |
+| Yeniden kurulan uygulama hatırlananlardan silinir | Verisi yeniden kullanılıyordur | Yok |
+| Yalnızca klasörler kalıntı sayılır | Tek dosyada yanlış eşleşme riski | Tek dosyalık kalıntılar önerilmez |
+| Kalıntılar kayıt gittikten 3 sn sonra aranır | Kaldırıcı dosyaları silmeyi sürdürebilir | Kısa bekleme |
+
+### Denetimden ertelenen küçük işler
+
+1. `removed-apps.json` geçici dosya olmadan yazılır; bozuk dosya bir sonraki kaldırmada üzerine yazılır.
+2. Ekran kapanırken süren denetim bir yoklama daha başlatabilir.
+3. Kaldırıcının çıkış kodu okunmaz; "İptal" sonrası ekran 2 dakikaya kadar "denetleniyor" der.
+4. dnf4'ün uzun paket adlarını alt satıra kaydırması, rpm'in çok sahipli dosyaları ve dpkg yönlendirme satırları yanlış ayrıştırılabilir.
+5. Tırnaksız yolda klasör adında ".exe" geçerse yanlış program seçilir.
+6. Belgeler içindeki bir kurulum klasörü bütünüyle kalıntı önerilebilir (İncele sınıfı, geri alınabilir).
+7. Aynı anda iki kaldırmaya karşı koruma yalnızca arayüzdedir.
+
+## Koruma ve Gizlilik (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Başka bir koruma açıkken kapalı virüs programı uyarıdır, sorun değil | Bu bilgisayarda Kaspersky kayıtlı ama kapalı, Defender açık | Yok |
+| Defender pasif kipteyse (başka virüs programı açık) Defender satırları gösterilmez | Yanlış alarm olurdu | Yok |
+| Güvenlik sorgusu 15 sn sınırlı | Takılan WMI ekranı boş bırakmasın | Çok yavaş bilgisayarda "okunamadı" |
+| Tarayıcı verisinin geri alınması, desteklenen herhangi bir tarayıcı açıkken yapılmaz | Geçmiş kaydı hangi tarayıcının olduğunu tutmuyor | İlgisiz tarayıcıyı da kapatmak gerekebilir |
+| Tarayıcı veritabanı kopya adıyla geri getirilmez; yan dosyası yalnızca ana dosyasıyla döner | Kopya işe yaramaz; eski günlük yeni veritabanını bozar | Çakışan dosyalar çöpte kalır |
+| "Windows Güvenlik'i aç" yalnızca bir uyarı veya sorun varken görünür | Tasarım: "sorun veya uyarı varsa" | Yok |
+
+### Denetimden ertelenen küçük işler
+
+1. "Microsoft Defender Antivirus" adıyla kayıtlı Defender ayrıca bir satır olarak görünebilir.
+2. PowerShell çıktısı OEM kod sayfasında; Türkçe karakterli virüs programı adları bozuk görünebilir.
+3. Taşıma sırasında tarayıcı açılırsa bir profilin dosyalarının bir kısmı taşınıp bir kısmı kalabilir.
+4. Gizlilik taraması başarısız olursa kutu mesajsız boş kalır.
+5. Onay başlığı satırları değil dosyaları sayar.
+6. Bazı Linux sürümlerinde `GeckoMain` adıyla çalışan Firefox açık algılanmayabilir.
+
+## Ana Sayfa ve simgeler (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Simge sırası: kayıttaki simge, kurulum klasöründeki `app.ico` ve uygulama adlı program, kaldırıcı | Kayıttaki yol güncellemeden sonra eskiyebilir | Yok |
+| Beyaz çizimli Store logoları mavi karoya oturtulur | Windows da böyle gösterir; beyaz zeminde görünmezdi | Yok |
+| Ağ yolundaki simgeler hiç okunmaz | Liste donmasın, sunucuya kimlik doğrulama gitmesin | Ağdaki uygulamalar harfli kare gösterir |
+| Ana Sayfa'daki test yardımcısı `open()` Akıllı Bakım'a geçer, `openHome()` Ana Sayfa'da kalır | Eski testlerin başlangıcı korunsun | Yok |
+
+### Denetimden ertelenen küçük işler
+
+1. Store ve Linux simgeleri küçültülmeden (en çok 512 KB) gönderilir.
+2. Simge önbelleği uygulama kapanana kadar yenilenmez.
+3. `.lnk` simgesi için COM başlatılmıyor; bazı başlangıç kısayolları simgesiz kalabilir.
+4. Ana Sayfa her açılışta uygulama listesini ve güvenlik sorgusunu yeniden okur.
+5. Boyutlar bilinmiyorsa (Linux) Uygulamalar kartı açıklamasız boş kalabilir.
+6. İki sayı kutusu ve bir kart bağlantısı aynı adla aynı sayfaya gider; `aria-labelledby` kullanılmalı.

@@ -23,6 +23,7 @@ export function Overview(props: {
   onOpen: (category?: Category) => void;
   onDuplicates: () => void;
   onLarge: () => void;
+  onApps: () => void;
   onHistory: () => void;
   onMap: (mount: string) => void;
 }) {
@@ -138,6 +139,17 @@ export function Overview(props: {
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         )}
+        {!done && care.summary?.leftovers && care.summary.leftovers.count > 0 && (
+          <button className="row" onClick={props.onApps}>
+            <CategoryTile category="leftover" size={30} />
+            <span>
+              <b>{t.apps.careRow}</b>
+              <small>{`${t.safety.review}, ${t.cleanup.items(care.summary.leftovers.count)}`}</small>
+            </span>
+            <em>{size(care.summary.leftovers.bytes)}</em>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        )}
         {!done && care.summary?.large && care.summary.large.count > 0 && (
           <button className="row" onClick={props.onLarge}>
             <Tile icon={FileStack} color="#2e9bc6" size={30} />
@@ -186,7 +198,7 @@ export function Overview(props: {
 }
 
 /** Öğenin bulunduğu disk: yolunu içeren en uzun bağlama noktası. */
-function diskOf(item: ItemView, disks: DiskView[]): DiskView | undefined {
+export function diskOf(item: ItemView, disks: DiskView[]): DiskView | undefined {
   const inside = (d: DiskView) => {
     // Windows sürücü harfinde büyük/küçük fark etmez.
     const windows = d.mount.endsWith("\\");
@@ -205,7 +217,8 @@ function legible(parts: UsagePart[], used: number): UsagePart[] {
   return other > used / 1000 ? [...big, { kind: "other", bytes: other }] : big;
 }
 
-function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number; onMap: () => void }) {
+/** Bir diskin satırı; Akıllı Bakım ve Ana Sayfa aynı görünümü kullanır. */
+export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number; onMap: () => void }) {
   const { disk, usage, canFree } = props;
   const { t, size } = useI18n();
   const used = disk.totalBytes - disk.freeBytes;

@@ -7,9 +7,6 @@ use serde::Serialize;
 use std::path::PathBuf;
 use ts_rs::TS;
 
-/// Özetin saydığı büyük dosya eşiği; Büyük Dosyalar ekranının varsayılanıyla aynı.
-const CARE_LARGE_MIN: u64 = 100 << 20;
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -31,6 +28,8 @@ pub struct CareSummary {
     pub review: Amount,
     /// Grup sayısı ve her grupta biri kalınca açılacak yer; kopyalar aranmadıysa `None`.
     pub duplicates: Option<Amount>,
+    /// Zeyra ile kaldırılan uygulamaların kalıntıları; aranmadıysa `None`. Toplama girer.
+    pub leftovers: Option<Amount>,
     /// Toplama girmez; disk dizini yoksa `None`.
     pub large: Option<Amount>,
     /// Güvenli, İncele ve kopyalar; aynı dosya bir kez.
@@ -60,10 +59,26 @@ impl App {
         for i in &cleanup {
             add(if is_safe_pick(i) { &mut safe } else { &mut review }, i.fingerprint.bytes);
         }
-        let cleaned: Vec<PathBuf> = cleanup.into_iter().map(|i| i.path).collect();
-        let covered = |item: &ScanItem| cleaned.iter().any(|c| item.path.starts_with(c));
+        let left: Vec<ScanItem> =
+            lock(&self.engine).slot_items(ScanSlot::Leftovers).map(|(_, i)| i.to_vec()).unwrap_or_default();
+        let leftovers = lock(&self.engine).slot_items(ScanSlot::Leftovers).map(|_| {
+            let mut total = Amount::default();
+            left.iter().for_each(|i| add(&mut total, i.fingerprint.bytes));
+            total
+        });
 
         let mut freeable = safe.bytes + review.bytes;
+        let in_cleanup = |p: &std::path::Path| cleanup.iter().any(|c| p.starts_with(&c.path));
+        // Kalıntının içindeki Temizlik öğeleri zaten sayıldı; kalıntıdan düşülür.
+        for l in left.iter().filter(|l| !in_cleanup(&l.path)) {
+            let inner: u64 =
+                cleanup.iter().filter(|c| c.path.starts_with(&l.path)).map(|c| c.fingerprint.bytes).sum();
+            freeable += l.fingerprint.bytes.saturating_sub(inner);
+        }
+        // Kopyalar için: Temizlik'in veya bir kalıntının götürdüğü dosya.
+        let cleaned: Vec<PathBuf> =
+            cleanup.into_iter().map(|i| i.path).chain(left.iter().map(|l| l.path.clone())).collect();
+        let covered = |item: &ScanItem| cleaned.iter().any(|c| item.path.starts_with(c));
         let duplicates = self.duplicate_candidates().map(|groups| {
             let mut total = Amount::default();
             for group in groups {
@@ -74,12 +89,14 @@ impl App {
             }
             total
         });
-        let large = self.large_candidates(CARE_LARGE_MIN).map(|files| {
+        // Eşik ayardan; Büyük Dosyalar ekranının açılış eşiğiyle aynı.
+        let threshold = self.startup().settings.large_threshold_mb.max(1) << 20;
+        let large = self.large_candidates(threshold).map(|files| {
             let mut total = Amount::default();
             files.iter().for_each(|(_, f)| add(&mut total, f.bytes));
             total
         });
-        CareSummary { scan_id, safe, review, duplicates, large, freeable_bytes: freeable }
+        CareSummary { scan_id, safe, review, duplicates, leftovers, large, freeable_bytes: freeable }
     }
 
     /// Güncel Temizlik taramasındaki bütün Güvenli öğeleri taşır. Seçimi çekirdek yapar;

@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { AppEntry } from "./bindings/AppEntry";
 import type { CareSummary } from "./bindings/CareSummary";
 import type { CleanReport } from "./bindings/CleanReport";
 import type { CollisionChoice } from "./bindings/CollisionChoice";
@@ -9,16 +10,23 @@ import type { DiskUsage } from "./bindings/DiskUsage";
 import type { DiskView } from "./bindings/DiskView";
 import type { CoreError } from "./bindings/CoreError";
 import type { Duplicates } from "./bindings/Duplicates";
+import type { Health } from "./bindings/Health";
+import type { IconKind } from "./bindings/IconKind";
 import type { LargeFiles } from "./bindings/LargeFiles";
+import type { Leftovers } from "./bindings/Leftovers";
 import type { MapPick } from "./bindings/MapPick";
 import type { MapView } from "./bindings/MapView";
 import type { MoveWarning } from "./bindings/MoveWarning";
 import type { OperationView } from "./bindings/OperationView";
+import type { PrivacyScan } from "./bindings/PrivacyScan";
 import type { PurgeReport } from "./bindings/PurgeReport";
+import type { RemovalPlan } from "./bindings/RemovalPlan";
 import type { RestoreResult } from "./bindings/RestoreResult";
 import type { ScanEvent } from "./bindings/ScanEvent";
+import type { SecurityStatus } from "./bindings/SecurityStatus";
 import type { Settings } from "./bindings/Settings";
 import type { Startup } from "./bindings/Startup";
+import type { StartupItem } from "./bindings/StartupItem";
 
 export type ScanDone = { scanId: string } | { error: CoreError };
 
@@ -54,6 +62,24 @@ export const api = {
   clean: (scanId: string, itemIds: string[]) => invoke<CleanReport>("clean", { scanId, itemIds }),
   /** Güncel Temizlik taramasındaki bütün Güvenli öğeler; listeyi çekirdek seçer. */
   cleanSafe: (scanId: string) => invoke<CleanReport>("clean_safe", { scanId }),
+  security: () => invoke<SecurityStatus>("security"),
+  openSecurity: () => invoke<void>("open_security"),
+  privacyScan: () => invoke<PrivacyScan>("privacy_scan"),
+  /** Yol değil kimlik gönderilir. */
+  icons: (kind: IconKind, ids: string[]) => invoke<(string | null)[]>("icons", { kind, ids }),
+  selfStartup: () => invoke<boolean>("self_startup"),
+  setSelfStartup: (on: boolean) => invoke<void>("set_self_startup", { on }),
+  apps: () => invoke<AppEntry[]>("apps"),
+  removalPlan: (id: string) => invoke<RemovalPlan>("removal_plan", { id }),
+  /** Kaldırıcı kapanınca döner; uygulama gerçekten gitti mi, `stillInstalled` söyler. */
+  uninstall: (id: string) => invoke<void>("uninstall", { id }),
+  stillInstalled: (id: string) => invoke<boolean>("still_installed", { id }),
+  leftovers: () => invoke<Leftovers>("leftovers"),
+  health: () => invoke<Health>("health"),
+  openTaskManager: () => invoke<void>("open_task_manager"),
+  startupItems: () => invoke<StartupItem[]>("startup_items"),
+  /** Yalnızca son listedeki öğe; değişmişse `itemChanged` hatası gelir. */
+  setStartup: (id: string, enabled: boolean) => invoke<StartupItem>("set_startup", { id, enabled }),
   careSummary: () => invoke<CareSummary>("care_summary"),
   cleanSystemPackages: (scanId: string, itemId: string) =>
     invoke<number>("clean_system_packages", { scanId, itemId }),

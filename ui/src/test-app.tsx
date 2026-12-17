@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { App } from "./App";
 import { api, type ScanDone } from "./api";
+import { clearIcons } from "./useIcons";
 import type { CareSummary } from "./bindings/CareSummary";
 import type { DiskUsage } from "./bindings/DiskUsage";
 import type { ItemView } from "./bindings/ItemView";
@@ -11,7 +12,17 @@ import type { ScanEvent } from "./bindings/ScanEvent";
 import type { Settings } from "./bindings/Settings";
 
 export const GB = 1024 ** 3;
-export const settings: Settings = { language: "tr", theme: "system", scanFolders: [], excluded: [], onboarded: true };
+export const settings: Settings = {
+  language: "tr",
+  theme: "system",
+  scanFolders: [],
+  excluded: [],
+  onboarded: true,
+  largeThresholdMb: 100,
+  scanOnStart: true,
+  lowSpacePercent: 10,
+  definitionsMaxDays: 7,
+};
 
 export const item = (o: Partial<ItemView> & { id: string }): ItemView => ({
   category: "browserCache",
@@ -25,6 +36,7 @@ export const item = (o: Partial<ItemView> & { id: string }): ItemView => ({
 });
 
 export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
+  clearIcons();
   let onEvent: (e: ScanEvent) => void = () => {};
   let onDone: (e: ScanDone) => void = () => {};
   let onUsage: (u: DiskUsage) => void = () => {};
@@ -56,6 +68,22 @@ export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
     cleanSafe: vi.spyOn(api, "cleanSafe"),
     indexDone: () => act(async () => onIndex()),
     duplicatesDone: (found = true) => act(async () => onDuplicates(found)),
+    health: vi.spyOn(api, "health").mockResolvedValue({ memoryTotal: 16 * GB, memoryUsed: 6 * GB, cpu: null, programs: [], taskManager: true }),
+    openTaskManager: vi.spyOn(api, "openTaskManager").mockResolvedValue(),
+    startupItems: vi.spyOn(api, "startupItems").mockResolvedValue([]),
+    setStartup: vi.spyOn(api, "setStartup"),
+    apps: vi.spyOn(api, "apps").mockResolvedValue([]),
+    removalPlan: vi.spyOn(api, "removalPlan"),
+    uninstall: vi.spyOn(api, "uninstall").mockResolvedValue(),
+    stillInstalled: vi.spyOn(api, "stillInstalled").mockResolvedValue(false),
+    leftovers: vi.spyOn(api, "leftovers").mockResolvedValue({ scanId: "K", items: [] }),
+    security: vi.spyOn(api, "security").mockResolvedValue({ items: [], readable: true, canOpen: true }),
+    openSecurity: vi.spyOn(api, "openSecurity").mockResolvedValue(),
+    privacyScan: vi.spyOn(api, "privacyScan").mockResolvedValue({ scanId: "P", items: [] }),
+    moveWarnings: vi.spyOn(api, "moveWarnings").mockResolvedValue([]),
+    icons: vi.spyOn(api, "icons").mockImplementation(async (_kind, ids) => ids.map(() => null)),
+    selfStartup: vi.spyOn(api, "selfStartup").mockResolvedValue(false),
+    setSelfStartup: vi.spyOn(api, "setSelfStartup").mockResolvedValue(),
     cancelScan: vi.spyOn(api, "cancelScan").mockResolvedValue(),
     clean: vi.spyOn(api, "clean"),
     cleanSystemPackages: vi.spyOn(api, "cleanSystemPackages").mockResolvedValue(GB),
@@ -78,16 +106,26 @@ const sum = (items: ItemView[]) => ({ count: items.length, bytes: items.reduce((
 const pick = (i: ItemView) => i.safety === "safe" && !i.blockedBy && i.reversible;
 
 export function summaryOf(items: ItemView[], over: Partial<CareSummary> = {}): CareSummary {
-  const s = { scanId: "s1", safe: sum(items.filter(pick)), review: sum(items.filter((i) => !pick(i))), duplicates: null, large: null, ...over };
-  return { ...s, freeableBytes: s.safe.bytes + s.review.bytes + (s.duplicates?.bytes ?? 0) };
+  const s = { scanId: "s1", safe: sum(items.filter(pick)), review: sum(items.filter((i) => !pick(i))), duplicates: null, leftovers: null, large: null, ...over };
+  return { ...s, freeableBytes: s.safe.bytes + s.review.bytes + (s.duplicates?.bytes ?? 0) + (s.leftovers?.bytes ?? 0) };
 }
 
-export async function open() {
+/** Uygulamayı açar ve Ana Sayfa'da bırakır. */
+export async function openHome() {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole("main");
-  // Olaylar gerçekte de ancak açılış taraması başladıktan sonra gelir.
-  if (screen.queryByRole("navigation")) await waitFor(() => expect(api.startScan).toHaveBeenCalled());
+  // Olaylar gerçekte de ancak açılış taraması başladıktan sonra gelir (açılışta tarama açıksa).
+  const scanOnStart = (await api.startup()).settings.scanOnStart;
+  if (screen.queryByRole("navigation") && scanOnStart) await waitFor(() => expect(api.startScan).toHaveBeenCalled());
+  return user;
+}
+
+/** Uygulamayı açar ve Akıllı Bakım'a geçer (Ana Sayfa'dan önceki testlerin başlangıcı). */
+export async function open() {
+  const user = await openHome();
+  const nav = screen.queryByRole("navigation");
+  if (nav) await user.click(within(nav).getByRole("button", { name: /^Akıllı Bakım/ }));
   return user;
 }
 

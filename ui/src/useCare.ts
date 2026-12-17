@@ -27,9 +27,11 @@ export function useCare(c: CleanupState, f: FilesState, d: DisksState) {
     setStage("indexing");
     d.reload();
     void c.scan();
+    // Kaldırılan uygulamaların kalıntıları; özete İncele olarak girer.
+    api.leftovers().then(refresh, () => {});
     // Bu gezi disk ölçümünü de yayar; ayrıca ölçmek diskleri iki kez gezerdi.
     f.read(true);
-  }, [c, d, f]);
+  }, [c, d, f, refresh]);
 
   /** Temizlik taraması ve kopya araması durur. Disk gezisi yalnızca okur; sürerse sonucu beklenmez. */
   const stop = useCallback(() => {

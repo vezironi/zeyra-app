@@ -13,7 +13,7 @@ pub enum Theme {
     Dark,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct Settings {
@@ -27,6 +27,32 @@ pub struct Settings {
     #[ts(type = "Array<string>")]
     pub excluded: Vec<PathBuf>,
     pub onboarded: bool,
+    /// Büyük Dosyalar ve Ana Sayfa sayımının başladığı boyut (MB).
+    #[ts(type = "number")]
+    pub large_threshold_mb: u64,
+    /// Açılınca önbellek taraması kendiliğinden yapılsın.
+    pub scan_on_start: bool,
+    /// Diskte bundan az boş yer kalınca (yüzde) Ana Sayfa uyarır.
+    pub low_space_percent: u8,
+    /// Virüs tanımları bundan eskiyse (gün) uyarı.
+    pub definitions_max_days: u32,
+}
+
+/// Eski ayar dosyasında olmayan alanlar bugünkü davranışla açılır.
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: None,
+            theme: Theme::default(),
+            scan_folders: vec![],
+            excluded: vec![],
+            onboarded: false,
+            large_threshold_mb: 100,
+            scan_on_start: true,
+            low_space_percent: 10,
+            definitions_max_days: 7,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,4 +1,7 @@
 import {
+  Cookie,
+  History,
+  PackageX,
   AppWindow,
   Archive,
   Boxes,
@@ -67,6 +70,9 @@ const CATEGORY: Record<Category, [LucideIcon, string]> = {
   largeFile: [File, "#2f6fe0"],
   duplicate: [Copy, "#3fa35b"],
   mapItem: [Folder, "#4a8df0"],
+  leftover: [PackageX, "#e0457b"],
+  browserHistory: [History, "#f47d1d"],
+  browserCookies: [Cookie, "#9b55d6"],
 };
 
 export function CategoryTile({ category, size }: { category: Category; size?: number }) {

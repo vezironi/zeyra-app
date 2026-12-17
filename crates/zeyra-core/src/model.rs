@@ -21,6 +21,12 @@ pub enum Category {
     LargeFile,
     Duplicate,
     MapItem,
+    /// Zeyra ile kaldırılan uygulamadan kalan veri.
+    Leftover,
+    /// Tarayıcı geçmişi dosyaları.
+    BrowserHistory,
+    /// Tarayıcı çerez dosyaları.
+    BrowserCookies,
 }
 
 /// `Safe`: uygulamanın kendiliğinden yeniden oluşturduğu veri.

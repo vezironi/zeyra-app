@@ -19,6 +19,10 @@ review: Amount,
  */
 duplicates: Amount | null, 
 /**
+ * Zeyra ile kaldırılan uygulamaların kalıntıları; aranmadıysa `None`. Toplama girer.
+ */
+leftovers: Amount | null, 
+/**
  * Toplama girmez; disk dizini yoksa `None`.
  */
 large: Amount | null, 

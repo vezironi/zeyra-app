@@ -1,13 +1,30 @@
 import { api } from "../api";
 import type { Settings as Values } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
+import { useEffect, useState } from "react";
 import { Select } from "../components/Select";
+import { Switch } from "../components/Switch";
 import { useI18n } from "../i18n";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
+const LARGE_MB = [50, 100, 500, 1024];
+const LOW_SPACE = [5, 10, 15, 20];
+const DEFINITION_DAYS = [3, 7, 14];
 
 export function Settings({ value, onChange }: { value: Values; onChange: (v: Values) => void }) {
-  const { t } = useI18n();
+  const { t, size } = useI18n();
+  const [selfStart, setSelfStart] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.selfStartup().then(setSelfStart, () => setSelfStart(null));
+  }, []);
+  async function toggleSelfStart(on: boolean) {
+    setSelfStart(on);
+    try {
+      await api.setSelfStartup(on);
+    } catch {
+      setSelfStart(!on);
+    }
+  }
   return (
     <div className="page">
       <header className="head">
@@ -44,6 +61,67 @@ export function Settings({ value, onChange }: { value: Values; onChange: (v: Val
           </div>
         </div>
       </div>
+      <section aria-label={t.settings.scanning}>
+        <h2>{t.settings.scanning}</h2>
+        <div className="box form">
+          <div>
+            <span>
+              <b>{t.settings.scanOnStart}</b>
+              <small>{t.settings.scanOnStartText}</small>
+            </span>
+            <Switch label={t.settings.scanOnStart} checked={value.scanOnStart} onChange={(on) => onChange({ ...value, scanOnStart: on })} />
+          </div>
+          <div>
+            <b>{t.settings.largeThreshold}</b>
+            <Select
+              label={t.settings.largeThreshold}
+              value={String(value.largeThresholdMb)}
+              options={LARGE_MB.map((mb) => ({ value: String(mb), label: size(mb * 1024 ** 2).replace(/[.,]0 /, " ") }))}
+              onChange={(v) => onChange({ ...value, largeThresholdMb: Number(v) })}
+            />
+          </div>
+        </div>
+      </section>
+      <section aria-label={t.settings.alerts}>
+        <h2>{t.settings.alerts}</h2>
+        <div className="box form">
+          <div>
+            <b>{t.settings.lowSpace}</b>
+            <Select
+              label={t.settings.lowSpace}
+              value={String(value.lowSpacePercent)}
+              options={LOW_SPACE.map((n) => ({ value: String(n), label: t.health.percent(n) }))}
+              onChange={(v) => onChange({ ...value, lowSpacePercent: Number(v) })}
+            />
+          </div>
+          <div>
+            <b>{t.settings.definitions}</b>
+            <Select
+              label={t.settings.definitions}
+              value={String(value.definitionsMaxDays)}
+              options={DEFINITION_DAYS.map((n) => ({ value: String(n), label: t.settings.days(n) }))}
+              onChange={(v) => onChange({ ...value, definitionsMaxDays: Number(v) })}
+            />
+          </div>
+        </div>
+      </section>
+      <section aria-label={t.settings.startup}>
+        <h2>{t.settings.startup}</h2>
+        <div className="box form">
+          <div>
+            <span>
+              <b>{t.settings.startWithComputer}</b>
+              <small>{t.settings.startWithComputerText}</small>
+            </span>
+            <Switch
+              label={t.settings.startWithComputer}
+              checked={selfStart ?? false}
+              disabled={selfStart === null}
+              onChange={(on) => void toggleSelfStart(on)}
+            />
+          </div>
+        </div>
+      </section>
       <Folders
         title={t.settings.scanFolders}
         text={t.settings.scanFoldersText}

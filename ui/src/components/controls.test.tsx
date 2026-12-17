@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { Select } from "./Select";
@@ -54,4 +54,31 @@ test("dışarı tıklayınca seçmeden kapanır", async () => {
   await user.click(screen.getByRole("button", { name: "dışarısı" }));
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(pick).not.toHaveBeenCalled();
+});
+
+test("aç/kapa düğmesi Boşluk ile değişir, kapalıyken değişmez", async () => {
+  const { Switch } = await import("./Switch");
+  const change = vi.fn();
+  const user = userEvent.setup();
+  const { rerender } = render(<Switch label="Slack" checked onChange={change} />);
+  const sw = screen.getByRole("switch", { name: "Slack" });
+  expect(sw).toHaveAttribute("aria-checked", "true");
+  sw.focus();
+  await user.keyboard(" ");
+  expect(change).toHaveBeenCalledWith(false);
+  change.mockClear();
+  rerender(<Switch label="Slack" checked disabled onChange={change} />);
+  await user.click(screen.getByRole("switch", { name: "Slack" }));
+  expect(change).not.toHaveBeenCalled();
+});
+
+test("kenar çubuğu gruplara ayrılır, Geçmiş ve Ayarlar altta kalır", async () => {
+  const { Sidebar } = await import("./Sidebar");
+  render(<Sidebar current="home" found={null} onGo={() => {}} />);
+  const group = (name: string) => screen.getByRole("group", { name });
+  const names = (name: string) => within(group(name)).getAllByRole("button").map((b) => b.textContent);
+  expect(names("Genel")).toEqual(["Ana Sayfa", "Akıllı Bakım"]);
+  expect(names("Temizlik")).toEqual(["Temizlik", "Büyük Dosyalar", "Kopyalar", "Disk Haritası"]);
+  expect(names("Bilgisayar")).toEqual(["Bilgisayar Sağlığı", "Uygulamalar", "Koruma ve Gizlilik"]);
+  expect(within(screen.getByRole("navigation")).getAllByRole("button").slice(-2).map((b) => b.textContent)).toEqual(["Geçmiş", "Ayarlar"]);
 });
