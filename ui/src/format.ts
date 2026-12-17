@@ -15,5 +15,8 @@ export function formatBytes(bytes: number, lang: Lang): string {
   return `${text} ${UNITS[u]}`;
 }
 
+export const formatDay = (unixSeconds: number, lang: Lang) =>
+  new Date(unixSeconds * 1000).toLocaleDateString(lang, { dateStyle: "medium" });
+
 export const formatDate = (unixSeconds: number, lang: Lang) =>
   new Date(unixSeconds * 1000).toLocaleString(lang, { dateStyle: "long", timeStyle: "short" });

@@ -3,6 +3,12 @@ import { api } from "./api";
 import type { DiskUsage } from "./bindings/DiskUsage";
 import type { DiskView } from "./bindings/DiskView";
 
+/** `Oyunlar (D:)`; adı yoksa yalnızca `D:`. */
+export function diskName(d: DiskView): string {
+  const mount = d.mount.replace(/\\$/, "");
+  return d.label ? `${d.label} (${mount})` : mount;
+}
+
 /** Diskler ve neyle dolu oldukları. Önce saklanan ölçüm görünür, eskiyse arka planda yenilenir. */
 export function useDisks(enabled: boolean) {
   const [disks, setDisks] = useState<DiskView[] | null>(null);

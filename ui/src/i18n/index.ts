@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { CoreError } from "../bindings/CoreError";
-import { formatBytes, formatDate, type Lang } from "../format";
+import { formatBytes, formatDate, formatDay, type Lang } from "../format";
 import { en } from "./en";
 import { tr } from "./tr";
 
@@ -17,6 +17,7 @@ export function useI18n() {
   return {
     t: lang === "tr" ? tr : en,
     size: (bytes: number) => formatBytes(bytes, lang),
+    day: (unixSeconds: number) => formatDay(unixSeconds, lang),
     date: (unixSeconds: number) => formatDate(unixSeconds, lang),
   };
 }

@@ -1,12 +1,15 @@
-import { HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { ChartPie, Copy, FileStack, HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { Tile } from "./Tile";
 
-export type Screen = "overview" | "cleanup" | "history" | "settings";
+export type Screen = "overview" | "cleanup" | "map" | "large" | "duplicates" | "history" | "settings";
 
 const ITEMS: [Screen, LucideIcon, string][] = [
   ["overview", HardDrive, "#697281"],
   ["cleanup", Sparkles, "#2f6fe0"],
+  ["map", ChartPie, "#9b55d6"],
+  ["large", FileStack, "#2e9bc6"],
+  ["duplicates", Copy, "#3fa35b"],
   ["history", History, "#f47d1d"],
   ["settings", Settings, "#8e8e93"],
 ];

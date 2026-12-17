@@ -184,10 +184,10 @@ impl App {
         lock(&self.files.indexes).insert(mount.to_owned(), index);
     }
 
-    /// Bellekte dizini olmayan diskleri gezer. Süren bir ölçüm varsa bitmesini bekler.
-    pub fn build_index(&self, disks: &[DiskView], emit: &(dyn Fn(DiskUsage) + Sync)) {
+    /// Bellekte dizini olmayan diskleri (`force` ise hepsini) gezer. Süren bir ölçüm varsa bitmesini bekler.
+    pub fn build_index(&self, disks: &[DiskView], force: bool, emit: &(dyn Fn(DiskUsage) + Sync)) {
         let _running = lock(&self.measuring);
-        self.walk_disks(disks, &|d, _| !lock(&self.files.indexes).contains_key(&d.mount), emit);
+        self.walk_disks(disks, &|d, _| force || !lock(&self.files.indexes).contains_key(&d.mount), emit);
     }
 
     pub fn large_files(&self) -> LargeFiles {

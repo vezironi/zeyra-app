@@ -1,0 +1,183 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { api } from "../api";
+import type { CleanReport } from "../bindings/CleanReport";
+import type { FileView } from "../bindings/FileView";
+import type { MapView } from "../bindings/MapView";
+import { GB, item, mockApi, open } from "../test-app";
+
+afterEach(() => vi.restoreAllMocks());
+
+const MB = 1024 ** 2;
+const file = (id: string, o: Partial<FileView> = {}): FileView => ({
+  id,
+  name: id,
+  folder: "D:\\V",
+  bytes: GB,
+  modified: 1_700_000_000,
+  kind: "videos",
+  ...o,
+});
+const moved = (...ids: string[]): CleanReport => ({
+  op: 5,
+  trashedBytes: ids.length * GB,
+  unlocated: 0,
+  results: ids.map((id) => ({ itemId: id, displayPath: id, bytes: GB, outcome: { status: "trashed" } })),
+});
+
+function mockFiles() {
+  const m = mockApi();
+  let indexDone = () => {};
+  let dupDone: (ok: boolean) => void = () => {};
+  const off = async () => () => {};
+  vi.spyOn(api, "onIndexDone").mockImplementation((f) => ((indexDone = f), off()));
+  vi.spyOn(api, "onDuplicatesDone").mockImplementation((f) => ((dupDone = f), off()));
+  vi.spyOn(api, "onDuplicatesProgress").mockImplementation(off);
+  return {
+    ...m,
+    buildIndex: vi.spyOn(api, "buildIndex").mockResolvedValue(),
+    largeFiles: vi.spyOn(api, "largeFiles").mockResolvedValue({ scanId: "L", files: [] }),
+    findDuplicates: vi.spyOn(api, "findDuplicates").mockResolvedValue(),
+    duplicates: vi.spyOn(api, "duplicates").mockResolvedValue({ scanId: "D", groups: [] }),
+    mapList: vi.spyOn(api, "mapList"),
+    mapPick: vi.spyOn(api, "mapPick"),
+    indexDone: () => act(async () => indexDone()),
+    dupDone: (ok = true) => act(async () => dupDone(ok)),
+  };
+}
+const go = async (name: string) => {
+  const user = await open();
+  await user.click(within(screen.getByRole("navigation")).getByRole("button", { name }));
+  return user;
+};
+const box = (name: string | RegExp) => screen.getByRole("checkbox", { name });
+const dialog = () => within(screen.getByRole("dialog"));
+
+test("büyük dosyalar: önce diskler okunur, hiçbiri seçili gelmez, eşik süzer", async () => {
+  const m = mockFiles();
+  m.largeFiles.mockResolvedValue({ scanId: "L", files: [file("film.mkv"), file("orta.mkv", { bytes: 60 * MB })] });
+  const user = await go("Büyük Dosyalar");
+  expect(m.buildIndex).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("Diskler okunuyor")).toBeInTheDocument();
+  await m.indexDone();
+  expect(await screen.findByRole("checkbox", { name: "film.mkv" })).not.toBeChecked();
+  // Varsayılan eşik 100 MB.
+  expect(screen.queryByText("orta.mkv")).toBeNull();
+  await user.click(screen.getByRole("combobox", { name: "En küçük boyut" }));
+  await user.click(screen.getByRole("option", { name: "50 MB" }));
+  expect(box("orta.mkv")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Çöpe taşı" })).toBeDisabled();
+});
+
+test("büyük dosyalar: türe göre süzer ve süzgeç dışındaki seçim taşınmaz", async () => {
+  const m = mockFiles();
+  m.largeFiles.mockResolvedValue({ scanId: "L", files: [file("film.mkv"), file("yedek.zip", { kind: "archives" })] });
+  m.clean.mockResolvedValue(moved("yedek.zip"));
+  const user = await go("Büyük Dosyalar");
+  await m.indexDone();
+  await user.click(await screen.findByRole("checkbox", { name: "film.mkv" }));
+  await user.click(box("yedek.zip"));
+  await user.click(screen.getByRole("combobox", { name: "Tür" }));
+  await user.click(screen.getByRole("option", { name: "Arşivler" }));
+  expect(screen.queryByText("film.mkv")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
+  expect(dialog().getByText("1 öğe, 1,0 GB çöpe taşınsın mı?")).toBeInTheDocument();
+  await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
+  expect(m.clean).toHaveBeenCalledWith("L", ["yedek.zip"]);
+  expect(await screen.findByText("1,0 GB çöpe taşındı")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Geri al" })).toBeInTheDocument();
+  await waitFor(() => expect(m.largeFiles).toHaveBeenCalledTimes(2));
+});
+
+const group = (...ids: string[]) => ({ bytesEach: GB, files: ids.map((id, n) => file(id, { modified: 100 - n })) });
+
+test("kopyalar: hiçbiri seçili gelmez ve grubun sonuncusu seçilemez", async () => {
+  const m = mockFiles();
+  m.duplicates.mockResolvedValue({ scanId: "D", groups: [group("a", "b")] });
+  const user = await go("Kopyalar");
+  await m.indexDone();
+  expect(m.findDuplicates).toHaveBeenCalledTimes(1);
+  await m.dupDone();
+  expect(await screen.findByRole("checkbox", { name: "a" })).not.toBeChecked();
+  await user.click(box("a"));
+  expect(box("b")).toBeDisabled();
+  await user.click(box("a"));
+  expect(box("b")).toBeEnabled();
+});
+
+test("kopyalar: en eskisi kalsın toplu seçer", async () => {
+  const m = mockFiles();
+  m.duplicates.mockResolvedValue({ scanId: "D", groups: [group("a", "b", "c")] });
+  const user = await go("Kopyalar");
+  await m.indexDone();
+  await m.dupDone();
+  await user.click(await screen.findByRole("button", { name: "En eskisi kalsın" }));
+  expect([box("a"), box("b"), box("c")].map((c) => (c as HTMLInputElement).checked)).toEqual([true, true, false]);
+  await user.click(screen.getByRole("button", { name: "En yenisi kalsın" }));
+  expect([box("a"), box("b"), box("c")].map((c) => (c as HTMLInputElement).checked)).toEqual([false, true, true]);
+});
+
+test("kopya araması iptal edilince yeniden başlatılabilir", async () => {
+  const m = mockFiles();
+  const cancel = vi.spyOn(api, "cancelDuplicates").mockResolvedValue();
+  const user = await go("Kopyalar");
+  await m.indexDone();
+  await user.click(await screen.findByRole("button", { name: "Durdur" }));
+  expect(cancel).toHaveBeenCalled();
+  await m.dupDone(false);
+  await user.click(await screen.findByRole("button", { name: "Kopyaları ara" }));
+  expect(m.findDuplicates).toHaveBeenCalledTimes(2);
+});
+
+const view = (over: Partial<MapView> = {}): MapView => ({
+  trail: [{ id: 0, name: "C:\\" }],
+  bytes: 10 * GB,
+  entries: [
+    { id: "1-0", dir: 4, name: "Foto", bytes: 6 * GB, kind: null, protected: false },
+    { id: "1-1", dir: 5, name: "Windows", bytes: 3 * GB, kind: null, protected: true },
+    { id: "1-2", dir: null, name: "a.zip", bytes: GB, kind: "archives", protected: false },
+  ],
+  restCount: 0,
+  restBytes: 0,
+  ...over,
+});
+
+test("harita klasöre girer, yoldan geri döner ve korunanı taşıtmaz", async () => {
+  const m = mockFiles();
+  m.mapList.mockResolvedValue(view());
+  const user = await go("Disk Haritası");
+  await m.indexDone();
+  const list = within(await screen.findByRole("list", { name: "İçindekiler" }));
+  expect(list.queryByRole("button", { name: "Çöpe taşı: Windows" })).toBeNull();
+  expect(list.getByRole("button", { name: "Çöpe taşı: a.zip" })).toBeInTheDocument();
+  m.mapList.mockResolvedValue(view({ trail: [{ id: 0, name: "C:\\" }, { id: 4, name: "Foto" }], entries: [] }));
+  await user.click(list.getByRole("button", { name: /^Foto/ }));
+  expect(m.mapList).toHaveBeenLastCalledWith("C:\\", 4);
+  const trail = within(await screen.findByRole("navigation", { name: "Konum" }));
+  await user.click(trail.getByRole("button", { name: "C:" }));
+  expect(m.mapList).toHaveBeenLastCalledWith("C:\\", 0);
+});
+
+test("haritadan taşıma onay ister ve listeyi yeniler", async () => {
+  const m = mockFiles();
+  m.mapList.mockResolvedValue(view());
+  m.mapPick.mockResolvedValue({ scanId: "M", item: item({ id: "z", bytes: GB, label: "a.zip" }) });
+  m.clean.mockResolvedValue(moved("z"));
+  const user = await go("Disk Haritası");
+  await m.indexDone();
+  await user.click(await screen.findByRole("button", { name: "Çöpe taşı: a.zip" }));
+  expect(m.clean).not.toHaveBeenCalled();
+  expect(await screen.findByRole("dialog", { name: "a.zip, 1,0 GB çöpe taşınsın mı?" })).toBeInTheDocument();
+  await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
+  expect(m.clean).toHaveBeenCalledWith("M", ["z"]);
+  expect(await screen.findByText("1,0 GB çöpe taşındı")).toBeInTheDocument();
+  await waitFor(() => expect(m.mapList).toHaveBeenCalledTimes(2));
+});
+
+test("genel bakıştaki disk haritayı açar", async () => {
+  const m = mockFiles();
+  m.mapList.mockResolvedValue(view());
+  const user = await open();
+  await user.click(await screen.findByRole("button", { name: "Oyunlar (D:) haritasını aç" }));
+  await m.indexDone();
+  await waitFor(() => expect(m.mapList).toHaveBeenCalledWith("D:\\", 0));
+});

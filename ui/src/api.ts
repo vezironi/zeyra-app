@@ -7,6 +7,10 @@ import type { CollisionChoice } from "./bindings/CollisionChoice";
 import type { DiskUsage } from "./bindings/DiskUsage";
 import type { DiskView } from "./bindings/DiskView";
 import type { CoreError } from "./bindings/CoreError";
+import type { Duplicates } from "./bindings/Duplicates";
+import type { LargeFiles } from "./bindings/LargeFiles";
+import type { MapPick } from "./bindings/MapPick";
+import type { MapView } from "./bindings/MapView";
 import type { OperationView } from "./bindings/OperationView";
 import type { PurgeReport } from "./bindings/PurgeReport";
 import type { RestoreResult } from "./bindings/RestoreResult";
@@ -25,6 +29,19 @@ export const api = {
   cachedUsage: () => invoke<DiskUsage[]>("cached_usage"),
   measureDisks: (force: boolean) => invoke<void>("measure_disks", { force }),
   onDiskUsage: (f: (u: DiskUsage) => void) => listen<DiskUsage>("disks://usage", (e) => f(e.payload)),
+  buildIndex: (force: boolean) => invoke<void>("build_index", { force }),
+  onIndexDone: (f: () => void) => listen("index://done", () => f()),
+  largeFiles: () => invoke<LargeFiles>("large_files"),
+  findDuplicates: () => invoke<void>("find_duplicates"),
+  cancelDuplicates: () => invoke<void>("cancel_duplicates"),
+  duplicates: () => invoke<Duplicates>("duplicates"),
+  onDuplicatesProgress: (f: (p: { done: number; total: number }) => void) =>
+    listen<{ done: number; total: number }>("duplicates://progress", (e) => f(e.payload)),
+  /** `false`: arama durduruldu. */
+  onDuplicatesDone: (f: (found: boolean) => void) => listen<boolean>("duplicates://done", (e) => f(e.payload)),
+  mapList: (mount: string, dir: number) => invoke<MapView>("map_list", { mount, dir }),
+  mapPick: (id: string) => invoke<MapPick>("map_pick", { id }),
+  mapReveal: (id: string) => invoke<void>("map_reveal", { id }),
   startScan: () => {
     currentScan = Math.max(Date.now(), currentScan + 1);
     return invoke<void>("start_scan", { token: currentScan });

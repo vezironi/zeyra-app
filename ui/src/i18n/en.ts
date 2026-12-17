@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", overview: "Overview", cleanup: "Cleanup", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", overview: "Overview", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
@@ -16,6 +16,7 @@ export const en: Dict = {
     canFree: (size) => `${size} can be freed`,
     measuring: "Measuring",
     lastMove: "Last move",
+    openMap: (disk) => `Open the map of ${disk}`,
   },
   usage: {
     system: "System",
@@ -38,7 +39,44 @@ export const en: Dict = {
     packageCache: { name: "Package caches", what: "Downloads made by npm, pip and cargo. They download again when needed." },
     crashReports: { name: "Crash reports", what: "Records written when programs crash. You don't need them unless you plan to report a bug." },
     projectArtifacts: { name: "Project leftovers", what: "node_modules and Rust build output. They come back when you build the project again." },
+    largeFile: { name: "Large file", what: "" },
+    duplicate: { name: "Duplicate", what: "" },
+    mapItem: { name: "Disk Map", what: "" },
     systemPackageCache: { name: "System package cache", what: "Download files of installed packages. Asks for your password and skips the trash." },
+  },
+  files: {
+    reading: "Reading your disks",
+    readingText: "This can take about half a minute. You can use other screens meanwhile.",
+    largeText: "Your own files that take up a lot of space.",
+    total: (n, size) => `${n === 1 ? "1 file" : `${n} files`}, ${size}`,
+    noLarge: "No large files match these filters.",
+    kind: "Type",
+    allKinds: "All types",
+    limit: "Minimum size",
+    duplicatesText: "Photos, videos, music, documents and archives with exactly the same content.",
+    waste: (n, size) => `${n === 1 ? "1 group" : `${n} groups`}, ${size} extra`,
+    search: "Find duplicates",
+    stop: "Stop",
+    comparing: "Comparing files",
+    comparingText: "Sizes are compared first, then contents.",
+    compared: (done, total) => `${done} / ${total}`,
+    noDuplicates: "No duplicate files found.",
+    copies: (n, size) => `${n} identical files, ${size} extra`,
+    keepOldest: "Keep the oldest",
+    keepNewest: "Keep the newest",
+    clear: "Clear selection",
+    more: (n) => `Show more, ${n} groups left`,
+    mapText: "How much space your folders take up.",
+    disk: "Disk",
+    place: "Location",
+    contents: "Contents",
+    protected: "Protected: a system, program or settings folder. It can't be moved from here.",
+    rest: (n, size) => `${n} more small items, ${size}`,
+    emptyFolder: "Nothing in this folder takes up space.",
+    openHere: "Open in file manager",
+    confirmOne: (name, size) => `Move ${name}, ${size} to the trash?`,
+    moving: "Moving to trash",
+    lastResult: "Last move",
   },
   safety: { safe: "Safe", review: "Review" },
   cleanup: {
@@ -165,6 +203,8 @@ export const en: Dict = {
         return "It can't go to the trash, so it was left alone.";
       case "blocked":
         return "The program using it is open. Close it and scan again.";
+      case "lastCopy":
+        return "No intact copy would have been left, so it was left alone.";
       case "unknownItem":
         return "It was not in the scan.";
       case "other":
@@ -179,6 +219,10 @@ export const en: Dict = {
         return "There isn't enough room in the Recycle Bin. Select less or empty the bin.";
       case "trashUnreadable":
         return `The ${bin()} can't be read. Undo would not work, so nothing was moved.`;
+      case "notAllowed":
+        return "This place is protected and can't be moved from here.";
+      case "cloudOnly":
+        return "It contains files that exist only in the cloud. Moving them could download them, so it was left alone.";
       case "cancelled":
         return "Cancelled.";
       case "historyCorrupt":

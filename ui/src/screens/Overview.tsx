@@ -11,7 +11,7 @@ import { isSafe } from "../components/CategoryGroup";
 import { CategoryTile } from "../components/Tile";
 import { useI18n } from "../i18n";
 import { totalBytes, type CleanupState } from "../useCleanup";
-import type { DisksState } from "../useDisks";
+import { diskName, type DisksState } from "../useDisks";
 import { movedRecords } from "./History";
 
 export function Overview(props: {
@@ -19,6 +19,7 @@ export function Overview(props: {
   d: DisksState;
   onOpen: (category?: Category) => void;
   onHistory: () => void;
+  onMap: (mount: string) => void;
 }) {
   const { t, size, date } = useI18n();
   const { c } = props;
@@ -75,7 +76,7 @@ export function Overview(props: {
       {disks && disks.length > 0 && (
         <ul className="box disks">
           {disks.map((d) => (
-            <Disk key={d.mount} disk={d} usage={usage[d.mount]} canFree={done ? 0 : totalBytes(c.items.filter((i) => diskOf(i, disks) === d))} />
+            <Disk key={d.mount} disk={d} onMap={() => props.onMap(d.mount)} usage={usage[d.mount]} canFree={done ? 0 : totalBytes(c.items.filter((i) => diskOf(i, disks) === d))} />
           ))}
         </ul>
       )}
@@ -146,17 +147,20 @@ function legible(parts: UsagePart[], used: number): UsagePart[] {
   return other > used / 1000 ? [...big, { kind: "other", bytes: other }] : big;
 }
 
-function Disk({ disk, usage, canFree }: { disk: DiskView; usage?: DiskUsage; canFree: number }) {
+function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number; onMap: () => void }) {
+  const { disk, usage, canFree } = props;
   const { t, size } = useI18n();
   const used = disk.totalBytes - disk.freeBytes;
   const measured = legible((usage?.parts ?? []).filter((p) => p.kind !== "unmeasured"), used);
   const rest = Math.max(0, used - totalBytes(measured));
-  const mount = disk.mount.replace(/\\$/, "");
-  const name = disk.label ? `${disk.label} (${mount})` : mount;
+  const name = diskName(disk);
   return (
     <li aria-label={name}>
       <p>
-        <b>{name}</b>
+        <button className="link" aria-label={t.overview.openMap(name)} onClick={props.onMap}>
+          {name}
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
         <span>
           <b>{size(disk.freeBytes)}</b> <span>{t.overview.free(size(disk.totalBytes))}</span>
         </span>

@@ -9,18 +9,23 @@ import { tr } from "./i18n/tr";
 import { Titlebar } from "./components/Titlebar";
 import { LangContext, resolveLang, toCoreError } from "./i18n";
 import { Cleanup } from "./screens/Cleanup";
+import { DiskMap } from "./screens/DiskMap";
+import { Duplicates } from "./screens/Duplicates";
 import { History } from "./screens/History";
+import { LargeFiles } from "./screens/LargeFiles";
 import { Overview } from "./screens/Overview";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { totalBytes, useCleanup } from "./useCleanup";
 import { useDisks } from "./useDisks";
+import { useFiles } from "./useFiles";
 
 export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
   // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
   const [reset, setReset] = useState({ settings: false, history: false });
   const [screen, setScreen] = useState<Screen>("overview");
+  const [mount, setMount] = useState<string | null>(null);
   const [active, setActive] = useState<Category | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,6 +48,7 @@ export function App() {
   }, [lang, theme]);
 
   const d = useDisks(settings?.onboarded ?? false);
+  const f = useFiles(settings?.onboarded ?? false);
   const c = useCleanup(settings?.onboarded ?? false, t, lang);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
@@ -114,6 +120,10 @@ export function App() {
                   setScreen("cleanup");
                 }}
                 onHistory={() => setScreen("history")}
+                onMap={(m) => {
+                  setMount(m);
+                  setScreen("map");
+                }}
               />
             )}
             {screen === "cleanup" && (
@@ -124,6 +134,9 @@ export function App() {
                 onActive={setActive}
               />
             )}
+            {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
+            {screen === "large" && <LargeFiles f={f} />}
+            {screen === "duplicates" && <Duplicates f={f} />}
             {screen === "history" && <History />}
             {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
           </div>

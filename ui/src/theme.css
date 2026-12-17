@@ -55,6 +55,7 @@ nav button:hover { background: var(--hover); }
 nav button[aria-current] { background: var(--selected); font-weight: 500; }
 nav button small { margin-left: auto; font-size: 13px; }
 nav button:last-child { margin-top: auto; }
+nav.trail button:last-child { margin-top: 0; }
 .tile { flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(180deg, color-mix(in oklab, var(--tint) 84%, white), var(--tint)); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.1); }
 
 .window > main { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--pane); border-left: 1px solid var(--line); }
@@ -170,6 +171,46 @@ article li > span:last-child { color: var(--fg-3); text-align: right; flex: none
 .actions { display: grid; gap: 10px; }
 .actions div:empty { display: none; }
 
+/* Dosya araçları */
+.filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.files li { gap: 14px; }
+.files li > small { flex: none; }
+.files li + li::before { left: 88px; }
+.bar-bottom { display: flex; align-items: center; justify-content: space-between; padding: 11px 24px; background: var(--surface); border-top: 1px solid var(--line); }
+.waiting { padding: 34px 20px; display: grid; justify-items: center; gap: 4px; text-align: center; }
+.spinner { width: 22px; height: 22px; margin-bottom: 8px; border-radius: 50%; border: 2.5px solid var(--line-strong); border-top-color: var(--brand); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.moved { padding: 14px; display: grid; gap: 6px; }
+.moved .actions { margin-top: 6px; }
+.more { justify-self: center; align-self: center; width: auto !important; }
+.disks p .link { display: inline-flex; align-items: center; gap: 3px; color: var(--fg); font-weight: 600; }
+.disks p .link svg { color: var(--fg-4); }
+.map .filters { padding: 0 14px 10px 18px; }
+.map .select { width: 100%; }
+.map .master li { padding: 0 6px 0 0; gap: 2px; }
+.map .opener { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 4px 7px 10px; }
+.map .opener > span:not(.tile) { flex: 1; min-width: 0; display: grid; }
+.map .opener svg:last-child { color: var(--fg-4); flex: none; }
+.map .opener .tile svg { color: #fff; }
+.map .lock { color: var(--fg-4); }
+.map .lock:hover { background: none; color: var(--fg-4); }
+.map li.rest { color: var(--fg-3); padding: 10px 12px; font-size: 13px; }
+.map li.rest:hover { background: none; }
+.map .pane { grid-template-rows: auto; align-content: stretch; display: flex; flex-direction: column; }
+.trail { display: flex; flex-wrap: wrap; gap: 2px; padding: 0; background: none; flex-direction: row; overflow: visible; }
+.trail button { height: 26px; margin: 0 !important; padding: 0 8px; border-radius: 6px; color: var(--link); font-weight: 500; }
+.trail button:disabled { color: var(--fg); opacity: 1; background: none; }
+.trail button + button::before { content: "/"; color: var(--fg-4); margin-right: 8px; margin-left: -4px; }
+.treemap { position: relative; flex: 1; min-height: 320px; border-radius: 12px; overflow: hidden; }
+.treemap > div { --tint: #4a8df0; position: absolute; overflow: hidden; border: 1px solid var(--pane); border-radius: 5px; padding: 6px 8px; font-size: 12.5px; background: color-mix(in oklab, var(--tint) 26%, var(--surface)); }
+.treemap .dir { cursor: pointer; }
+.treemap .locked { --tint: #8e8e93; }
+.treemap .rest { --tint: var(--line-strong); }
+.treemap [data-hover], .treemap .dir:hover { background: color-mix(in oklab, var(--tint) 48%, var(--surface)); }
+.treemap span { display: grid; color: var(--fg-2); }
+.treemap b { color: var(--fg); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.here { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+
 /* Onay kutusu: iOS seçim dairesi */
 input[type="checkbox"] { appearance: none; width: 20px; height: 20px; margin: 0; flex: none; border: 1.5px solid var(--fg-4); border-radius: 50%; display: grid; place-items: center; cursor: pointer; transition: background 0.12s, border-color 0.12s; }
 input[type="checkbox"]::after { content: ""; width: 9px; height: 5px; margin-top: -3px; border: solid #fff; border-width: 0 0 2px 2px; rotate: -45deg; opacity: 0; }
@@ -218,4 +259,4 @@ dialog h2 { font-size: 16px; letter-spacing: -0.01em; text-wrap: balance; }
 dialog > p { margin: 6px 0 18px; }
 
 @media (max-width: 1040px) { .window { grid-template-columns: 190px minmax(0, 1fr); } .panes { grid-template-columns: 310px minmax(0, 1fr); } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *:not(.spinner) { transition: none !important; animation: none !important; } }

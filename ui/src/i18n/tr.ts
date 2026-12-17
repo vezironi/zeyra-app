@@ -14,7 +14,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", overview: "Genel Bakış", cleanup: "Temizlik", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", overview: "Genel Bakış", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -26,6 +26,7 @@ export const tr = {
     canFree: (size: string) => `${size} açılabilir`,
     measuring: "Ölçülüyor",
     lastMove: "Son taşıma",
+    openMap: (disk: string) => `${disk} haritasını aç`,
   },
   usage: {
     system: "Sistem",
@@ -48,7 +49,44 @@ export const tr = {
     packageCache: { name: "Paket önbellekleri", what: "npm, pip ve cargo'nun indirdikleri. Gerekince yeniden iner." },
     crashReports: { name: "Çökme raporları", what: "Programlar çökünce yazılan kayıtlar. Bir hatayı bildirmeyeceksen gerekmez." },
     projectArtifacts: { name: "Proje artıkları", what: "node_modules ve Rust derleme çıktıları. Projeyi yeniden kurunca geri gelir." },
+    largeFile: { name: "Büyük dosya", what: "" },
+    duplicate: { name: "Kopya", what: "" },
+    mapItem: { name: "Disk Haritası", what: "" },
     systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },
+  },
+  files: {
+    reading: "Diskler okunuyor",
+    readingText: "Yarım dakika kadar sürebilir. Bu sırada başka ekranlara geçebilirsin.",
+    largeText: "Çok yer kaplayan kendi dosyaların.",
+    total: (n: number, size: string) => `${n} dosya, ${size}`,
+    noLarge: "Bu süzgeçlere uyan büyük dosya yok.",
+    kind: "Tür",
+    allKinds: "Bütün türler",
+    limit: "En küçük boyut",
+    duplicatesText: "İçeriği birebir aynı olan fotoğraf, video, müzik, belge ve arşivler.",
+    waste: (n: number, size: string) => `${n} grup, fazladan ${size}`,
+    search: "Kopyaları ara",
+    stop: "Durdur",
+    comparing: "Dosyalar karşılaştırılıyor",
+    comparingText: "Önce boyutlar, sonra içerikler karşılaştırılır.",
+    compared: (done: string, total: string) => `${done} / ${total}`,
+    noDuplicates: "Kopya dosya bulunamadı.",
+    copies: (n: number, size: string) => `${n} aynı dosya, fazladan ${size}`,
+    keepOldest: "En eskisi kalsın",
+    keepNewest: "En yenisi kalsın",
+    clear: "Seçimi kaldır",
+    more: (n: number) => `${n} grup daha var, devamını göster`,
+    mapText: "Klasörlerin ne kadar yer kapladığı.",
+    disk: "Disk",
+    place: "Konum",
+    contents: "İçindekiler",
+    protected: "Korunuyor: sistem, program veya ayar klasörü. Buradan taşınamaz.",
+    rest: (n: number, size: string) => `${n} küçük öğe daha, ${size}`,
+    emptyFolder: "Bu klasörde yer kaplayan bir şey yok.",
+    openHere: "Dosya yöneticisinde aç",
+    confirmOne: (name: string, size: string) => `${name}, ${size} çöpe taşınsın mı?`,
+    moving: "Çöpe taşınıyor",
+    lastResult: "Son taşıma",
   },
   safety: { safe: "Güvenli", review: "İncele" },
   cleanup: {
@@ -176,6 +214,8 @@ export const tr = {
         return "Bu öğe çöpe gidemiyor, o yüzden dokunulmadı.";
       case "blocked":
         return "Kullanan program açık. Kapatıp yeniden tara.";
+      case "lastCopy":
+        return "Geriye sağlam bir kopyası kalmayacaktı, o yüzden dokunulmadı.";
       case "unknownItem":
         return "Taramada yoktu.";
       case "other":
@@ -190,6 +230,10 @@ export const tr = {
         return "Geri Dönüşüm Kutusu'nda yeterli yer yok. Seçimi azalt veya kutuyu boşalt.";
       case "trashUnreadable":
         return `${bin("Geri Dönüşüm Kutusu", "Çöp")} okunamıyor. Geri alma çalışmayacağı için hiçbir şey taşınmadı.`;
+      case "notAllowed":
+        return "Bu yer korunuyor, buradan taşınamaz.";
+      case "cloudOnly":
+        return "İçinde yalnızca bulutta duran dosyalar var. Taşımak onları indirebileceği için dokunulmadı.";
       case "cancelled":
         return "İşlem iptal edildi.";
       case "historyCorrupt":

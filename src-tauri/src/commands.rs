@@ -76,9 +76,9 @@ pub fn measure_disks(handle: AppHandle, force: bool) {
 
 /// Haritası olmayan diskleri gezer. Hemen döner; bitince `index://done`.
 #[tauri::command(async)]
-pub fn build_index(handle: AppHandle) {
+pub fn build_index(handle: AppHandle, force: bool) {
     std::thread::spawn(move || {
-        handle.state::<App>().build_index(&zeyra_core::app::disks(), &|usage| {
+        handle.state::<App>().build_index(&zeyra_core::app::disks(), force, &|usage| {
             let _ = handle.emit("disks://usage", usage);
         });
         let _ = handle.emit("index://done", ());

@@ -36,7 +36,7 @@ fn put(d: &DiskView, rel: &str, len: usize, fill: u8) -> std::path::PathBuf {
 }
 
 fn index(a: &App, d: &DiskView) {
-    a.build_index(std::slice::from_ref(d), &|_| {});
+    a.build_index(std::slice::from_ref(d), false, &|_| {});
 }
 
 #[test]
