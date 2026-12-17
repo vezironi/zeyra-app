@@ -43,3 +43,21 @@ test("kenar çubuğu kısayolu ipucunda söyler", async () => {
   expect(nav().getByRole("button", { name: /^Uygulamalar/ })).toHaveAttribute("title", "Ctrl+8");
   expect(nav().getByRole("button", { name: "Ayarlar" })).toHaveAttribute("title", "Ctrl+,");
 });
+
+test("arama olmayan sayfada da tarayıcının bul kutusu açılmaz", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  mockApi();
+  await openHome();
+  // Olay iptal edilirse fireEvent false döner.
+  expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true })).toBe(false);
+  expect(fireEvent.keyDown(window, { key: "g", ctrlKey: true })).toBe(false);
+  expect(fireEvent.keyDown(window, { key: "G", ctrlKey: true, shiftKey: true })).toBe(false);
+  expect(fireEvent.keyDown(window, { key: "F3" })).toBe(false);
+});
+
+test("karşılama ekranında da bul kutusu açılmaz", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  mockApi({ onboarded: false });
+  await openHome();
+  expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true })).toBe(false);
+});

@@ -8,10 +8,22 @@ export function shortcutOf(s: Screen): string | undefined {
   return n >= 0 && n < 9 ? `Ctrl+${n + 1}` : undefined;
 }
 
-/** Uygulama düzeyinde kısayollar. Açık bir pencere (dialog) varken hiçbiri çalışmaz. */
+/** Tarayıcının "sayfada bul" kısayolları: masaüstü uygulamada o kutu hiç açılmaz. */
+const isFind = (e: KeyboardEvent) =>
+  e.key === "F3" || ((e.ctrlKey || e.metaKey) && !e.altKey && ["f", "g"].includes(e.key.toLowerCase()));
+
+/** Uygulama düzeyinde kısayollar. Açık bir pencere (dialog) varken ekran değişmez. */
 export function useShortcuts(go: (s: Screen) => void, enabled: boolean) {
   const target = useRef(go);
   target.current = go;
+  // Karşılama ekranında da geçerli.
+  useEffect(() => {
+    const block = (e: KeyboardEvent) => {
+      if (isFind(e)) e.preventDefault();
+    };
+    window.addEventListener("keydown", block);
+    return () => window.removeEventListener("keydown", block);
+  }, []);
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -27,10 +39,9 @@ export function useShortcuts(go: (s: Screen) => void, enabled: boolean) {
           target.current(s);
         }
       } else if (e.key.toLowerCase() === "f") {
-        // Sayfada arama yoksa tarayıcının kendi davranışına karışılmaz.
+        // Sayfada arama varsa ona gidilir; yoksa hiçbir şey olmaz.
         const search = document.querySelector<HTMLInputElement>('main input[type="search"]');
         if (search) {
-          e.preventDefault();
           search.focus();
           search.select();
         }
