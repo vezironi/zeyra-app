@@ -7,9 +7,10 @@ use windows::Management::Deployment::PackageManager;
 
 pub struct StoreApps;
 
-/// Çatı ve kaynak paketleri, sistem imzalı (kaldırılamaz) paketler ve yer tutucular gösterilmez.
-pub fn visible(is_framework: bool, is_resource: bool, system_signed: bool, is_stub: bool) -> bool {
-    !(is_framework || is_resource || system_signed || is_stub)
+/// Çatı ve kaynak paketleri ile sistem imzalı (kaldırılamaz) paketler gösterilmez.
+/// "Stub" işareti gizleme nedeni değildir: Windows'la gelen Haberler, To Do gibi uygulamalar böyledir.
+pub fn visible(is_framework: bool, is_resource: bool, system_signed: bool) -> bool {
+    !(is_framework || is_resource || system_signed)
 }
 
 /// 1601'den beri 100 ns → `YYYY-MM-DD`.
@@ -34,7 +35,6 @@ fn record(p: &Package) -> Option<AppRecord> {
         p.IsFramework().ok()?,
         p.IsResourcePackage().ok()?,
         p.SignatureKind().ok()? == PackageSignatureKind::System,
-        p.IsStub().unwrap_or(false),
     );
     if !shown {
         return None;

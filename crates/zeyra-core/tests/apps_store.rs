@@ -5,11 +5,28 @@ use zeyra_core::apps::{AppKind, AppSource, Uninstall};
 
 #[test]
 fn visibility_rules() {
-    assert!(visible(false, false, false, false));
-    assert!(!visible(true, false, false, false), "çatı paketi");
-    assert!(!visible(false, true, false, false), "kaynak paketi");
-    assert!(!visible(false, false, true, false), "sistem imzalı");
-    assert!(!visible(false, false, false, true), "yer tutucu (stub)");
+    assert!(visible(false, false, false));
+    assert!(!visible(true, false, false), "çatı paketi");
+    assert!(!visible(false, true, false), "kaynak paketi");
+    assert!(!visible(false, false, true), "sistem imzalı");
+}
+
+/// Windows'la gelen Haberler, To Do gibi uygulamalar "stub" işaretlidir ama gerçek uygulamadır.
+#[test]
+fn bundled_windows_apps_are_listed_when_present() {
+    let list = StoreApps.list();
+    let installed = |fam: &str| {
+        let m = windows::Management::Deployment::PackageManager::new().unwrap();
+        m.FindPackagesByUserSecurityId(&windows::core::HSTRING::new())
+            .unwrap()
+            .into_iter()
+            .any(|p| p.Id().unwrap().FamilyName().unwrap() == fam)
+    };
+    for fam in ["Microsoft.BingNews_8wekyb3d8bbwe", "Microsoft.Todos_8wekyb3d8bbwe"] {
+        if installed(fam) {
+            assert!(list.iter().any(|r| r.entry.id == format!("store:{fam}")), "{fam} listelenmeli");
+        }
+    }
 }
 
 #[test]
