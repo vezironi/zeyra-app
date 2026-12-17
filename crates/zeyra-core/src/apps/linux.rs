@@ -56,6 +56,8 @@ impl LinuxApps {
 
 pub fn parse_dpkg_search(out: &str) -> Vec<(String, PathBuf)> {
     out.lines()
+        // "diversion by dash from: /bin/sh" gibi yönlendirme satırları paket sahibi değildir.
+        .filter(|l| !l.starts_with("diversion by ") && !l.starts_with("local diversion"))
         .filter_map(|l| l.split_once(": "))
         .filter_map(|(pkgs, path)| {
             let first = pkgs.split(',').next()?.trim();
@@ -75,13 +77,20 @@ pub fn parse_apt_simulate(out: &str) -> Vec<String> {
 
 pub fn parse_dnf_assumeno(out: &str) -> Vec<String> {
     let mut inside = false;
+    // dnf4 uzun adı tek başına yazıp kalan sütunları alt satıra kaydırır; o alt satırın ilk sözü mimaridir.
+    let mut wrapped = false;
     let mut out_list = Vec::new();
     for line in out.lines() {
         if line.starts_with("Removing") {
             inside = true;
+            wrapped = false;
         } else if inside && line.starts_with(' ') {
-            if let Some(p) = line.split_whitespace().next() {
-                out_list.push(p.to_owned());
+            let words: Vec<&str> = line.split_whitespace().collect();
+            if wrapped {
+                wrapped = false;
+            } else if let Some(p) = words.first() {
+                out_list.push((*p).to_owned());
+                wrapped = words.len() == 1;
             }
         } else {
             inside = false;
@@ -190,13 +199,28 @@ impl LinuxApps {
             Some(out) => (AppKind::Apt, parse_dpkg_search(&out)),
             None => {
                 let out = call(RPM, args(&["-qf", "--qf", "%{NAME}\n"]))?;
-                let names = out.lines().map(str::trim);
-                let owned = files
-                    .iter()
-                    .zip(names)
-                    .filter(|(_, n)| !n.is_empty() && !n.contains(' '))
-                    .map(|((p, _), n)| (n.to_owned(), p.clone()))
-                    .collect();
+                let names: Vec<&str> = out.lines().map(str::trim).collect();
+                let ok = |n: &&str| !n.is_empty() && !n.contains(' ');
+                let owned = if names.len() == files.len() {
+                    files
+                        .iter()
+                        .zip(names)
+                        .filter(|(_, n)| ok(n))
+                        .map(|((p, _), n)| (n.to_owned(), p.clone()))
+                        .collect()
+                } else {
+                    // Bir dosyanın birden çok sahibi var: satırlar dosyalarla hizalanmaz; dosya dosya sorulur,
+                    // ilk sahip alınır.
+                    files
+                        .iter()
+                        .filter_map(|(p, _)| {
+                            let path = p.display().to_string();
+                            let one = self.runner.run(RPM, &["-qf", "--qf", "%{NAME}\n", &path])?;
+                            let first = one.lines().map(str::trim).find(ok)?.to_owned();
+                            Some((first, p.clone()))
+                        })
+                        .collect()
+                };
                 (AppKind::Dnf, owned)
             }
         };
@@ -277,6 +301,39 @@ impl AppSource for LinuxApps {
         out.extend(self.snaps()?);
         Some(out)
     }
+}
+
+/// Linux'un üç ayrı kaynağı. Biri okunamazsa (ör. snap hizmeti çalışmıyor) yalnızca onun uygulamaları
+/// eksik kalır; "kaldırıldı mı" denetimi de uygulamanın kendi kaynağına bakar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    System,
+    Flatpak,
+    Snap,
+}
+
+pub struct LinuxPart {
+    pub apps: std::sync::Arc<LinuxApps>,
+    pub part: Part,
+}
+
+impl AppSource for LinuxPart {
+    fn list(&self) -> Option<Vec<AppRecord>> {
+        match self.part {
+            Part::System => self.apps.system_packages(),
+            Part::Flatpak => self.apps.flatpaks(),
+            Part::Snap => self.apps.snaps(),
+        }
+    }
+}
+
+/// Varsayılan Linux kaynakları: sistem paketleri, flatpak, snap.
+pub fn parts(apps: LinuxApps) -> Vec<Box<dyn AppSource>> {
+    let apps = std::sync::Arc::new(apps);
+    [Part::System, Part::Flatpak, Part::Snap]
+        .into_iter()
+        .map(|part| Box::new(LinuxPart { apps: apps.clone(), part }) as Box<dyn AppSource>)
+        .collect()
 }
 
 fn packages(app: &AppRecord) -> &[String] {

@@ -76,6 +76,7 @@ export const tr = {
     cpuUse: (v: string) => `İşlemci ${v}`,
   },
   privacy: {
+    scanFailed: "Tarayıcı izleri okunamadı.",
     loadingSecurity: "Güvenlik durumu okunuyor",
     security: "Güvenlik",
     unreadable: "Güvenlik durumu okunamadı.",
@@ -130,7 +131,8 @@ export const tr = {
     split: (safe: string, review: string) => `${safe} güvenli · ${review} incelemeni bekliyor`,
     moveSafe: "Güvenli olanları çöpe taşı",
     confirmText: () =>
-      `Öğeler ${bin("Geri Dönüşüm Kutusu'na", "Çöp'e")} gider ve geri alınabilir. İncelenecekler, kopyalar ve büyük dosyalar taşınmaz.`,
+      `Öğeler ${bin("Geri Dönüşüm Kutusu'na", "Çöp'e")} gider ve geri alınabilir. İncelenecekler, kopyalar ve büyük dosyalar taşınmaz. Temizlik ekranındaki seçim dikkate alınmaz; bütün güvenli öğeler taşınır.`,
+    blocked: (size: string) => `${size} tarayıcı kapanınca taşınabilir.`,
     duplicates: "Kopyalar",
     notSearched: "Aranmadı",
     alsoLarge: (n: number) => `Ayrıca ${n} büyük dosya var`,
@@ -296,7 +298,27 @@ export const tr = {
       purgeFailed: "Silme yarıda kaldı",
     } satisfies Record<RecordState, string>,
   },
+  update: {
+    label: "Güncelleme",
+    ready: (v: string) => `Zeyra ${v} hazır.`,
+    installing: (v: string) => `Zeyra ${v} kuruluyor…`,
+    failed: "Güncelleme kurulamadı.",
+    install: "Kur",
+    download: "İndir",
+  },
   settings: {
+    about: "Hakkında",
+    version: (v: string) => `Zeyra ${v}`,
+    check: "Güncellemeleri denetle",
+    checking: "Denetleniyor…",
+    upToDate: "Zeyra güncel.",
+    devBuild: "Geliştirme sürümünde güncelleme yok.",
+    checkFailed: (e: string) => `Denetlenemedi: ${e}`,
+    autoUpdate: "Otomatik güncelle",
+    autoUpdateText: "Yeni sürüm açılışta indirilip kurulur.",
+    support: "Zeyra'yı destekle",
+    supportText: "Zeyra ücretsiz. Beğendiysen bir kahve ısmarlayabilirsin.",
+    coffee: "Kahve ısmarla",
     saved: "Kaydedildi",
     scanning: "Tarama",
     scanOnStart: "Açılışta tara",
@@ -384,6 +406,8 @@ export const tr = {
         return "İçinde yalnızca bulutta duran dosyalar var. Taşımak onları indirebileceği için dokunulmadı.";
       case "blocked":
         return `${e.detail} sistemin temel parçası; kaldırılamaz.`;
+      case "busy":
+        return `Önce ${e.detail} kaldırıcısının bitmesini bekle.`;
       case "itemChanged":
         return "Öğe değişmiş, liste yenilendi.";
       case "cancelled":

@@ -17,6 +17,9 @@ export type Phase =
 
 export const totalBytes = (items: { bytes: number }[]) => items.reduce((sum, i) => sum + i.bytes, 0);
 
+/** Açık bir program (ör. tarayıcı) yüzünden engellenenler "yer açılabilir"e girmez. */
+export const movableBytes = (items: ItemView[]) => totalBytes(items.filter((i) => !i.blockedBy));
+
 /** Tarama ve taşıma durumu. Akıllı Bakım ile Temizlik aynı sonucu paylaşır.
  *  `enabled` olunca bir kez kendiliğinden tarar; taramak hiçbir şeyi değiştirmez. */
 /** `autoScan` yanlışsa açılışta kendiliğinden taramaz (Ayarlar: "Açılışta tara"). */
@@ -31,6 +34,7 @@ export function useCleanup(
   const moved = useRef(onMoved);
   moved.current = onMoved;
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
+  const [scanned, setScanned] = useState(false);
   const [items, setItems] = useState<ItemView[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [unreadable, setUnreadable] = useState(false);
@@ -46,6 +50,7 @@ export function useCleanup(
   const fail = useCallback((e: unknown) => setError(text.current.error(toCoreError(e))), []);
 
   const scan = useCallback(async () => {
+    setScanned(true);
     setPhase({ at: "scanning" });
     setItems([]);
     setSelected(new Set());
@@ -111,6 +116,8 @@ export function useCleanup(
   }
 
   return {
+    /** Bu açılışta en az bir tarama başladı mı. */
+    scanned,
     phase,
     items,
     groups,

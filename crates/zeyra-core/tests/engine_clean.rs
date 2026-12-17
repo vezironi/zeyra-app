@@ -227,3 +227,38 @@ fn installed_program_folder_is_protected_for_browsing() {
     assert_eq!(p.check(&r.w.home.join("Programlar"), Tool::Browse), Err(Reason::Protected));
     assert_eq!(p.check(&f, Tool::Cleanup), Ok(()));
 }
+
+#[test]
+fn file_opened_after_scan_is_not_moved() {
+    // Linux açık dosyayı da taşır; taramadan sonra açılan geçici dosya taşınmadan hemen önce yeniden sorulur.
+    let mut r = rig();
+    let a = r.w.file("a", "aaa");
+    let open = a.clone();
+    r.engine = std::mem::replace(
+        &mut r.engine,
+        Engine::new(r.w.policy(), Box::new(r.trash.clone()), History::open(&r.w.root.join("h2.db")).unwrap()),
+    )
+    .with_open_probe(Box::new(move || vec![open.clone()]));
+    assert_eq!(r.clean(vec![item(&a)]), vec![Outcome::Skipped(Reason::InUse)]);
+    assert!(a.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn open_file_through_a_symlinked_folder_is_caught() {
+    let mut r = rig();
+    let real = r.w.home.join("gercek");
+    std::fs::create_dir_all(&real).unwrap();
+    let f = real.join("a");
+    std::fs::write(&f, "x").unwrap();
+    let link = r.w.home.join("baglanti");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // /proc gerçek yolu verir; öğe bağlantı üzerinden bulunmuş olabilir.
+    let open = std::fs::canonicalize(&f).unwrap();
+    r.engine = std::mem::replace(
+        &mut r.engine,
+        Engine::new(r.w.policy(), Box::new(r.trash.clone()), History::open(&r.w.root.join("h3.db")).unwrap()),
+    )
+    .with_open_probe(Box::new(move || vec![open.clone()]));
+    assert_eq!(r.clean(vec![item(&link.join("a"))]), vec![Outcome::Skipped(Reason::InUse)]);
+}

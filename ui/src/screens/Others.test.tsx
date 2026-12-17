@@ -46,11 +46,11 @@ test("ad çakışınca sorar ve kopya olarak geri alır", async () => {
   m.restore.mockResolvedValueOnce(restored({ kind: "collision" })).mockResolvedValueOnce(restored({ kind: "restored" }));
   const user = await go("Geçmiş");
   await user.click(await screen.findByRole("button", { name: "Geri al" }));
-  expect(m.restore).toHaveBeenLastCalledWith(3, "skip");
+  expect(m.restore).toHaveBeenLastCalledWith(3, "skip", "tr");
   const dialog = await screen.findByRole("dialog", { name: "Burada aynı adlı bir dosya var" });
   expect(within(dialog).getByRole("button", { name: "Atla" })).toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Kopya olarak geri al" }));
-  expect(m.restore).toHaveBeenLastCalledWith(3, "restoreAsCopy");
+  expect(m.restore).toHaveBeenLastCalledWith(3, "restoreAsCopy", "tr");
   expect(await screen.findByText("1 öğe geri alındı.")).toBeInTheDocument();
 });
 
@@ -146,4 +146,31 @@ test("tarayıcı açıksa verisinin neden geri gelmediği söylenir", async () =
   const user = await go("Geçmiş");
   await user.click(await screen.findByRole("button", { name: "Geri al" }));
   expect(await screen.findByText("Önce Firefox'u kapat, sonra yeniden geri al.")).toBeInTheDocument();
+});
+
+test("çakışma penceresi dosyaları adıyla söyler; ilk turun sonucu kaybolmaz", async () => {
+  const m = mockApi();
+  m.listHistory.mockResolvedValue([op(3, "trashed", "trashed")]);
+  m.restore
+    .mockResolvedValueOnce([
+      { record: 30, displayPath: "C:\\x\\a.txt", outcome: { kind: "restored" } },
+      { record: 31, displayPath: "C:\\x\\rapor.docx", outcome: { kind: "collision" } },
+    ])
+    .mockResolvedValueOnce([{ record: 31, displayPath: "C:\\x\\rapor.docx", outcome: { kind: "restored" } }]);
+  const user = await go("Geçmiş");
+  await user.click(await screen.findByRole("button", { name: "Geri al" }));
+  const dialog = await screen.findByRole("dialog", { name: "Burada aynı adlı bir dosya var" });
+  expect(within(dialog).getByText("C:\\x\\rapor.docx")).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Kopya olarak geri al" }));
+  expect(await screen.findByText("2 öğe geri alındı.")).toBeInTheDocument();
+});
+
+test("geçmiş, atlanan öğenin nedenini söyler", async () => {
+  const m = mockApi();
+  const o = op(4, "trashed", "skipped");
+  o.records[1]!.reason = JSON.stringify({ kind: "inUse" });
+  m.listHistory.mockResolvedValue([o]);
+  const user = await go("Geçmiş");
+  await user.click(await screen.findByText("Öğeler"));
+  expect(screen.getByText(/Atlandı, 1,0 GB · .*kullanıyor/)).toBeInTheDocument();
 });

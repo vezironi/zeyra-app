@@ -13,7 +13,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CategoryTile, Tile } from "../components/Tile";
 import { useI18n } from "../i18n";
 import type { CareState } from "../useCare";
-import { totalBytes, type CleanupState } from "../useCleanup";
+import { movableBytes, totalBytes, type CleanupState } from "../useCleanup";
 import { diskName, type DisksState } from "../useDisks";
 import { movedRecords } from "./History";
 
@@ -40,11 +40,12 @@ export function Overview(props: {
     );
   }, []);
 
-  const total = totalBytes(c.items);
+  const total = movableBytes(c.items);
   const scanning = c.phase.at === "scanning";
   const busy = c.phase.at === "moving" || c.phase.at === "deletingPackages";
   const done = c.phase.at === "done" ? c.phase.report : null;
-  const safe = totalBytes(c.items.filter((i) => i.safety === "safe"));
+  // Başlıktaki toplamla aynı kural: açık program yüzünden bekleyenler sayılmaz.
+  const safe = totalBytes(c.items.filter((i) => i.safety === "safe" && !i.blockedBy));
   const working = care.step === "cleanup" || care.step === "disks" || care.step === "duplicates";
   // Özet çekirdekten gelir; bu taramanınki gelene kadar Temizlik'in kendi sonucu gösterilir.
   const s = c.phase.at === "ready" && care.summary?.scanId === c.phase.scanId ? care.summary : null;
@@ -57,7 +58,8 @@ export function Overview(props: {
   else if (s)
     [title, text] =
       s.freeableBytes > 0
-        ? [t.cleanup.total(size(s.freeableBytes)), t.care.split(size(s.safe.bytes), size(s.review.bytes))]
+        ? // Güvenli olmayan her şey (incele, kopyalar, kalıntılar) incelemeni bekler; iki parça başlığı tutar.
+          [t.cleanup.total(size(s.freeableBytes)), t.care.split(size(s.safe.bytes), size(s.freeableBytes - s.safe.bytes))]
         : [t.cleanup.nothing, t.cleanup.nothingText];
   else if (c.phase.at !== "idle")
     [title, text] =
@@ -101,6 +103,7 @@ export function Overview(props: {
           <div aria-live="polite">
             <h2>{title}</h2>
             <p>{text}</p>
+            {s && s.blocked.count > 0 && <p className="note">{t.care.blocked(size(s.blocked.bytes))}</p>}
             {care.step === "disks" && (care.progress.files > 0 || care.progress.bytes > 0) && (
               <ReadProgress {...care.progress} />
             )}
@@ -263,9 +266,15 @@ export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number
     onMouseEnter: () => setTip(kind),
     onMouseLeave: () => setTip(null),
   });
+  // Klavyeyle odaklanan tür, ekran okuyucuya adını ve boyutunu söyler; yüzde ipucunda.
   const focus = (kind: string) => ({
     ...hover(kind),
     tabIndex: 0,
+    role: "group",
+    "aria-label": (() => {
+      const p = parts.find((x) => x.kind === kind);
+      return p ? `${p.label}: ${size(p.bytes)}` : undefined;
+    })(),
     onFocus: () => setTip(kind),
     onBlur: () => setTip(null),
     "aria-describedby": tip === kind ? tipId : undefined,

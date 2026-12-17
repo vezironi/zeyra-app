@@ -158,3 +158,36 @@ test("diskler okunurken bakım ekranı ilerlemeyi gösterir", async () => {
   await m.usage({ mount: "C:\\", finished: false, measuredAt: 0, files: 1200, parts: [{ kind: "apps", bytes: 55 * GB }] });
   expect(screen.getByRole("progressbar", { name: "Okunan" })).toHaveAttribute("aria-valuenow", "10");
 });
+
+test("alt satır başlıktaki toplamı tutar, tarayıcı yüzünden bekleyenler ayrıca söylenir", async () => {
+  const m = mockApi();
+  m.careSummary.mockImplementation(async () =>
+    summaryOf(
+      [
+        item({ id: "a", category: "packageCache", bytes: GB }),
+        item({ id: "b", category: "temp", safety: "review", bytes: GB }),
+        item({ id: "c", category: "browserCache", bytes: GB, blockedBy: "chrome" }),
+      ],
+      { duplicates: { count: 1, bytes: 2 * GB } },
+    ),
+  );
+  await open();
+  m.done({ scanId: "s1" });
+  expect(await screen.findByText("4,0 GB yer açılabilir")).toBeInTheDocument();
+  expect(screen.getByText("1,0 GB güvenli · 3,0 GB incelemeni bekliyor")).toBeInTheDocument();
+  expect(screen.getByText("1,0 GB tarayıcı kapanınca taşınabilir.")).toBeInTheDocument();
+});
+
+test("onay, Temizlik ekranındaki seçime bakılmadığını söyler", async () => {
+  const user = await opened();
+  await user.click(screen.getByRole("button", { name: "Güvenli olanları çöpe taşı" }));
+  expect(within(await screen.findByRole("dialog")).getByText(/Temizlik ekranındaki seçim/)).toBeInTheDocument();
+});
+
+test("açılışta tarama kapalıyken disk dizini bitince özet yine istenir", async () => {
+  const m = mockApi({ scanOnStart: false });
+  await open();
+  m.careSummary.mockClear();
+  await m.indexDone();
+  await waitFor(() => expect(m.careSummary).toHaveBeenCalled());
+});

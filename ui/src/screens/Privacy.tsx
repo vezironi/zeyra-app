@@ -33,11 +33,16 @@ export function Privacy(props: { onSecurity?: (s: SecurityStatus) => void } = {}
   const { t, size } = useI18n();
   const [security, setSecurity] = useState<SecurityStatus | null>(null);
   const [scan, setScan] = useState<PrivacyScan | null>(null);
+  const [scanFailed, setScanFailed] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(() => {
     setSelected(new Set());
-    return api.privacyScan().then(setScan, () => setScan(null));
+    setScanFailed(false);
+    return api.privacyScan().then(setScan, () => {
+      setScan(null);
+      setScanFailed(true);
+    });
   }, []);
   const report = useRef(props.onSecurity);
   report.current = props.onSecurity;
@@ -103,6 +108,11 @@ export function Privacy(props: { onSecurity?: (s: SecurityStatus) => void } = {}
             </div>
           </div>
           {scan && all.length === 0 && <p className="row">{t.privacy.none}</p>}
+          {scanFailed && (
+            <p role="alert" className="row">
+              {t.privacy.scanFailed}
+            </p>
+          )}
           <ul className="items files" aria-label={t.privacy.traces}>
             {all.map((r) => (
               <li key={r.key}>
@@ -142,7 +152,8 @@ export function Privacy(props: { onSecurity?: (s: SecurityStatus) => void } = {}
             moving.ask({
               scanId: scan.scanId,
               ids: chosen.flatMap((r) => r.ids),
-              title: t.cleanup.confirm(chosen.reduce((n, r) => n + r.ids.length, 0), size(totalBytes(chosen))),
+              // Ekranda görülen satırlar sayılır; bir satırın birden çok dosyası olabilir.
+              title: t.cleanup.confirm(chosen.length, size(totalBytes(chosen))),
               note: chosen.some((r) => r.category === "browserCookies") ? t.privacy.signOut : undefined,
             })
           }

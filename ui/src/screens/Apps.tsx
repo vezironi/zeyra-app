@@ -59,7 +59,11 @@ export function Apps(props: { onLeftovers?: (count: number) => void } = {}) {
   useEffect(() => {
     void loadApps();
     void loadLeft();
-    return () => clearTimeout(timer.current);
+    return () => {
+      clearTimeout(timer.current);
+      // Süren denetimin geç gelen yanıtı yeni bir yoklama başlatmasın.
+      waiting.current += 1;
+    };
   }, [loadApps, loadLeft]);
   const moving = useMoving(() => void loadLeft());
 
@@ -158,7 +162,15 @@ export function Apps(props: { onLeftovers?: (count: number) => void } = {}) {
               </span>
             )}
             {flow.at === "still" && (
-              <button className="plain" onClick={() => void check(flow.app, TRIES - 1)}>
+              <button
+                className="plain"
+                onClick={() => {
+                  // Yeni bekleyiş: geçen süre sıfırdan.
+                  started.current = Date.now();
+                  setNow(started.current);
+                  void check(flow.app, TRIES - 1);
+                }}
+              >
                 {t.apps.recheck}
               </button>
             )}

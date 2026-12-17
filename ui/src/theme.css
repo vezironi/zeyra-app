@@ -96,7 +96,8 @@ nav.trail button:last-child { margin-top: 0; }
 .meters .bar i[data-kind="used"] { background: var(--brand); }
 .box ul { margin: 0; padding: 0; }
 .flat .row + .row::before { left: 14px; }
-.row .dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); vertical-align: middle; }
+.row[data-level] > span { display: flex; align-items: center; }
+.row .dot { flex: none; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); vertical-align: middle; }
 .row[data-level="warning"] .dot { background: var(--amber); }
 .row[data-level="problem"] .dot { background: var(--red); }
 .row[data-level="problem"] em { color: var(--red); }
@@ -144,7 +145,7 @@ ul.packages { margin: 0 0 8px; padding-left: 18px; font-family: ui-monospace, mo
 .flat .row small { overflow-wrap: anywhere; }
 .box > .flat > .row:first-child::before { content: ""; position: absolute; top: 0; right: 0; left: 0; height: 1px; background: var(--line); }
 .switch { position: relative; flex: none; width: 32px; height: 19px; padding: 0; border: none; border-radius: 999px; background: var(--line-strong); cursor: pointer; transition: background 0.15s; }
-.switch i { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 0.15s; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 0.15s; }
 .switch[aria-checked="true"] { background: var(--brand); }
 .switch[aria-checked="true"] i { transform: translateX(13px); }
 .switch:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -397,3 +398,16 @@ nav button small.count { min-width: 18px; padding: 0 6px; border-radius: 999px; 
 .disk-group h2 { font-size: 13px; font-weight: 600; color: var(--fg-3); padding-left: 4px; }
 .file-disk { margin-left: 6px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; color: var(--fg-2); background: var(--subtle); }
 
+/* Güncelleme bildirimi: sağ altta, geri al bildirimiyle üst üste binmez. */
+.toast.update { left: auto; right: 22px; transform: none; min-width: 0; animation-name: update-in; }
+@keyframes update-in { from { opacity: 0; transform: translateY(10px); } }
+.toast.update[data-at="failed"] b { color: var(--amber); }
+.coffee { display: inline-flex; align-items: center; gap: 6px; }
+
+
+/* Çakışan dosyaların listesi (geri alma penceresi). */
+dialog .paths { max-height: 140px; overflow: auto; margin: 0 0 14px; padding: 8px 12px; border-radius: 8px; list-style: none; font-size: 12px; color: var(--fg-2); background: var(--subtle); overflow-wrap: anywhere; }
+
+/* Kalıcı canlı bölgeler: yer kaplamaz, içerikleri kendi yerlerinde durur. */
+.toast-slot { position: static; width: 0; height: 0; }
+.saved-slot { display: inline-flex; align-self: center; }

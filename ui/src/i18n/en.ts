@@ -65,6 +65,7 @@ export const en: Dict = {
     cpuUse: (v) => `Processor ${v}`,
   },
   privacy: {
+    scanFailed: "Browser traces could not be read.",
     loadingSecurity: "Reading security status",
     security: "Security",
     unreadable: "The security status could not be read.",
@@ -119,7 +120,8 @@ export const en: Dict = {
     split: (safe, review) => `${safe} safe · ${review} waiting for your review`,
     moveSafe: "Move safe items to the trash",
     confirmText: () =>
-      `Items go to the ${bin()} and can be undone. Items to review, duplicates and large files are not moved.`,
+      `Items go to the ${bin()} and can be undone. Items to review, duplicates and large files are not moved. The selection on the Cleanup screen is not used; every safe item is moved.`,
+    blocked: (size: string) => `${size} can be moved once the browser is closed.`,
     duplicates: "Duplicates",
     notSearched: "Not searched",
     alsoLarge: (n) => `Also ${n === 1 ? "1 large file" : `${n} large files`}`,
@@ -284,7 +286,27 @@ export const en: Dict = {
       purgeFailed: "Deletion interrupted",
     },
   },
+  update: {
+    label: "Update",
+    ready: (v: string) => `Zeyra ${v} is ready.`,
+    installing: (v: string) => `Installing Zeyra ${v}…`,
+    failed: "The update could not be installed.",
+    install: "Install",
+    download: "Download",
+  },
   settings: {
+    about: "About",
+    version: (v: string) => `Zeyra ${v}`,
+    check: "Check for updates",
+    checking: "Checking…",
+    upToDate: "Zeyra is up to date.",
+    devBuild: "Development builds are not updated.",
+    checkFailed: (e: string) => `Could not check: ${e}`,
+    autoUpdate: "Update automatically",
+    autoUpdateText: "New versions are downloaded and installed at launch.",
+    support: "Support Zeyra",
+    supportText: "Zeyra is free. If you like it, you can buy me a coffee.",
+    coffee: "Buy me a coffee",
     saved: "Saved",
     scanning: "Scanning",
     scanOnStart: "Scan on start",
@@ -372,6 +394,8 @@ export const en: Dict = {
         return "It contains files that exist only in the cloud. Moving them could download them, so it was left alone.";
       case "blocked":
         return `${e.detail} is an essential system package; it cannot be removed.`;
+      case "busy":
+        return `Wait for the ${e.detail} uninstaller to finish first.`;
       case "itemChanged":
         return "The item changed; the list was refreshed.";
       case "cancelled":

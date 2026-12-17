@@ -52,11 +52,13 @@ export function useCare(c: CleanupState, f: FilesState, d: DisksState) {
     if (stage === "comparing" && f.duplicates.at !== "searching" && c.phase.at !== "scanning") setStage("off");
   }, [stage, f.duplicates.at, c.phase.at]);
 
-  // Herhangi bir araç yeni sonuç verince özet yenilenir.
+  // Herhangi bir araç yeni sonuç verince özet yenilenir: Temizlik bitince, yeni disk dizini ya da kopya
+  // sonucu gelince. Bakım durdurulmuş ya da açılışta tarama kapalı olsa da (Temizlik taraması yokken) böyle.
   const at = c.phase.at;
+  const dupAt = f.duplicates.at;
   useEffect(() => {
-    if (at === "ready" || at === "done") refresh();
-  }, [at, f.duplicates.at, version, refresh]);
+    if (at === "ready" || at === "done" || version > 0 || dupAt === "ready") refresh();
+  }, [at, dupAt, version, refresh]);
 
   let step: CareStep = summary ? "ready" : "idle";
   if (stage !== "off") step = at === "scanning" ? "cleanup" : stage === "indexing" ? "disks" : "duplicates";

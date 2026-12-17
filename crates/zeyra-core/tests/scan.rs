@@ -31,6 +31,8 @@ fn cx(w: &World) -> ScanContext {
             local_data: w.appdata.clone(),
             temp: Some(w.home.join("tmp")),
             cargo_home: w.home.join(".cargo"),
+            npm_cache: None,
+            pip_cache: None,
         },
         settings: Settings::default(),
         policy: w.policy(),

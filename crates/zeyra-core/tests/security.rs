@@ -126,3 +126,14 @@ fn definitions_threshold_from_settings() {
     assert_eq!(level(3), Level::Warning);
     assert_eq!(level(7), Level::Good);
 }
+
+#[test]
+fn defender_under_any_name_is_not_a_second_row() {
+    for name in ["Microsoft Defender Antivirus", "Windows Defender", "Microsoft Defender"] {
+        let json = format!(
+            r#"{{"mp":{{"RealTimeProtectionEnabled":true,"AntivirusSignatureAge":0}},"av":[{{"displayName":"{name}","productState":397568}}],"fw":null}}"#
+        );
+        let items = parse_windows(&json, 7).unwrap();
+        assert_eq!(items.len(), 2, "{name}: {items:?}");
+    }
+}

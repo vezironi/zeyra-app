@@ -41,11 +41,21 @@ pub struct Health {
 }
 
 /// Aynı programın süreçlerini birleştirir; belleğe göre büyükten küçüğe.
+/// `.exe` uzantısı, harfleri nasıl yazılmış olursa olsun (`.Exe`) atılır.
+fn program_name(name: &str) -> &str {
+    let n = name.len();
+    if n > 4 && name.is_char_boundary(n - 4) && name[n - 4..].eq_ignore_ascii_case(".exe") {
+        &name[..n - 4]
+    } else {
+        name
+    }
+}
+
 pub fn group(samples: Vec<Sample>, cores: usize, cpu_known: bool) -> Vec<ProgramUse> {
     // Anahtar: küçük harfli, `.exe`'siz ad. Değer: görünen ad, onun belleği, toplamlar.
     let mut by: HashMap<String, (String, u64, u64, f32)> = HashMap::new();
     for s in samples {
-        let name = s.name.strip_suffix(".exe").or_else(|| s.name.strip_suffix(".EXE")).unwrap_or(&s.name);
+        let name = program_name(&s.name);
         let e = by.entry(name.to_lowercase()).or_insert_with(|| (name.to_owned(), 0, 0, 0.0));
         if s.memory > e.1 {
             e.0 = name.to_owned();
@@ -69,11 +79,24 @@ pub fn group(samples: Vec<Sample>, cores: usize, cpu_known: bool) -> Vec<Program
 
 /// Sistemin görev yöneticisi; yoksa `None`.
 fn task_manager() -> Option<std::path::PathBuf> {
+    find_task_manager(std::env::var_os("PATH"), std::env::var_os("SystemRoot"))
+}
+
+/// Windows'ta `SystemRoot\System32\Taskmgr.exe`; Linux'ta PATH'teki mutlak klasörlerde
+/// `gnome-system-monitor`. Göreli girdi çalışma klasörünü gösterir; oradaki dosya çalıştırılmaz.
+pub fn find_task_manager(
+    path: Option<std::ffi::OsString>,
+    system_root: Option<std::ffi::OsString>,
+) -> Option<std::path::PathBuf> {
     if cfg!(windows) {
-        return Some("taskmgr.exe".into());
+        let root = std::path::PathBuf::from(system_root?);
+        let p = root.join("System32").join("Taskmgr.exe");
+        return (root.is_absolute() && p.is_file()).then_some(p);
     }
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join("gnome-system-monitor")).find(|p| p.is_file())
+    std::env::split_paths(&path?)
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join("gnome-system-monitor"))
+        .find(|p| p.is_file())
 }
 
 impl App {
@@ -106,13 +129,11 @@ impl App {
         // Her program için en çok bellek kullanan sürecin dosyası; simgesi buradan okunur.
         let mut exes: std::collections::HashMap<String, (u64, std::path::PathBuf)> =
             std::collections::HashMap::new();
-        for p in sys.processes().values() {
+        // Linux iş parçacıklarını da görev olarak verir; program listesine yalnızca süreçler girer.
+        let processes = || sys.processes().values().filter(|p| p.thread_kind().is_none());
+        for p in processes() {
             let name = p.name().to_string_lossy();
-            let key = name
-                .strip_suffix(".exe")
-                .or_else(|| name.strip_suffix(".EXE"))
-                .unwrap_or(&name)
-                .to_lowercase();
+            let key = program_name(&name).to_lowercase();
             if let Some(exe) = p.exe().filter(|e| e.is_absolute()) {
                 let e = exes.entry(key).or_insert((0, exe.to_owned()));
                 if p.memory() >= e.0 {
@@ -123,6 +144,7 @@ impl App {
         let samples = sys
             .processes()
             .values()
+            .filter(|p| p.thread_kind().is_none())
             .map(|p| Sample {
                 name: p.name().to_string_lossy().into_owned(),
                 memory: p.memory(),

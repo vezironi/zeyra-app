@@ -59,16 +59,18 @@ fn empty_before_anything_runs() {
 #[test]
 fn safe_and_review_are_split() {
     let (w, a, _d) = setup();
-    let safe = with(&w.file("a", "abc"), Safety::Safe);
-    let review = with(&w.file("b", "abcde"), Safety::Review);
-    let blocked =
-        ScanItem { blocked_by: Some("chrome".into()), ..with(&w.file("c", "abcdefg"), Safety::Safe) };
+    let (fa, fb, fc) = (w.file("a", "abc"), w.file("b", "abcde"), w.file("c", "abcdefg"));
+    let safe = with(&fa, Safety::Safe);
+    let review = with(&fb, Safety::Review);
+    let blocked = ScanItem { blocked_by: Some("chrome".into()), ..with(&fc, Safety::Safe) };
     let scan = a.finish_scan(&a.begin_scan(), vec![safe, review, blocked]).unwrap();
     let s = a.care_summary();
     assert_eq!(s.scan_id, Some(scan));
-    assert_eq!(s.safe, amount(1, 3));
-    assert_eq!(s.review, amount(2, 12));
-    assert_eq!(s.freeable_bytes, 15);
+    assert_eq!(s.safe, amount(1, on_disk(&fa)));
+    // Tarayıcı açıkken taşınamayan öğe ne incelemeye ne toplama girer; ayrı söylenir.
+    assert_eq!(s.review, amount(1, on_disk(&fb)));
+    assert_eq!(s.blocked, amount(1, on_disk(&fc)));
+    assert_eq!(s.freeable_bytes, on_disk(&fa) + on_disk(&fb));
 }
 
 #[test]
@@ -204,4 +206,17 @@ fn cancelled_search_is_not_searched() {
     // İkinci arama yarıda kesilir: eski sonuç gösterilmez.
     assert_eq!(a.find_duplicates(&|_, _| a.cancel_duplicates()), Err(CoreError::Cancelled));
     assert_eq!(a.care_summary().duplicates, None);
+}
+
+#[test]
+fn non_reversible_item_is_review_not_blocked() {
+    // Linux paket önbelleği geri alınamaz ama tarayıcıyla ilgisi yok: incelemeye girer.
+    let (w, a, _d) = setup();
+    let f = w.file("apt", "abcd");
+    let pkg = ScanItem { reversible: false, ..with(&f, Safety::Review) };
+    a.finish_scan(&a.begin_scan(), vec![pkg]).unwrap();
+    let s = a.care_summary();
+    assert_eq!(s.blocked, amount(0, 0));
+    assert_eq!(s.review, amount(1, on_disk(&f)));
+    assert_eq!(s.freeable_bytes, on_disk(&f));
 }

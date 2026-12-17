@@ -1,0 +1,68 @@
+name: Release
+
+# `main` üstünde `v0.2.0` gibi bir etiket (tauri.conf.json'daki sürümle aynı) itilince imzalı kurulum
+# dosyalarını ve latest.json'u taslak bir GitHub yayınına koyar. Taslağı yayımlamak güncellemeyi
+# kurulu uygulamalara açar. Depo herkese açık olmalı; yoksa uygulamalar latest.json'a erişemez.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            args: --bundles nsis
+          # Eski glibc'li dağıtımlarda da çalışsın diye desteklenen en eski görüntü.
+          - name: Linux
+            os: ubuntu-22.04
+            args: --bundles deb,rpm,appimage
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl file wget patchelf libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Zeyra v__VERSION__
+          releaseDraft: true
+          # Güncelleme dosyaları yalnızca burada üretilir; yerel `tauri build` imza anahtarı olmadan çalışır.
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json

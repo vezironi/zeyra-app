@@ -28,7 +28,8 @@ impl Autostart {
             user: home.join("autostart"),
             system: system
                 .split(':')
-                .filter(|s| !s.is_empty())
+                // Göreli girdi çalışma klasörüne göre okunurdu.
+                .filter(|s| Path::new(s).is_absolute())
                 .map(|s| Path::new(s).join("autostart"))
                 .collect(),
         })
@@ -103,7 +104,8 @@ fn item(name: &str, path: &Path, source: StartupSource, fallback: Option<PathBuf
         command,
         source,
         enabled: !off("Hidden", "true") && !off("X-GNOME-Autostart-enabled", "false"),
-        can_toggle: !is_link(path),
+        // UTF-8 olmayan ad kimlikte bozulur; yazım başka bir dosyaya giderdi.
+        can_toggle: !is_link(path) && path.file_name().and_then(|n| n.to_str()).is_some(),
         icon: keys
             .get("Icon")
             .and_then(|n| crate::icons::find_named(n, &crate::icons::icon_roots()))
@@ -111,17 +113,25 @@ fn item(name: &str, path: &Path, source: StartupSource, fallback: Option<PathBuf
     })
 }
 
-/// `[Desktop Entry]` bölümünde anahtarı değiştirir; yoksa bölümün son dolu satırından sonra ekler.
-/// Diğer satırlara ve sıralarına dokunulmaz.
+/// İlk `[Desktop Entry]` bölümünde anahtarı değiştirir; yoksa bölümün son dolu satırından sonra ekler.
+/// Diğer satırlara, sıralarına ve satır sonlarına (CRLF) dokunulmaz. Dosyada ikinci bir
+/// `[Desktop Entry]` bölümü varsa ona dokunulmaz; masaüstleri ilkini okur.
 fn set_key(text: &str, key: &str, value: &str, only_if_present: bool) -> String {
+    let crlf = text.contains("\r\n");
+    let end = if crlf { "\r" } else { "" };
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
     let mut inside = false;
+    let mut seen = false;
     let mut last = None;
     for (n, line) in lines.iter_mut().enumerate() {
         let t = line.trim();
         if t.starts_with('[') {
-            inside = t == SECTION;
             if inside {
+                break;
+            }
+            inside = t == SECTION && !seen;
+            if inside {
+                seen = true;
                 last = Some(n);
             }
             continue;
@@ -130,7 +140,8 @@ fn set_key(text: &str, key: &str, value: &str, only_if_present: bool) -> String 
             continue;
         }
         if t.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
-            *line = format!("{key}={value}");
+            let own = if line.ends_with('\r') { "\r" } else { "" };
+            *line = format!("{key}={value}{own}");
             return lines.join("\n");
         }
         if !t.is_empty() {
@@ -139,7 +150,13 @@ fn set_key(text: &str, key: &str, value: &str, only_if_present: bool) -> String 
     }
     if !only_if_present {
         if let Some(n) = last {
-            lines.insert(n + 1, format!("{key}={value}"));
+            if n + 1 == lines.len() {
+                // Son satır sonsuz: araya girilen satır son olur, önceki satıra satır sonu eklenir.
+                lines[n].push_str(end);
+                lines.push(format!("{key}={value}"));
+            } else {
+                lines.insert(n + 1, format!("{key}={value}{end}"));
+            }
         }
     }
     lines.join("\n")

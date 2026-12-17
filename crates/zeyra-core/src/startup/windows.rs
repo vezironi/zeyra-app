@@ -65,6 +65,8 @@ impl Place<'_> {
         let Ok(key) = self.root.open(format!(r"{key_base}\Run")) else { return vec![] };
         let Ok(values) = key.values() else { return vec![] };
         values
+            // Adsız varsayılan değer Windows'ta çalıştırılmaz; öğe değildir.
+            .filter(|(name, _)| !name.is_empty())
             .filter_map(|(name, v)| String::try_from(v).ok().map(|cmd| (name, cmd)))
             .map(|(name, cmd)| {
                 // Komuttaki program; ortam değişkeni ve tırnak açılır.
@@ -78,14 +80,21 @@ impl Place<'_> {
     fn folder(&self, dir: &PathBuf) -> Vec<StartupItem> {
         let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
         rd.flatten()
-            .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()))
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| !n.eq_ignore_ascii_case("desktop.ini"))
-            .map(|n| {
+            // Klasörler ve klasöre giden bağlantılar (junction) başlangıçta çalışmaz.
+            .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()) && !e.path().is_dir())
+            // UTF-16 olarak okunamayan ad bozuk bir kimlik verir; işaret yanlış ada yazılırdı.
+            // Öğe görünür ama açılıp kapatılamaz.
+            .map(|e| {
+                let raw = e.file_name();
+                (raw.to_string_lossy().into_owned(), raw.to_str().is_some())
+            })
+            .filter(|(n, _)| !n.eq_ignore_ascii_case("desktop.ini"))
+            .map(|(n, readable)| {
                 let label =
                     std::path::Path::new(&n).file_stem().map_or(n.clone(), |s| s.to_string_lossy().into());
                 let icon = Some(IconSource::File { path: dir.join(&n), index: 0 });
-                self.item(n.clone(), label, n, icon)
+                let item = self.item(n.clone(), label, n, icon);
+                StartupItem { can_toggle: item.can_toggle && readable, ..item }
             })
             .collect()
     }

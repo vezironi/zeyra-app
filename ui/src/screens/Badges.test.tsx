@@ -40,3 +40,28 @@ test("Uygulamalar'da kalıntı kalmayınca rozet kalkar", async () => {
   await user.click(navButton(/^Uygulamalar/));
   await waitFor(() => expect(navButton(/^Uygulamalar/)).toHaveAccessibleName("Uygulamalar"));
 });
+
+test("kenar çubuğundaki Temizlik boyutu tarayıcı yüzünden taşınamayanları saymaz", async () => {
+  const { GB, scanned } = await import("../test-app");
+  const m = mockApi();
+  await scanned(m, [
+    item({ id: "a", category: "packageCache", bytes: GB }),
+    item({ id: "c", category: "browserCache", bytes: GB, blockedBy: "chrome" }),
+  ]);
+  expect(within(navButton(/^Temizlik/)).getByText("1,0 GB")).toBeInTheDocument();
+});
+
+test("Uygulamalar'da kalıntı listesi yenilenince bakım özeti de yenilenir", async () => {
+  const m = mockApi();
+  const user = await open();
+  m.careSummary.mockClear();
+  await user.click(navButton(/^Uygulamalar/));
+  await waitFor(() => expect(m.careSummary).toHaveBeenCalled());
+});
+
+test("açılışta tarama kapalıysa kalıntılar açılışta aranmaz", async () => {
+  const m = mockApi({ scanOnStart: false });
+  await openHome();
+  await new Promise((r) => setTimeout(r, 100));
+  expect(m.leftovers).not.toHaveBeenCalled();
+});
