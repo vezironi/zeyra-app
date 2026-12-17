@@ -29,6 +29,7 @@ pub enum ScanSlot {
     Duplicates,
     Map,
     Leftovers,
+    Privacy,
 }
 
 struct Scan {
@@ -118,6 +119,11 @@ impl Engine {
     pub fn with_pkg_cache(mut self, packages: Option<PkgCache>) -> Self {
         self.packages = packages;
         self
+    }
+
+    /// Çalışan programların adları; taramalar tarayıcının açık olup olmadığını buna göre söyler.
+    pub fn running(&self) -> Vec<String> {
+        (self.processes)()
     }
 
     pub fn history(&self) -> &History {

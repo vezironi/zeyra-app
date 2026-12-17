@@ -112,6 +112,8 @@ export const tr = {
     projectArtifacts: { name: "Proje artıkları", what: "node_modules ve Rust derleme çıktıları. Projeyi yeniden kurunca geri gelir." },
     largeFile: { name: "Büyük dosya", what: "" },
     duplicate: { name: "Kopya", what: "" },
+    browserHistory: { name: "Geçmiş", what: "Ziyaret ettiğin sayfaların listesi. Yer imlerin kalır." },
+    browserCookies: { name: "Çerezler", what: "Sitelerin oturum ve tercih bilgileri. Silinince bütün sitelerden çıkış yapılır." },
     leftover: { name: "Uygulama kalıntısı", what: "Zeyra ile kaldırdığın bir uygulamanın geride kalan verisi." },
     mapItem: { name: "Disk Haritası", what: "" },
     systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },

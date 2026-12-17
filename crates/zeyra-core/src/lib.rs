@@ -11,6 +11,7 @@ pub mod history;
 pub mod index;
 pub mod model;
 pub mod platform;
+pub mod privacy;
 pub mod rules;
 pub mod safety;
 pub mod scan;

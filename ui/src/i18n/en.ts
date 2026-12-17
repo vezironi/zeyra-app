@@ -101,6 +101,8 @@ export const en: Dict = {
     projectArtifacts: { name: "Project leftovers", what: "node_modules and Rust build output. They come back when you build the project again." },
     largeFile: { name: "Large file", what: "" },
     duplicate: { name: "Duplicate", what: "" },
+    browserHistory: { name: "History", what: "The list of pages you visited. Bookmarks stay." },
+    browserCookies: { name: "Cookies", what: "Sign-ins and preferences of sites. Removing them signs you out everywhere." },
     leftover: { name: "App leftovers", what: "Data left behind by an app you removed with Zeyra." },
     mapItem: { name: "Disk Map", what: "" },
     systemPackageCache: { name: "System package cache", what: "Download files of installed packages. Asks for your password and skips the trash." },

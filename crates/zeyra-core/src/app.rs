@@ -49,6 +49,7 @@ pub struct App {
     pub(crate) runner: Box<dyn crate::apps::linux::Runner>,
     pub(crate) removed_path: PathBuf,
     pub(crate) leftover_dirs: crate::apps::leftovers::LeftoverDirs,
+    pub(crate) privacy_dirs: crate::privacy::PrivacyDirs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -212,6 +213,7 @@ impl App {
             runner: Box::new(crate::apps::linux::SystemRunner),
             removed_path: data_dir.join("removed-apps.json"),
             leftover_dirs: crate::apps::leftovers::LeftoverDirs::current(),
+            privacy_dirs: crate::privacy::PrivacyDirs::current(),
         })
     }
 
