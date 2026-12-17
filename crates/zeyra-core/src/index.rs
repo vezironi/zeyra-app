@@ -76,6 +76,8 @@ struct Node {
     /// Klasörün doğrudan içindeki dosyalar; gezi bitince altındakiler de eklenir.
     bytes: u64,
     dirs: std::ops::Range<DirId>,
+    /// Kendisi ya da altındaki bir klasör oyun kitaplığı.
+    programs: bool,
 }
 
 /// Klasör ağacı. Kök, diskin kendisidir ve kimliği 0'dır.
@@ -94,6 +96,9 @@ impl Tree {
     pub fn bytes(&self, id: DirId) -> u64 {
         self.nodes[id as usize].bytes
     }
+    pub fn holds_programs(&self, id: DirId) -> bool {
+        self.nodes[id as usize].programs
+    }
     pub fn parent(&self, id: DirId) -> Option<DirId> {
         (id != 0).then(|| self.nodes[id as usize].parent)
     }
@@ -111,6 +116,19 @@ impl Tree {
     }
     pub fn path(&self, id: DirId) -> PathBuf {
         self.trail(id).into_iter().map(|d| self.name(d)).collect()
+    }
+    /// Yolu içeren en derin klasör ve bunun yolun tam kendisi olup olmadığı.
+    /// Yol bu diskte değilse `None`.
+    pub fn find(&self, path: &Path) -> Option<(DirId, bool)> {
+        let mut names = path.strip_prefix(self.name(0)).ok()?.iter();
+        let mut at = 0;
+        while let Some(name) = names.next() {
+            match self.dirs(at).find(|&d| self.name(d) == name) {
+                Some(d) => at = d,
+                None => return Some((at, false)),
+            }
+        }
+        Some((at, true))
     }
     /// Çöpe giden yerin boyutunu üst klasörlerden düşer.
     pub fn shrink(&mut self, id: DirId, bytes: u64) {
@@ -144,7 +162,7 @@ pub fn index_disk(
     cancel: &CancelToken,
     progress: &(dyn Fn(Vec<UsagePart>) + Sync),
 ) -> Option<DiskIndex> {
-    let root = Node { name: mount.as_os_str().to_owned(), parent: 0, bytes: 0, dirs: 0..0 };
+    let root = Node { name: mount.as_os_str().to_owned(), parent: 0, bytes: 0, dirs: 0..0, programs: false };
     let walk = Walk {
         mount,
         home,
@@ -179,6 +197,7 @@ pub fn index_disk(
     for i in (1..nodes.len()).rev() {
         let (parent, bytes) = (nodes[i].parent, nodes[i].bytes);
         nodes[parent as usize].bytes += bytes;
+        nodes[parent as usize].programs |= nodes[i].programs;
     }
     Some(DiskIndex { parts, tree: Tree { nodes }, files: walk.files.into_inner().ok()? })
 }
@@ -238,7 +257,10 @@ impl Walk<'_> {
             let first = nodes.len() as DirId;
             nodes[id as usize].bytes = own;
             nodes[id as usize].dirs = first..first + dirs.len() as DirId;
-            nodes.extend(dirs.iter().map(|n| Node { name: n.clone(), parent: id, bytes: 0, dirs: 0..0 }));
+            nodes.extend(dirs.iter().map(|n| {
+                let programs = GAME_LIBRARIES.contains(&n.to_string_lossy().to_lowercase().as_str());
+                Node { name: n.clone(), parent: id, bytes: 0, dirs: 0..0, programs }
+            }));
             first
         };
         for (child, name) in (first..).zip(dirs) {
@@ -286,11 +308,8 @@ impl Walk<'_> {
     }
 
     fn file_kind(&self, path: &Path) -> UsageKind {
-        if cfg!(windows) && path.parent() == Some(self.mount) {
-            let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-            if ["pagefile.sys", "hiberfil.sys", "swapfile.sys"].contains(&name.as_str()) {
-                return System;
-            }
+        if path.parent() == Some(self.mount) && is_system_file(path) {
+            return System;
         }
         path.extension().map_or(Other, |e| extension_kind(&e.to_string_lossy().to_lowercase()))
     }
@@ -304,10 +323,19 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// bozar; kaldırma Uygulamalar'ın işidir.
 pub fn in_program_area(mount: &Path, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(mount) else { return true };
+    if rel.components().count() == 1 && is_system_file(path) {
+        return true;
+    }
     let names = rel.iter().map(|n| n.to_string_lossy().to_lowercase());
     names
         .enumerate()
         .any(|(i, n)| (i == 0 && root_kind(&n).is_some()) || GAME_LIBRARIES.contains(&n.as_str()))
+}
+
+/// Diskin kökündeki sanal bellek ve uyku dosyaları.
+fn is_system_file(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    cfg!(windows) && ["pagefile.sys", "hiberfil.sys", "swapfile.sys"].contains(&name.as_str())
 }
 
 const GAME_LIBRARIES: [&str; 6] =

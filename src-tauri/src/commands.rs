@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::reveal_item_in_dir;
 use zeyra_core::app::{App, DiskView, OperationView, Startup};
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
+use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView};
 use zeyra_core::index::DiskUsage;
 use zeyra_core::settings::Settings;
 use zeyra_core::CoreError;
@@ -42,6 +43,12 @@ struct Progress {
     total: usize,
 }
 
+#[derive(Clone, Serialize)]
+struct Bytes {
+    done: u64,
+    total: u64,
+}
+
 #[tauri::command]
 pub fn startup(app: State<App>) -> Startup {
     app.startup()
@@ -65,6 +72,64 @@ pub fn measure_disks(handle: AppHandle, force: bool) {
             let _ = handle.emit("disks://usage", usage);
         });
     });
+}
+
+/// Haritası olmayan diskleri gezer. Hemen döner; bitince `index://done`.
+#[tauri::command(async)]
+pub fn build_index(handle: AppHandle) {
+    std::thread::spawn(move || {
+        handle.state::<App>().build_index(&zeyra_core::app::disks(), &|usage| {
+            let _ = handle.emit("disks://usage", usage);
+        });
+        let _ = handle.emit("index://done", ());
+    });
+}
+
+#[tauri::command(async)]
+pub fn large_files(app: State<App>) -> LargeFiles {
+    app.large_files()
+}
+
+/// Hemen döner; bitince `duplicates://done` (iptalde `false`).
+#[tauri::command(async)]
+pub fn find_duplicates(handle: AppHandle) {
+    std::thread::spawn(move || {
+        let last = std::sync::Mutex::new(std::time::Instant::now());
+        let found = handle.state::<App>().find_duplicates(&|done, total| {
+            // Binlerce küçük dosya arayüzü olaya boğmasın.
+            let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+            if done == total || last.elapsed().as_millis() > 150 {
+                *last = std::time::Instant::now();
+                let _ = handle.emit("duplicates://progress", Bytes { done, total });
+            }
+        });
+        let _ = handle.emit("duplicates://done", found.is_ok());
+    });
+}
+
+#[tauri::command(async)]
+pub fn cancel_duplicates(app: State<App>) {
+    app.cancel_duplicates();
+}
+
+#[tauri::command(async)]
+pub fn duplicates(app: State<App>) -> Duplicates {
+    app.duplicates()
+}
+
+#[tauri::command(async)]
+pub fn map_list(app: State<App>, mount: String, dir: u32) -> Res<MapView> {
+    app.map_list(&mount, dir)
+}
+
+#[tauri::command(async)]
+pub fn map_pick(app: State<App>, id: String) -> Res<MapPick> {
+    app.map_pick(&id)
+}
+
+#[tauri::command(async)]
+pub fn map_reveal(app: State<App>, id: String) -> Res<()> {
+    reveal_item_in_dir(app.map_path(&id)?).map_err(|e| CoreError::Io(e.to_string()))
 }
 
 /// Hemen döner; sonuçlar `scan://event` ve `scan://done` ile gelir.

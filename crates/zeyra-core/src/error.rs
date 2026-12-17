@@ -17,6 +17,10 @@ pub enum CoreError {
     },
     #[error("trash cannot be read")]
     TrashUnreadable,
+    #[error("this place is protected")]
+    NotAllowed,
+    #[error("contains files that exist only in the cloud")]
+    CloudOnly,
     #[error("cancelled")]
     Cancelled,
     #[error("history file is damaged")]

@@ -3,6 +3,7 @@ pub mod app;
 pub mod duplicates;
 pub mod engine;
 pub mod error;
+pub mod files;
 pub mod history;
 pub mod index;
 pub mod model;

@@ -96,11 +96,40 @@ impl SafetyPolicy {
 
     /// `path` bu araçla silinebilir mi?
     pub fn check(&self, path: &Path, tool: Tool) -> Result<(), Reason> {
+        self.checker().check(path, tool)
+    }
+
+    /// Çok yol denetlenecekse korunan klasörleri her seferinde yeniden çözmemek için.
+    pub fn checker(&self) -> Checker {
+        let all = |dirs: &[PathBuf]| dirs.iter().map(|d| keys(d)).collect();
+        Checker {
+            system: all(&self.system),
+            home_known: self.home.is_absolute(),
+            home: keys(&self.home),
+            app_data: all(&self.app_data),
+            user_roots: all(&self.user_roots),
+            excluded: all(&self.excluded),
+        }
+    }
+}
+
+/// Korunan yerleri çözülmüş politika. Her yerin birden çok yazılışı olabilir.
+pub struct Checker {
+    system: Vec<Vec<Key>>,
+    home_known: bool,
+    home: Vec<Key>,
+    app_data: Vec<Vec<Key>>,
+    user_roots: Vec<Vec<Key>>,
+    excluded: Vec<Vec<Key>>,
+}
+
+impl Checker {
+    pub fn check(&self, path: &Path, tool: Tool) -> Result<(), Reason> {
         if !path.is_absolute() || path.components().any(|c| c == Component::ParentDir) {
             return Err(Reason::Protected);
         }
         // Ev klasörü bilinmiyorsa neyin korunacağı da bilinmez.
-        if path.file_name().is_none() || !self.home.is_absolute() {
+        if path.file_name().is_none() || !self.home_known {
             return Err(Reason::Protected);
         }
         let meta = fs::symlink_metadata(path).map_err(|e| reason_from_io(&e))?;
@@ -114,15 +143,14 @@ impl SafetyPolicy {
         }
         let target = Key::new(&real);
 
-        let home = keys(&self.home);
         // Yolun kendisi veya üstü: silinirse korunan klasör de gider.
-        let contains = |dir: &Path| keys(dir).iter().any(|k| k.within(&target));
-        let inside = |dir: &Path| keys(dir).iter().any(|k| target.within(k));
+        let contains = |dir: &[Key]| dir.iter().any(|k| k.within(&target));
+        let inside = |dir: &[Key]| dir.iter().any(|k| target.within(k));
         // Ev klasörü bir sistem klasörünün içinde olabilir (/var/home).
-        let inside_system = |dir: &Path| {
-            keys(dir)
-                .iter()
-                .any(|k| target.within(k) && !home.iter().any(|h| h != k && h.within(k) && target.within(h)))
+        let inside_system = |dir: &[Key]| {
+            dir.iter().any(|k| {
+                target.within(k) && !self.home.iter().any(|h| h != k && h.within(k) && target.within(h))
+            })
         };
 
         let blocked = contains(&self.home)

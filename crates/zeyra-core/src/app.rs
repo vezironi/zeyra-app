@@ -1,6 +1,7 @@
 //! Arayüz kabuğunun kullandığı durum: tek motor, ayarlar ve o anki tarama.
 use crate::engine::{CleanReport, CollisionChoice, Engine, PurgeReport, RestoreResult};
 use crate::error::CoreError;
+use crate::files::FileTools;
 use crate::history::{now, History, Operation, RecordState};
 use crate::index::{complete, index_disk, DiskUsage};
 use crate::model::{Category, ItemId, OpId, ScanId, ScanItem};
@@ -11,7 +12,6 @@ use crate::settings::{set_aside, Settings};
 use crate::trash::TrashBackend;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 use ts_rs::TS;
@@ -24,13 +24,15 @@ const HISTORY_LIMIT: u32 = 200;
 const USAGE_MAX_AGE: i64 = 24 * 3600;
 
 pub struct App {
-    engine: Mutex<Engine>,
+    pub(crate) engine: Mutex<Engine>,
+    pub(crate) files: FileTools,
     startup: Mutex<Startup>,
     settings_path: PathBuf,
     policy: PolicyBuilder,
     current: Mutex<ScanTicket>,
     usage_path: PathBuf,
-    measuring: AtomicBool,
+    /// Aynı anda tek disk gezisi.
+    pub(crate) measuring: Mutex<()>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -142,7 +144,7 @@ impl From<Operation> for OperationView {
 }
 
 /// Bir komutun paniği sonrakileri kilitlemesin; motor her çağrıda tutarlı durumdadır.
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -161,6 +163,7 @@ impl App {
         let _ = engine.recover_pending();
         Ok(Self {
             engine: Mutex::new(engine),
+            files: FileTools::default(),
             startup: Mutex::new(Startup {
                 settings: loaded.settings,
                 settings_were_reset: loaded.was_corrupt,
@@ -170,7 +173,7 @@ impl App {
             policy,
             current: Mutex::default(),
             usage_path: data_dir.join("disks.json"),
-            measuring: AtomicBool::new(false),
+            measuring: Mutex::default(),
         })
     }
 
@@ -232,7 +235,9 @@ impl App {
         ids: &[ItemId],
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<CleanReport, CoreError> {
-        lock(&self.engine).clean(scan, ids, progress)
+        let report = lock(&self.engine).clean(scan, ids, progress)?;
+        self.forget_moved(&report);
+        Ok(report)
     }
 
     pub fn clean_system_packages(&self, scan: &str, id: &str) -> Result<u64, CoreError> {
@@ -259,22 +264,29 @@ impl App {
     /// Diskleri sırayla ölçer ve sonucu saklar. Bir günden yeni ölçüm, `force` değilse yinelenmez.
     /// Zaten süren bir ölçüm varsa ikincisi başlamaz.
     pub fn measure_disks(&self, disks: &[DiskView], force: bool, emit: &(dyn Fn(DiskUsage) + Sync)) {
-        if self.measuring.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        struct Finished<'a>(&'a AtomicBool);
-        impl Drop for Finished<'_> {
-            fn drop(&mut self) {
-                self.0.store(false, Ordering::SeqCst);
-            }
-        }
-        let _finished = Finished(&self.measuring);
+        let Ok(_running) = self.measuring.try_lock() else { return };
+        let stale = |d: &DiskView, saved: &[DiskUsage]| {
+            let fresh = |u: &DiskUsage| u.mount == d.mount && now() - u.measured_at < USAGE_MAX_AGE;
+            force || !saved.iter().any(fresh)
+        };
+        self.walk_disks(disks, &stale, emit);
+    }
 
+    pub(crate) fn current_policy(&self) -> SafetyPolicy {
+        (self.policy)(self.startup().settings.excluded)
+    }
+
+    /// İstenen diskleri gezer; dizini bellekte, tür dökümünü diskte saklar.
+    pub(crate) fn walk_disks(
+        &self,
+        disks: &[DiskView],
+        wanted: &dyn Fn(&DiskView, &[DiskUsage]) -> bool,
+        emit: &(dyn Fn(DiskUsage) + Sync),
+    ) {
         let home = dirs::home_dir().and_then(|h| dunce::canonicalize(h).ok()).unwrap_or_default();
         let mut saved = self.cached_usage();
         for disk in disks {
-            let fresh = |u: &DiskUsage| u.mount == disk.mount && now() - u.measured_at < USAGE_MAX_AGE;
-            if !force && saved.iter().any(fresh) {
+            if !wanted(disk, &saved) {
                 continue;
             }
             let usage = |parts, finished| DiskUsage {
@@ -284,12 +296,15 @@ impl App {
                 measured_at: if finished { now() } else { 0 },
             };
             let partial = |parts| emit(usage(parts, false));
-            let Some(index) = index_disk(Path::new(&disk.mount), &home, &CancelToken::new(), &partial) else {
+            let Some(mut index) = index_disk(Path::new(&disk.mount), &home, &CancelToken::new(), &partial)
+            else {
                 continue;
             };
-            let result = usage(complete(index.parts, disk.total_bytes - disk.free_bytes), true);
+            let result =
+                usage(complete(std::mem::take(&mut index.parts), disk.total_bytes - disk.free_bytes), true);
             saved.retain(|u| u.mount != disk.mount);
             saved.push(result.clone());
+            self.store_index(&disk.mount, index);
             emit(result);
             // Saklanamazsa yalnızca sonraki açılışta yeniden ölçülür.
             if let Ok(json) = serde_json::to_vec(&saved) {
