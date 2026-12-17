@@ -10,7 +10,13 @@ const SIZE: usize = 300_000;
 
 fn rec(p: &Path) -> FileRec {
     let m = fs::metadata(p).unwrap();
-    FileRec { path: p.into(), len: m.len(), modified: m.modified().ok(), kind: UsageKind::Photos }
+    FileRec {
+        path: p.into(),
+        len: m.len(),
+        modified: m.modified().ok(),
+        kind: UsageKind::Photos,
+        in_project: false,
+    }
 }
 
 fn file(w: &World, name: &str, edit: impl Fn(&mut Vec<u8>)) -> PathBuf {

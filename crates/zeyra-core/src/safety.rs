@@ -142,6 +142,11 @@ impl Checker {
             return Err(Reason::Protected);
         }
         let target = Key::new(&real);
+        if tool == Tool::Browse
+            && (platform::is_system_file(&meta) || self.home.iter().any(|h| is_setting(h, &target)))
+        {
+            return Err(Reason::Protected);
+        }
 
         // Yolun kendisi veya üstü: silinirse korunan klasör de gider.
         let contains = |dir: &[Key]| dir.iter().any(|k| k.within(&target));
@@ -164,6 +169,13 @@ impl Checker {
             Ok(())
         }
     }
+}
+
+/// Ev klasörünün hemen altındaki ayar dosyası veya klasörü ya da onun içi:
+/// `.ad` ve Windows'un kullanıcı kaydı (`NTUSER.DAT`).
+fn is_setting(home: &Key, target: &Key) -> bool {
+    let name = target.0.get(home.0.len()).filter(|_| target.within(home)).map(|n| n.to_string_lossy());
+    name.is_some_and(|n| n.starts_with('.') || (cfg!(windows) && n.starts_with("ntuser.")))
 }
 
 pub(crate) fn reason_from_io(e: &io::Error) -> Reason {

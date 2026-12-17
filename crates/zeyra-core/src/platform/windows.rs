@@ -15,7 +15,8 @@ use windows::Win32::Storage::FileSystem::{
     GetCompressedFileSizeW, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle,
     GetVolumeNameForVolumeMountPointW, GetVolumePathNameW, MoveFileExW, BY_HANDLE_FILE_INFORMATION,
     FILE_ATTRIBUTE_COMPRESSED, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
-    FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SPARSE_FILE, INVALID_FILE_SIZE, MOVE_FILE_FLAGS,
+    FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SPARSE_FILE, FILE_ATTRIBUTE_SYSTEM, INVALID_FILE_SIZE,
+    MOVE_FILE_FLAGS,
 };
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::Shell::{
@@ -259,4 +260,9 @@ pub fn open_paths() -> Vec<PathBuf> {
 /// Klasöre bağlanan diskler junction'dır; `is_link` onları zaten ayırır.
 pub fn is_other_disk(_path: &Path, _meta: &Metadata) -> bool {
     false
+}
+
+/// Windows'un "sistem" işareti koyduğu dosya (`desktop.ini`, kayıt defteri günlükleri).
+pub fn is_system_file(meta: &Metadata) -> bool {
+    meta.is_file() && meta.file_attributes() & FILE_ATTRIBUTE_SYSTEM.0 != 0
 }

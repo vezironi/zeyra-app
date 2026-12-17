@@ -212,7 +212,9 @@ impl App {
         let files: Vec<FileRec> = lock(&self.files.indexes)
             .iter()
             .flat_map(|(mount, i)| {
-                i.files.iter().filter(move |f| is_content(f.kind) && !is_hidden(mount, &f.path))
+                i.files
+                    .iter()
+                    .filter(move |f| is_content(f.kind) && !f.in_project && !is_hidden(mount, &f.path))
             })
             .filter(|f| !excluded.iter().any(|e| f.path.starts_with(e)))
             .cloned()

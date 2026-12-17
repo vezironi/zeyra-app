@@ -146,10 +146,10 @@ export function DiskMap(props: { f: FilesState; d: DisksState; mount: string | n
                   onClick={() => e && e.dir !== null && setDir(e.dir)}
                   onDoubleClick={() => e && e.dir === null && void api.mapReveal(e.id).catch(load)}
                 >
-                  {r.w > 11 && r.h > 7 && (
+                  {r.w > 7 && r.h > 5 && (
                     <span>
                       <b>{e ? e.name : t.usage.other}</b>
-                      {r.h > 12 && size(e ? e.bytes : small)}
+                      {r.h > 9 && size(e ? e.bytes : small)}
                     </span>
                   )}
                 </div>

@@ -172,6 +172,7 @@ article li > span:last-child { color: var(--fg-3); text-align: right; flex: none
 .actions div:empty { display: none; }
 
 /* Dosya araçları */
+.page:has(.files) > * { max-width: 880px; }
 .filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .files li { gap: 14px; }
 .files li > small { flex: none; }
@@ -189,6 +190,7 @@ article li > span:last-child { color: var(--fg-3); text-align: right; flex: none
 .map .select { width: 100%; }
 .map .master li { padding: 0 6px 0 0; gap: 2px; }
 .map .opener { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 4px 7px 10px; }
+.map .master li .icon { flex: none; padding: 0; display: grid; }
 .map .opener > span:not(.tile) { flex: 1; min-width: 0; display: grid; }
 .map .opener svg:last-child { color: var(--fg-4); flex: none; }
 .map .opener .tile svg { color: #fff; }
@@ -204,7 +206,7 @@ article li > span:last-child { color: var(--fg-3); text-align: right; flex: none
 .treemap { position: relative; flex: 1; min-height: 320px; border-radius: 12px; overflow: hidden; }
 .treemap > div { --tint: #4a8df0; position: absolute; overflow: hidden; border: 1px solid var(--pane); border-radius: 5px; padding: 6px 8px; font-size: 12.5px; background: color-mix(in oklab, var(--tint) 26%, var(--surface)); }
 .treemap .dir { cursor: pointer; }
-.treemap .locked { --tint: #8e8e93; }
+.treemap .locked { background: color-mix(in oklab, var(--tint) 12%, var(--surface)); }
 .treemap .rest { --tint: var(--line-strong); }
 .treemap [data-hover], .treemap .dir:hover { background: color-mix(in oklab, var(--tint) 48%, var(--surface)); }
 .treemap span { display: grid; color: var(--fg-2); }

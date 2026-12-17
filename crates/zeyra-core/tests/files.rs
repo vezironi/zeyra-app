@@ -156,3 +156,16 @@ fn virtual_memory_file_is_protected() {
     index(&a, &d);
     assert!(a.map_list(&d.mount, 0).unwrap().entries[0].protected);
 }
+
+#[test]
+fn copies_inside_projects_are_left_alone() {
+    let (_w, a, d) = setup();
+    for f in ["site/public/logo.png", "site/dist/logo.png", "sunucu/kaynak/html/logo.png", "Foto/logo.png"] {
+        put(&d, f, 2 * MB, 9);
+    }
+    put(&d, "site/package.json", 10, 1);
+    put(&d, "sunucu/kaynak/fxmanifest.lua", 10, 1);
+    index(&a, &d);
+    a.find_duplicates(&|_, _| {}).unwrap();
+    assert!(a.duplicates().groups.is_empty());
+}

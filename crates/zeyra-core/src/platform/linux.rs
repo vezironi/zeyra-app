@@ -174,3 +174,7 @@ pub fn open_paths() -> Vec<PathBuf> {
 pub fn is_other_disk(path: &Path, meta: &Metadata) -> bool {
     path.parent().and_then(|p| p.symlink_metadata().ok()).is_some_and(|p| p.dev() != meta.dev())
 }
+
+pub fn is_system_file(_meta: &Metadata) -> bool {
+    false
+}

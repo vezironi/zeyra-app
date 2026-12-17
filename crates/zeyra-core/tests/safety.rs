@@ -200,3 +200,31 @@ fn windows_short_and_dotted_names_are_resolved() {
     assert_eq!(p.check(Path::new("C:\\PROGRA~1"), Tool::Cleanup), NO);
     drop(w);
 }
+
+#[test]
+fn settings_in_home_are_closed_to_browsing() {
+    let w = world();
+    for rel in [".claude/ayar.json", ".bashrc", "NTUSER.DAT", "ntuser.dat.LOG1"] {
+        let p = w.file(rel, "ayar");
+        if rel.starts_with('.') || cfg!(windows) {
+            assert_eq!(w.policy().check(&p, Tool::Browse), NO, "{rel}");
+        }
+    }
+    assert_eq!(w.policy().check(&w.home.join(".claude"), Tool::Browse), NO);
+    // Yalnızca ev klasörünün hemen altı: projedeki `.next` kullanıcının kararıdır.
+    let next = w.file("kod/.next/x", "x");
+    assert_eq!(w.policy().check(next.parent().unwrap(), Tool::Browse), Ok(()));
+    // Temizlik'in tanımlı kategorileri çalışmaya devam eder.
+    let cargo = w.file(".cargo/registry/cache/x", "x");
+    assert_eq!(w.policy().check(cargo.parent().unwrap(), Tool::Cleanup), Ok(()));
+}
+
+#[cfg(windows)]
+#[test]
+fn files_marked_as_system_are_closed_to_browsing() {
+    let w = world();
+    let p = w.file("d/sistem.dat", "x");
+    let arg = p.to_string_lossy().replace('/', "\\");
+    assert!(std::process::Command::new("attrib").args(["+S", &arg]).status().unwrap().success());
+    assert_eq!(w.policy().check(&p, Tool::Browse), NO);
+}

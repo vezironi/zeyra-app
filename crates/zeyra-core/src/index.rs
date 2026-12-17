@@ -65,6 +65,8 @@ pub struct FileRec {
     pub len: u64,
     pub modified: Option<SystemTime>,
     pub kind: UsageKind,
+    /// Bir yazılım projesinin içinde; oradaki kopyalar kasıtlıdır.
+    pub in_project: bool,
 }
 
 pub type DirId = u32;
@@ -184,7 +186,7 @@ pub fn index_disk(
                 }
             }
         });
-        pool.scope(|s| walk.dir(0, mount.to_path_buf(), None, s));
+        pool.scope(|s| walk.dir(0, mount.to_path_buf(), None, false, s));
         done.store(true, Relaxed);
         reporter.thread().unpark();
     });
@@ -213,7 +215,14 @@ impl Walk<'_> {
     }
 
     /// `kind`: üst klasörden gelen tür. Bir kez belirlenince altındaki her şey ona aittir.
-    fn dir<'s>(&'s self, id: DirId, dir: PathBuf, kind: Option<UsageKind>, scope: &rayon::Scope<'s>) {
+    fn dir<'s>(
+        &'s self,
+        id: DirId,
+        dir: PathBuf,
+        kind: Option<UsageKind>,
+        in_project: bool,
+        scope: &rayon::Scope<'s>,
+    ) {
         if self.cancel.is_cancelled() {
             return;
         }
@@ -234,6 +243,12 @@ impl Walk<'_> {
         }
         let kind = kind.or_else(|| self.is_portable_program(&dir, &files).then_some(Apps));
 
+        // Proje işareti bulunan klasörün bütün altı projedir.
+        let in_project = in_project
+            || (!self.is_top_folder(&dir)
+                && (dirs.iter().any(|d| d == ".git")
+                    || files.iter().any(|(p, _)| p.file_name().is_some_and(is_project_file))));
+
         let mut own = 0;
         let mut kept = Vec::new();
         for (path, meta) in files {
@@ -246,7 +261,13 @@ impl Walk<'_> {
                 && meta.len() >= MIN_FILE
                 && !platform::is_cloud_only(&meta)
             {
-                kept.push(FileRec { path, len: meta.len(), modified: meta.modified().ok(), kind: file_kind });
+                kept.push(FileRec {
+                    path,
+                    len: meta.len(),
+                    modified: meta.modified().ok(),
+                    kind: file_kind,
+                    in_project,
+                });
             }
         }
         if !kept.is_empty() {
@@ -266,8 +287,13 @@ impl Walk<'_> {
         for (child, name) in (first..).zip(dirs) {
             let path = dir.join(&name);
             let kind = self.dir_kind(&path, &name, kind);
-            scope.spawn(move |s| self.dir(child, path, kind, s));
+            scope.spawn(move |s| self.dir(child, path, kind, in_project, s));
         }
+    }
+
+    /// Disk kökü, ev klasörü veya İndirilenler gibi bir ana klasör mü?
+    fn is_top_folder(&self, dir: &Path) -> bool {
+        dir == self.mount || dir == self.home || dir.parent() == Some(self.home)
     }
 
     /// Kurulum gerektirmeyen program: `.exe` ile `.dll` yan yana. İndirilenler gibi
@@ -275,7 +301,7 @@ impl Walk<'_> {
     fn is_portable_program(&self, dir: &Path, files: &[(PathBuf, std::fs::Metadata)]) -> bool {
         let has =
             |ext: &str| files.iter().any(|(p, _)| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)));
-        cfg!(windows) && dir != self.mount && dir.parent() != Some(self.home) && has("exe") && has("dll")
+        cfg!(windows) && !self.is_top_folder(dir) && has("exe") && has("dll")
     }
 
     fn dir_kind(&self, path: &Path, name: &OsStr, inherited: Option<UsageKind>) -> Option<UsageKind> {
@@ -313,6 +339,22 @@ impl Walk<'_> {
         }
         path.extension().map_or(Other, |e| extension_kind(&e.to_string_lossy().to_lowercase()))
     }
+}
+
+fn is_project_file(name: &OsStr) -> bool {
+    [
+        "package.json",
+        "Cargo.toml",
+        "pyproject.toml",
+        "composer.json",
+        "go.mod",
+        "pubspec.yaml",
+        "pom.xml",
+        "build.gradle",
+        "fxmanifest.lua",
+    ]
+    .iter()
+    .any(|p| name == *p)
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
