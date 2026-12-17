@@ -71,6 +71,7 @@ test("disk doluluğunu türlere böler", async () => {
       mount: "C:\\",
       finished: true,
       measuredAt: 1,
+      files: 0,
       parts: [
         { kind: "system", bytes: 40 * GB },
         { kind: "videos", bytes: 200 * GB },
@@ -93,10 +94,10 @@ test("ölçüm sürerken bunu söyler ve canlı güncellenir", async () => {
   const m = mockApi();
   await ready(m);
   const d = within(await screen.findByRole("listitem", { name: "Oyunlar (D:)" }));
-  m.usage({ mount: "D:\\", finished: false, measuredAt: 0, parts: [{ kind: "apps", bytes: 90 * GB }] });
+  m.usage({ mount: "D:\\", finished: false, measuredAt: 0, files: 0, parts: [{ kind: "apps", bytes: 90 * GB }] });
   expect(d.getByText("Uygulamalar")).toBeInTheDocument();
   expect(d.getByText("Ölçülüyor")).toBeInTheDocument();
-  m.usage({ mount: "D:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 250 * GB }] });
+  m.usage({ mount: "D:\\", finished: true, measuredAt: 1, files: 0, parts: [{ kind: "apps", bytes: 250 * GB }] });
   expect(d.queryByText("Ölçülüyor")).toBeNull();
 });
 
@@ -104,7 +105,7 @@ test("disk türünün üstüne gelince ipucu balonu çıkar", async () => {
   const { fireEvent } = await import("@testing-library/react");
   const m = mockApi();
   const user = await open();
-  m.usage({ mount: "C:\\", finished: true, measuredAt: 1, parts: [{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }] });
+  m.usage({ mount: "C:\\", finished: true, measuredAt: 1, files: 0, parts: [{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }] });
   const c = within(await screen.findByRole("listitem", { name: "C:" }));
   const segment = c.getByTestId("segment-apps");
   fireEvent.mouseEnter(segment);
@@ -117,4 +118,68 @@ test("disk türünün üstüne gelince ipucu balonu çıkar", async () => {
   // Açıklamadaki türün üstüne gelmek de aynı balonu açar.
   await user.hover(c.getByText("Videolar"));
   expect(c.getByRole("tooltip")).toHaveTextContent("Videolar");
+});
+
+describe("disk ipucu", () => {
+  /** jsdom yerleşim yapmaz; ölçüler sınıfa göre verilir. */
+  const layout = (sizes: { wrap: number; tip: number; left: (kind: string) => number; width: number }) => {
+    const box = (el: HTMLElement) =>
+      el.classList.contains("disk-tip") ? sizes.tip : el.classList.contains("bar-wrap") ? sizes.wrap : sizes.width;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return box(this);
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return box(this);
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return sizes.left(this.dataset.testid?.replace("segment-", "") ?? "");
+    });
+  };
+  const usage = (parts: { kind: "apps" | "videos"; bytes: number }[]) => ({ mount: "C:\\", finished: true, measuredAt: 1, files: 0, parts });
+
+  test("açıklamadaki tür klavyeyle odaklanınca ipucu açılır", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    const m = mockApi();
+    await open();
+    m.usage(usage([{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }]));
+    const c = within(await screen.findByRole("listitem", { name: "C:" }));
+    const legend = c.getByText("Videolar").closest("div")!;
+    expect(legend).toHaveAttribute("tabindex", "0");
+    fireEvent.focus(legend);
+    expect(c.getByRole("tooltip")).toHaveTextContent("Videolar");
+    expect(legend).toHaveAttribute("aria-describedby", c.getByRole("tooltip").id);
+    fireEvent.blur(legend);
+    expect(c.queryByRole("tooltip")).toBeNull();
+  });
+
+  test("üstündeki tür kaybolursa soluklaşma da kalkar", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    const m = mockApi();
+    await open();
+    m.usage(usage([{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }]));
+    const c = within(await screen.findByRole("listitem", { name: "C:" }));
+    fireEvent.mouseEnter(c.getByTestId("segment-videos"));
+    m.usage(usage([{ kind: "apps", bytes: 250 * GB }]));
+    expect(c.queryByRole("tooltip")).toBeNull();
+    expect(c.getByTestId("segment-apps").parentElement).not.toHaveClass("hovering");
+  });
+
+  test("ipucu kenardan taşmaz ve pencere boyutu değişince yer değiştirir", async () => {
+    const { act, fireEvent } = await import("@testing-library/react");
+    let appsLeft = 0;
+    layout({ wrap: 400, tip: 120, width: 20, left: (k) => (k === "apps" ? appsLeft : 300) });
+    const m = mockApi();
+    await open();
+    m.usage(usage([{ kind: "apps", bytes: 150 * GB }, { kind: "videos", bytes: 100 * GB }]));
+    const c = within(await screen.findByRole("listitem", { name: "C:" }));
+    fireEvent.mouseEnter(c.getByTestId("segment-apps"));
+    // Ortası 10 px; balonun yarısı 60 px olduğundan 60'a itilir.
+    expect(c.getByRole("tooltip")).toHaveStyle({ left: "60px" });
+    appsLeft = 190;
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(c.getByRole("tooltip")).toHaveStyle({ left: "200px" });
+    appsLeft = 390;
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(c.getByRole("tooltip")).toHaveStyle({ left: "340px" });
+  });
 });

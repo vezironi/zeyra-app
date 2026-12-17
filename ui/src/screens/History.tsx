@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { SkeletonRows } from "../components/Skeleton";
 import type { OperationView } from "../bindings/OperationView";
 import type { RecordState } from "../bindings/RecordState";
 import { OperationActions, canUndo } from "../components/OperationActions";
@@ -28,6 +29,7 @@ export function History() {
         </div>
       </header>
         {error && <p role="alert">{error}</p>}
+        {!ops && !error && <SkeletonRows className="box flat" label={t.history.loading} rows={4} icon={0} />}
         {ops?.length === 0 && (
           <>
             <h2>{t.history.empty}</h2>

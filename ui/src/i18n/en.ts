@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", groups: { general: "General", cleanup: "Cleanup", computer: "Computer" }, home: "Home", overview: "Smart Care", health: "Computer Health", apps: "Apps", privacy: "Protection & Privacy", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
+  nav: { badge: { warning: "needs attention", problem: "has a problem" }, label: "Main menu", groups: { general: "General", cleanup: "Cleanup", computer: "Computer" }, home: "Home", overview: "Smart Care", health: "Computer Health", apps: "Apps", privacy: "Protection & Privacy", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
@@ -20,6 +20,8 @@ export const en: Dict = {
     openMap: (disk) => `Open the map of ${disk}`,
   },
   health: {
+    loadingPrograms: "Loading programs",
+    loadingStartup: "Loading startup items",
     memory: "Memory",
     cpu: "Processor",
     of: (used, total) => `${used} / ${total}`,
@@ -41,6 +43,7 @@ export const en: Dict = {
     },
   },
   home: {
+    scanNow: "Scan now",
     freeable: "Can be freed",
     safePart: (size) => `${size} safe`,
     memoryOf: (total, pct) => `${pct}% of ${total}`,
@@ -62,6 +65,7 @@ export const en: Dict = {
     cpuUse: (v) => `Processor ${v}`,
   },
   privacy: {
+    loadingSecurity: "Reading security status",
     security: "Security",
     unreadable: "The security status could not be read.",
     openSecurity: "Open Windows Security",
@@ -80,8 +84,11 @@ export const en: Dict = {
     signOut: "You will be signed out of every site.",
   },
   apps: {
+    elapsed: "Time elapsed",
+    stopWaiting: "Stop waiting",
     list: "Installed apps",
     none: "No installed apps were found.",
+    loading: "Loading apps",
     search: "Search",
     sortBy: "Sort by",
     byName: "Name",
@@ -148,6 +155,12 @@ export const en: Dict = {
     systemPackageCache: { name: "System package cache", what: "Download files of installed packages. Asks for your password and skips the trash." },
   },
   files: {
+    allDisks: "All disks",
+    otherDisk: "Other",
+    diskSection: (disk: string, n: number, size: string) => `${disk} · ${n} ${n === 1 ? "file" : "files"} · ${size}`,
+    onDisk: (n: number, disk: string) => `${n} ${n === 1 ? "file is" : "files are"} on ${disk}.`,
+    readLabel: "Read",
+    readProgress: (files: string, size: string) => `${files} files · ${size} read`,
     reading: "Reading your disks",
     readingText: "This can take about half a minute. You can use other screens meanwhile.",
     largeText: "Files that take up a lot of space. System and installed program folders are left out.",
@@ -225,6 +238,14 @@ export const en: Dict = {
     failed: (n) => `${items(n)} could not be moved`,
     unlocated: (n) => `${items(n)} moved but not found in the trash yet. Undo will look again.`,
   },
+  toast: {
+    label: "Notification",
+    moved: "Moved to the trash",
+    undo: "Undo the move",
+    undone: "Restored",
+    partial: "Some items could not be restored",
+    history: "See in History",
+  },
   op: {
     undo: "Undo",
     purge: "Permanently delete what Zeyra moved",
@@ -246,6 +267,7 @@ export const en: Dict = {
     asCopy: "Restore as a copy",
   },
   history: {
+    loading: "Loading history",
     empty: "You haven't moved anything yet",
     emptyText: "Items you move are listed here. You can undo while they are in the trash.",
     moved: (n, size) => `${items(n)}, ${size}`,
@@ -263,6 +285,7 @@ export const en: Dict = {
     },
   },
   settings: {
+    saved: "Saved",
     scanning: "Scanning",
     scanOnStart: "Scan on start",
     scanOnStartText: "Zeyra scans caches when it opens. Scanning changes nothing.",

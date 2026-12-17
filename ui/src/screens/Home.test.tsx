@@ -86,3 +86,15 @@ test("son taşıma kartı geri almayı sunar", async () => {
   const last = within(await screen.findByRole("region", { name: "Son taşıma" }));
   expect(await last.findByRole("button", { name: "Geri al" })).toBeInTheDocument();
 });
+
+test("henüz tarama yoksa Ana Sayfa taramayı önerir", async () => {
+  const m = mockApi({ scanOnStart: false });
+  const user = await openHome();
+  const empty = screen.getByRole("region", { name: "Henüz taranmadı" });
+  expect(screen.queryByText("Temizlenecek bir şey yok")).toBeNull();
+  expect(m.startScan).not.toHaveBeenCalled();
+  await user.click(within(empty).getByRole("button", { name: "Şimdi tara" }));
+  expect(m.startScan).toHaveBeenCalled();
+  expect(await screen.findByRole("heading", { level: 1, name: "Akıllı Bakım" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Henüz taranmadı" })).toBeNull();
+});

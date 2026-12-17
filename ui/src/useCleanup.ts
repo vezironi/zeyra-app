@@ -20,7 +20,16 @@ export const totalBytes = (items: { bytes: number }[]) => items.reduce((sum, i) 
 /** Tarama ve taşıma durumu. Akıllı Bakım ile Temizlik aynı sonucu paylaşır.
  *  `enabled` olunca bir kez kendiliğinden tarar; taramak hiçbir şeyi değiştirmez. */
 /** `autoScan` yanlışsa açılışta kendiliğinden taramaz (Ayarlar: "Açılışta tara"). */
-export function useCleanup(enabled: boolean, t: Dict, lang: Lang, autoScan = true) {
+export function useCleanup(
+  enabled: boolean,
+  t: Dict,
+  lang: Lang,
+  autoScan = true,
+  /** Taşıma bitince (geri al bildirimi için). */
+  onMoved?: (report: CleanReport) => void,
+) {
+  const moved = useRef(onMoved);
+  moved.current = onMoved;
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   const [items, setItems] = useState<ItemView[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -94,6 +103,7 @@ export function useCleanup(enabled: boolean, t: Dict, lang: Lang, autoScan = tru
       const report = await clean(scanId);
       setUndoable(report.results.some((r) => r.outcome.status === "trashed"));
       setPhase({ at: "done", report });
+      moved.current?.(report);
     } catch (e) {
       setPhase({ at: "ready", scanId });
       fail(e);

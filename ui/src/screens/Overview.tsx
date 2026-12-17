@@ -1,6 +1,7 @@
 import { ChevronRight, Copy, FileStack } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { ReadProgress } from "../components/ReadProgress";
 import type { Category } from "../bindings/Category";
 import type { DiskUsage } from "../bindings/DiskUsage";
 import type { DiskView } from "../bindings/DiskView";
@@ -100,6 +101,9 @@ export function Overview(props: {
           <div aria-live="polite">
             <h2>{title}</h2>
             <p>{text}</p>
+            {care.step === "disks" && (care.progress.files > 0 || care.progress.bytes > 0) && (
+              <ReadProgress {...care.progress} />
+            )}
           </div>
           {!scanning && ((s ? s.freeableBytes : total) > 0 || done) && (
             <span className="lead-buttons">
@@ -225,20 +229,47 @@ export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number
   const measured = legible((usage?.parts ?? []).filter((p) => p.kind !== "unmeasured"), used);
   const rest = Math.max(0, used - totalBytes(measured));
   const name = diskName(disk);
-  // Çubukta ve açıklamada üstüne gelinen tür; balon çubuğun o parçasının ortasında durur.
-  const segments = new Map<string, HTMLElement>();
-  const [tip, setTip] = useState<{ kind: string; x: number } | null>(null);
+  // Çubukta ve açıklamada üstüne gelinen ya da odaklanan tür; balon çubuğun o parçasının
+  // ortasında durur, kenarlardan taşmaz. Yer her çizimde ve pencere boyu değişince ölçülür.
+  const segments = useRef(new Map<string, HTMLElement>());
+  const wrap = useRef<HTMLDivElement>(null);
+  const bubble = useRef<HTMLDivElement>(null);
+  const tipId = useId();
+  const [hovered, setTip] = useState<string | null>(null);
+  const [x, setX] = useState(0);
   const parts: { kind: string; label: string; bytes: number }[] = [
     ...measured.map((p) => ({ kind: p.kind, label: t.usage[p.kind], bytes: p.bytes })),
     ...(rest > 0 ? [{ kind: "unmeasured", label: t.usage.unmeasured, bytes: rest }] : []),
     { kind: "free", label: t.overview.freeSpace, bytes: disk.freeBytes },
   ];
-  const show = (kind: string) => {
-    const el = segments.get(kind);
-    if (el) setTip({ kind, x: el.offsetLeft + el.offsetWidth / 2 });
-  };
-  const hover = (kind: string) => ({ onMouseEnter: () => show(kind), onMouseLeave: () => setTip(null) });
-  const current = parts.find((p) => p.kind === tip?.kind);
+  const current = parts.find((p) => p.kind === hovered);
+  // Tür veriden kalkarsa (ör. "diğer"e katıldıysa) balon da soluklaşma da kalkar.
+  const tip = current ? current.kind : null;
+  const place = useCallback(() => {
+    const el = tip ? segments.current.get(tip) : undefined;
+    if (!el || !wrap.current) return;
+    const half = (bubble.current?.offsetWidth ?? 0) / 2;
+    const width = wrap.current.clientWidth;
+    const center = el.offsetLeft + el.offsetWidth / 2;
+    setX(width > 2 * half ? Math.min(Math.max(center, half), width - half) : center);
+  }, [tip]);
+  useLayoutEffect(place);
+  useEffect(() => {
+    if (!tip) return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [tip, place]);
+  const hover = (kind: string) => ({
+    onMouseEnter: () => setTip(kind),
+    onMouseLeave: () => setTip(null),
+  });
+  const focus = (kind: string) => ({
+    ...hover(kind),
+    tabIndex: 0,
+    onFocus: () => setTip(kind),
+    onBlur: () => setTip(null),
+    "aria-describedby": tip === kind ? tipId : undefined,
+  });
   return (
     <li aria-label={name}>
       <p>
@@ -250,22 +281,25 @@ export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number
           <b>{size(disk.freeBytes)}</b> <span>{t.overview.free(size(disk.totalBytes))}</span>
         </span>
       </p>
-      <div className="bar-wrap">
+      <div className="bar-wrap" ref={wrap}>
         <div className={tip ? "bar hovering" : "bar"} aria-hidden="true">
           {parts.map((p) => (
             <i
               key={p.kind}
               data-testid={`segment-${p.kind}`}
               data-kind={p.kind === "free" ? undefined : p.kind}
-              className={[p.kind === "free" ? "free" : "", tip?.kind === p.kind ? "on" : ""].join(" ").trim() || undefined}
+              className={[p.kind === "free" ? "free" : "", tip === p.kind ? "on" : ""].join(" ").trim() || undefined}
               style={{ flexGrow: p.bytes }}
-              ref={(el) => void (el && segments.set(p.kind, el))}
+              ref={(el) => {
+                if (el) segments.current.set(p.kind, el);
+                else segments.current.delete(p.kind);
+              }}
               {...hover(p.kind)}
             />
           ))}
         </div>
-        {tip && current && (
-          <div className="disk-tip" role="tooltip" style={{ left: tip.x }}>
+        {current && (
+          <div className="disk-tip" role="tooltip" id={tipId} ref={bubble} style={{ left: x }}>
             <b>
               <i data-kind={current.kind === "free" ? undefined : current.kind} className={current.kind === "free" ? "free" : undefined} />
               {current.label}
@@ -279,13 +313,13 @@ export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number
       {usage && (
         <dl>
           {measured.map((p) => (
-            <div key={p.kind} data-kind={p.kind} {...hover(p.kind)}>
+            <div key={p.kind} data-kind={p.kind} {...focus(p.kind)}>
               <dt>{t.usage[p.kind]}</dt>
               <dd>{size(p.bytes)}</dd>
             </div>
           ))}
           {usage.finished && rest > 0 && (
-            <div data-kind="unmeasured" {...hover("unmeasured")}>
+            <div data-kind="unmeasured" {...focus("unmeasured")}>
               <dt>{t.usage.unmeasured}</dt>
               <dd>{size(rest)}</dd>
             </div>

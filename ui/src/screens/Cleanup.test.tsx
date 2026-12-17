@@ -149,3 +149,16 @@ test("öğelerin yolu listede görünür", async () => {
   await scanned(mockApi(), [item({ id: "a" })]);
   expect(screen.getByText("C:\\x\\a")).toBeInTheDocument();
 });
+
+test("temizlikten taşıyınca bildirim çıkar ve oradan geri alınır", async () => {
+  const m = mockApi();
+  m.clean.mockResolvedValue({ op: 9, trashedBytes: GB, unlocated: 0, results: [result("a", { status: "trashed" })] });
+  m.restore.mockResolvedValue([{ record: 1, displayPath: "x", outcome: { kind: "restored" } }]);
+  const user = await scanned(m, [item({ id: "a" })]);
+  await user.click(move());
+  await user.click(within(dialog()).getByRole("button", { name: "Çöpe taşı" }));
+  const toast = await screen.findByRole("status", { name: "Bildirim" });
+  await user.click(within(toast).getByRole("button", { name: "Taşımayı geri al" }));
+  expect(m.restore).toHaveBeenCalledWith(9, "skip");
+  expect(await within(toast).findByText("Geri yüklendi")).toBeInTheDocument();
+});

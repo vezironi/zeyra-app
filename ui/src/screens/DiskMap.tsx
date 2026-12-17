@@ -128,7 +128,7 @@ export function DiskMap(props: { f: FilesState; d: DisksState; mount: string | n
         )}
         {moving.view}
         {error && <p role="alert">{error}</p>}
-        {index !== "ready" && <Reading />}
+        {index !== "ready" && <Reading progress={props.f.progress} />}
         {index === "ready" && view && view.entries.length === 0 && <p>{t.files.emptyFolder}</p>}
         {index === "ready" && view && view.entries.length > 0 && (
           <div className="treemap" aria-hidden="true">

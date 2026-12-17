@@ -1,5 +1,7 @@
 import { Activity, ChartPie, House, LayoutGrid, ShieldCheck, Copy, FileStack, HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
+import { shortcutOf } from "../useShortcuts";
+import type { Badges } from "../useStatus";
 import { Tile } from "./Tile";
 
 export type Screen = "home" | "overview" | "health" | "apps" | "privacy" | "cleanup" | "map" | "large" | "duplicates" | "history" | "settings";
@@ -30,13 +32,20 @@ const GROUPS: Group[] = [
   { name: null, items: [["history", History, "#f47d1d"], ["settings", Settings, "#8e8e93"]] },
 ];
 
-export function Sidebar(props: { current: Screen; found: string | null; onGo: (s: Screen) => void }) {
+/** Kenar çubuğundaki sırayla bütün ekranlar. */
+export const SCREENS: Screen[] = GROUPS.flatMap((g) => g.items.map(([s]) => s));
+
+export function Sidebar(props: { current: Screen; found: string | null; badges?: Badges; onGo: (s: Screen) => void }) {
   const { t } = useI18n();
   const button = ([s, icon, color]: Item) => (
-    <button key={s} aria-current={s === props.current ? "page" : undefined} onClick={() => props.onGo(s)}>
+    <button key={s} title={shortcutOf(s)} aria-current={s === props.current ? "page" : undefined} onClick={() => props.onGo(s)}>
       <Tile icon={icon} color={color} />
       <span>{t.nav[s]}</span>
       {s === "cleanup" && props.found && <small>{props.found}</small>}
+      {s === "apps" && !!props.badges?.apps && <small className="count">{props.badges.apps}</small>}
+      {s === "privacy" && props.badges?.privacy && (
+        <i className="badge-dot" data-level={props.badges.privacy} role="img" aria-label={t.nav.badge[props.badges.privacy]} />
+      )}
     </button>
   );
   return (

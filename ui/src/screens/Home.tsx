@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { SkeletonRows } from "../components/Skeleton";
 import type { AppEntry } from "../bindings/AppEntry";
 import type { Health } from "../bindings/Health";
 import type { OperationView } from "../bindings/OperationView";
@@ -27,13 +28,14 @@ export function Home(props: {
   d: DisksState;
   onGo: (s: Screen) => void;
   onMap: (mount: string) => void;
+  /** Uygulama düzeyinde bir kez okunur. */
+  security: SecurityStatus | null;
   /** Diskte bundan az boş yer kalınca (yüzde) uyarılır. */
   lowSpacePercent?: number;
 }) {
   const { t, size, date } = useI18n();
-  const { c, care, d } = props;
+  const { c, care, d, security } = props;
   const [health, setHealth] = useState<Health | null>(null);
-  const [security, setSecurity] = useState<SecurityStatus | null>(null);
   const [startup, setStartup] = useState<StartupItem[] | null>(null);
   const [apps, setApps] = useState<AppEntry[] | null>(null);
   const [last, setLast] = useState<OperationView | null>(null);
@@ -41,7 +43,6 @@ export function Home(props: {
 
   useEffect(() => {
     api.health().then(setHealth, () => {});
-    api.security().then(setSecurity, () => setSecurity({ items: [], readable: false, canOpen: false }));
     api.startupItems().then(setStartup, () => setStartup([]));
     api.apps().then(setApps, () => setApps([]));
   }, []);
@@ -50,6 +51,8 @@ export function Home(props: {
   }, [undo]);
 
   const s = care.summary;
+  // Açılışta tarama kapalıysa ve henüz hiçbir şey taranmadıysa.
+  const notScanned = !s && c.phase.at === "idle" && care.step === "idle";
   const busiest = (health?.programs ?? []).slice(0, 5);
   const biggest = [...(apps ?? [])].filter((a) => a.bytes !== null).sort((a, b) => b.bytes! - a.bytes!).slice(0, 5);
   const programIcons = useIcons("process", busiest.map((p) => p.name));
@@ -104,6 +107,24 @@ export function Home(props: {
           />
         </div>
 
+        {notScanned && (
+          <section className="box lead empty-scan" aria-labelledby="not-scanned">
+            <div>
+              <h2 id="not-scanned">{t.overview.notScanned}</h2>
+              <p>{t.cleanup.idleText}</p>
+            </div>
+            <button
+              className="primary"
+              onClick={() => {
+                care.start();
+                props.onGo("overview");
+              }}
+            >
+              {t.home.scanNow}
+            </button>
+          </section>
+        )}
+
         {alerts.length > 0 && (
           <ul className="alerts" aria-label={t.home.alerts}>
             {alerts.map((a) => (
@@ -133,6 +154,7 @@ export function Home(props: {
           )}
 
           <Card title={t.health.busiest} link={t.nav.health} onGo={() => props.onGo("health")}>
+            {!health && <SkeletonRows label={t.health.loadingPrograms} rows={5} icon={24} action={null} />}
             {busiest.map((p) => (
               <div key={p.name} className="row">
                 <AppIcon src={programIcons[p.name]} name={p.name} size={24} />
@@ -146,6 +168,7 @@ export function Home(props: {
           </Card>
 
           <Card title={t.nav.apps} link={apps ? t.home.appCount(apps.length) : t.nav.apps} onGo={() => props.onGo("apps")}>
+            {!apps && <SkeletonRows label={t.apps.loading} rows={5} icon={24} action={null} />}
             {biggest.map((a) => (
               <div key={a.id} className="row">
                 <AppIcon src={appIcons[a.id]} name={a.name} size={24} />
@@ -169,7 +192,10 @@ export function Home(props: {
                 <em>{size(g.bytes)}</em>
               </div>
             ))}
-            {c.phase.at !== "scanning" && c.groups.length === 0 && <p className="note">{t.cleanup.nothing}</p>}
+            {c.phase.at === "idle" && <p className="note">{t.overview.notScanned}</p>}
+            {c.phase.at !== "scanning" && c.phase.at !== "idle" && c.groups.length === 0 && (
+              <p className="note">{t.cleanup.nothing}</p>
+            )}
           </Card>
 
           <Card title={t.home.files} link={t.nav.large} onGo={() => props.onGo("large")}>

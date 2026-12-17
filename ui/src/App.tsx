@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { Category } from "./bindings/Category";
 import type { Settings as Values } from "./bindings/Settings";
-import { Sidebar, type Screen } from "./components/Sidebar";
+import { SCREENS, Sidebar, type Screen } from "./components/Sidebar";
 import { formatBytes } from "./format";
 import { en } from "./i18n/en";
 import { tr } from "./i18n/tr";
 import { Titlebar } from "./components/Titlebar";
+import { ToastContext, useToastHost } from "./components/Toast";
 import { LangContext, resolveLang, toCoreError } from "./i18n";
 import { Apps } from "./screens/Apps";
 import { Cleanup } from "./screens/Cleanup";
@@ -21,15 +22,36 @@ import { Privacy } from "./screens/Privacy";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { useCare } from "./useCare";
-import { totalBytes, useCleanup } from "./useCleanup";
+import { totalBytes, useCleanup, type CleanupState } from "./useCleanup";
 import { useDisks } from "./useDisks";
 import { useFiles } from "./useFiles";
+import { useShortcuts } from "./useShortcuts";
+import { useStatus } from "./useStatus";
+
+const SCREEN_KEY = "zeyra.screen";
+
+/** Son açık ekran; yoksa ya da artık yoksa Ana Sayfa. */
+function remembered(): Screen {
+  try {
+    const s = localStorage.getItem(SCREEN_KEY);
+    return SCREENS.find((x) => x === s) ?? "home";
+  } catch {
+    return "home";
+  }
+}
 
 export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
   // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
   const [reset, setReset] = useState({ settings: false, history: false });
-  const [screen, setScreen] = useState<Screen>("home");
+  const [screen, setScreen] = useState<Screen>(remembered);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCREEN_KEY, screen);
+    } catch {
+      // Depolama kapalıysa yalnızca hatırlanmaz.
+    }
+  }, [screen]);
   const [mount, setMount] = useState<string | null>(null);
   const [active, setActive] = useState<Category | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,13 +75,27 @@ export function App() {
   }, [lang, theme]);
 
   const d = useDisks(settings?.onboarded ?? false);
-  const f = useFiles(settings?.onboarded ?? false);
-  const c = useCleanup(settings?.onboarded ?? false, t, lang, settings?.scanOnStart ?? true);
+  const f = useFiles(settings?.onboarded ?? false, d);
+  const host = useToastHost(() => setScreen("history"));
+  // Bildirimden geri alınınca Temizlik'in sonuç düğmeleri en güncel durumla yenilenir.
+  const latest = useRef<CleanupState | null>(null);
+  const c = useCleanup(settings?.onboarded ?? false, t, lang, settings?.scanOnStart ?? true, (r) =>
+    host.toast.moved(r, () => latest.current?.refreshUndo()),
+  );
+  latest.current = c;
   const care = useCare(c, f, d);
+  const status = useStatus(settings?.onboarded ?? false);
+  useShortcuts(setScreen, settings?.onboarded ?? false);
+  // Bakım kalıntıları da arar; özetteki sayı rozeti günceller.
+  const careLeft = care.summary?.leftovers?.count;
+  const { onLeftovers } = status;
+  useEffect(() => {
+    if (careLeft !== undefined) onLeftovers(careLeft);
+  }, [careLeft, onLeftovers]);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
 
-  async function change(next: Values) {
+  async function change(next: Values): Promise<boolean> {
     const old = settings;
     setSettings(next);
     setError(null);
@@ -67,9 +103,11 @@ export function App() {
       await api.saveSettings(next);
       // Eşik çekirdekte okunur; özetteki büyük dosya sayısı yeni eşikle yeniden istenir.
       if (next.largeThresholdMb !== old?.largeThresholdMb) care.refresh();
+      return true;
     } catch (e) {
       setSettings(old);
       setError(t.error(toCoreError(e)));
+      return false;
     }
   }
 
@@ -114,58 +152,63 @@ export function App() {
         <Sidebar
           current={screen}
           found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(totalBytes(c.items), lang) : null}
+          badges={status.badges}
           onGo={setScreen}
         />
         <main>
           {notices}
-          <div className="screen" key={screen}>
-            {screen === "overview" && (
-              <Overview
-                c={c}
-                d={d}
-                care={care}
-                onDuplicates={() => setScreen("duplicates")}
-                onLarge={() => setScreen("large")}
-                onApps={() => setScreen("apps")}
-                onOpen={(category) => {
-                  setActive(category ?? null);
-                  setScreen("cleanup");
-                }}
-                onHistory={() => setScreen("history")}
-                onMap={(m) => {
-                  setMount(m);
-                  setScreen("map");
-                }}
-              />
-            )}
-            {screen === "cleanup" && (
-              <Cleanup
-                c={c}
-                hasScanFolders={settings.scanFolders.length > 0}
-                active={active}
-                onActive={setActive}
-              />
-            )}
-            {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
-            {screen === "large" && <LargeFiles f={f} threshold={settings.largeThresholdMb} />}
-            {screen === "duplicates" && <Duplicates f={f} />}
-            {screen === "home" && <Home
-                c={c}
-                care={care}
-                d={d}
-                onGo={setScreen}
-                lowSpacePercent={settings.lowSpacePercent}
-                onMap={(m) => {
-                  setMount(m);
-                  setScreen("map");
-                }}
-              />}
-            {screen === "health" && <Health />}
-            {screen === "apps" && <Apps />}
-            {screen === "privacy" && <Privacy />}
-            {screen === "history" && <History />}
-            {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
-          </div>
+          <ToastContext value={host.toast}>
+            <div className="screen" key={screen}>
+              {screen === "overview" && (
+                <Overview
+                  c={c}
+                  d={d}
+                  care={care}
+                  onDuplicates={() => setScreen("duplicates")}
+                  onLarge={() => setScreen("large")}
+                  onApps={() => setScreen("apps")}
+                  onOpen={(category) => {
+                    setActive(category ?? null);
+                    setScreen("cleanup");
+                  }}
+                  onHistory={() => setScreen("history")}
+                  onMap={(m) => {
+                    setMount(m);
+                    setScreen("map");
+                  }}
+                />
+              )}
+              {screen === "cleanup" && (
+                <Cleanup
+                  c={c}
+                  hasScanFolders={settings.scanFolders.length > 0}
+                  active={active}
+                  onActive={setActive}
+                />
+              )}
+              {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
+              {screen === "large" && <LargeFiles f={f} d={d} threshold={settings.largeThresholdMb} />}
+              {screen === "duplicates" && <Duplicates f={f} d={d} />}
+              {screen === "home" && <Home
+                  c={c}
+                  care={care}
+                  d={d}
+                  security={status.security}
+                  onGo={setScreen}
+                  lowSpacePercent={settings.lowSpacePercent}
+                  onMap={(m) => {
+                    setMount(m);
+                    setScreen("map");
+                  }}
+                />}
+              {screen === "health" && <Health />}
+              {screen === "apps" && <Apps onLeftovers={status.onLeftovers} />}
+              {screen === "privacy" && <Privacy onSecurity={status.onSecurity} />}
+              {screen === "history" && <History />}
+              {screen === "settings" && <Settings value={settings} onSave={change} />}
+            </div>
+            {host.view}
+          </ToastContext>
         </main>
       </div>
     </LangContext>

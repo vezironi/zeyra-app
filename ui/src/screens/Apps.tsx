@@ -6,6 +6,7 @@ import type { RemovalPlan } from "../bindings/RemovalPlan";
 import { Dialog } from "../components/ConfirmDialog";
 import { SelectionBar } from "../components/FileRow";
 import { useMoving } from "../components/Moving";
+import { SkeletonRows } from "../components/Skeleton";
 import { AppIcon } from "../components/AppIcon";
 import { CategoryTile } from "../components/Tile";
 import { toCoreError, useI18n } from "../i18n";
@@ -27,7 +28,7 @@ type Flow =
 const LINUX: AppEntry["kind"][] = ["apt", "dnf", "flatpak", "snap"];
 
 /** Kurulu uygulamalar; kaldırma uygulamanın kendi kaldırıcısıyla yapılır ve geri alınamaz. */
-export function Apps() {
+export function Apps(props: { onLeftovers?: (count: number) => void } = {}) {
   const { t, size } = useI18n();
   const [apps, setApps] = useState<AppEntry[] | null>(null);
   const [query, setQuery] = useState("");
@@ -37,11 +38,23 @@ export function Apps() {
   const [left, setLeft] = useState<Leftovers | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const report = useRef(props.onLeftovers);
+  report.current = props.onLeftovers;
+  /** Her bekleyişte artar; bırakılan bekleyişin geç gelen yanıtı yenisini başlatmasın. */
+  const waiting = useRef(0);
+  const started = useRef(0);
+  const [now, setNow] = useState(0);
 
   const loadApps = useCallback(() => api.apps().then(setApps, () => setApps([])), []);
   const loadLeft = useCallback(() => {
     setSelected(new Set());
-    return api.leftovers().then(setLeft, () => setLeft(null));
+    return api.leftovers().then(
+      (l) => {
+        setLeft(l);
+        report.current?.(l.items.length);
+      },
+      () => setLeft(null),
+    );
   }, []);
   useEffect(() => {
     void loadApps();
@@ -51,9 +64,10 @@ export function Apps() {
   const moving = useMoving(() => void loadLeft());
 
   const check = useCallback(
-    async (app: AppEntry, tries: number) => {
+    async (app: AppEntry, tries: number, token = waiting.current) => {
       setFlow({ at: "checking", app });
       const still = await api.stillInstalled(app.id).catch(() => true);
+      if (token !== waiting.current) return;
       if (!still) {
         setFlow({ at: "gone", app });
         void loadApps();
@@ -61,7 +75,7 @@ export function Apps() {
       } else if (tries + 1 >= TRIES) {
         setFlow({ at: "still", app });
       } else {
-        timer.current = setTimeout(() => void check(app, tries + 1), EVERY_MS);
+        timer.current = setTimeout(() => void check(app, tries + 1, token), EVERY_MS);
       }
     },
     [loadApps, loadLeft],
@@ -77,10 +91,15 @@ export function Apps() {
   }
 
   async function remove(app: AppEntry) {
+    started.current = Date.now();
+    setNow(started.current);
     setFlow({ at: "running", app });
+    const token = waiting.current;
     try {
       await api.uninstall(app.id);
-      void check(app, 0);
+      // Kaldırıcı açıkken bekleme bırakıldıysa denetim başlamaz.
+      if (token !== waiting.current) return;
+      void check(app, 0, token);
     } catch (e) {
       setFlow({ at: "idle" });
       setError(t.error(toCoreError(e)));
@@ -93,6 +112,18 @@ export function Apps() {
     .filter((a) => !q || a.name.toLowerCase().includes(q) || a.publisher.toLowerCase().includes(q))
     .sort((a, b) => (by === "name" ? a.name.localeCompare(b.name) : (b.bytes ?? -1) - (a.bytes ?? -1)));
   const busy = flow.at === "running" || flow.at === "checking";
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
+  const elapsed = Math.max(0, Math.floor((now - started.current) / 1000));
+
+  function stopWaiting(app: AppEntry) {
+    waiting.current += 1;
+    clearTimeout(timer.current);
+    setFlow({ at: "still", app });
+  }
   const icons = useIcons("app", shown.map((a) => a.id));
   const chosen = left?.items.filter((i) => selected.has(i.id)) ?? [];
 
@@ -116,6 +147,16 @@ export function Apps() {
               </h2>
               <p>{flow.at === "still" ? t.apps.stillText : flow.at === "gone" ? t.apps.goneText : t.apps.runningText}</p>
             </div>
+            {busy && (
+              <span className="lead-buttons">
+                <span className="elapsed" aria-label={t.apps.elapsed}>
+                  {`${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`}
+                </span>
+                <button className="plain" onClick={() => stopWaiting(flow.app)}>
+                  {t.apps.stopWaiting}
+                </button>
+              </span>
+            )}
             {flow.at === "still" && (
               <button className="plain" onClick={() => void check(flow.app, TRIES - 1)}>
                 {t.apps.recheck}
@@ -175,7 +216,8 @@ export function Apps() {
         </div>
 
         {apps?.length === 0 && <p>{t.apps.none}</p>}
-        <ul className="box flat" aria-label={t.apps.list}>
+        {apps === null && !error && <SkeletonRows className="box flat" label={t.apps.loading} />}
+        <ul className="box flat" aria-label={t.apps.list} hidden={apps === null}>
           {shown.map((a) => (
             <li key={a.id} className="row">
               <AppIcon src={icons[a.id]} name={a.name} />

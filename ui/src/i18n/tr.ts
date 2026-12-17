@@ -15,7 +15,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", groups: { general: "Genel", cleanup: "Temizlik", computer: "Bilgisayar" }, home: "Ana Sayfa", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { badge: { warning: "uyarı var", problem: "sorun var" }, label: "Ana menü", groups: { general: "Genel", cleanup: "Temizlik", computer: "Bilgisayar" }, home: "Ana Sayfa", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -31,6 +31,8 @@ export const tr = {
     openMap: (disk: string) => `${disk} haritasını aç`,
   },
   health: {
+    loadingPrograms: "Programlar yükleniyor",
+    loadingStartup: "Başlangıç öğeleri yükleniyor",
     memory: "Bellek",
     cpu: "İşlemci",
     of: (used: string, total: string) => `${used} / ${total}`,
@@ -52,6 +54,7 @@ export const tr = {
     } satisfies Record<StartupSource, string>,
   },
   home: {
+    scanNow: "Şimdi tara",
     freeable: "Yer açılabilir",
     safePart: (size: string) => `${size} güvenli`,
     memoryOf: (total: string, pct: number) => `${total}'ın %${pct}'i`,
@@ -73,6 +76,7 @@ export const tr = {
     cpuUse: (v: string) => `İşlemci ${v}`,
   },
   privacy: {
+    loadingSecurity: "Güvenlik durumu okunuyor",
     security: "Güvenlik",
     unreadable: "Güvenlik durumu okunamadı.",
     openSecurity: "Windows Güvenlik'i aç",
@@ -91,8 +95,11 @@ export const tr = {
     signOut: "Bütün sitelerden çıkış yapılır.",
   },
   apps: {
+    elapsed: "Geçen süre",
+    stopWaiting: "Beklemeyi bırak",
     list: "Kurulu uygulamalar",
     none: "Kurulu uygulama bulunamadı.",
+    loading: "Uygulamalar yükleniyor",
     search: "Ara",
     sortBy: "Sıralama",
     byName: "Ad",
@@ -159,6 +166,12 @@ export const tr = {
     systemPackageCache: { name: "Sistem paket önbelleği", what: "Kurulmuş paketlerin indirme dosyaları. Parolanı ister ve çöpe uğramadan silinir." },
   },
   files: {
+    allDisks: "Tüm diskler",
+    otherDisk: "Diğer",
+    diskSection: (disk: string, n: number, size: string) => `${disk} · ${n} dosya · ${size}`,
+    onDisk: (n: number, disk: string) => `${n} dosya ${disk} diskinde.`,
+    readLabel: "Okunan",
+    readProgress: (files: string, size: string) => `${files} dosya · ${size} okundu`,
     reading: "Diskler okunuyor",
     readingText: "Yarım dakika kadar sürebilir. Bu sırada başka ekranlara geçebilirsin.",
     largeText: "Çok yer kaplayan dosyalar. Sistem ve kurulu program klasörleri listelenmez.",
@@ -237,6 +250,14 @@ export const tr = {
     unlocated: (n: number) =>
       `${n} öğe taşındı ama çöpte henüz bulunamadı. Geri alırken yeniden aranacak.`,
   },
+  toast: {
+    label: "Bildirim",
+    moved: "Çöpe taşındı",
+    undo: "Taşımayı geri al",
+    undone: "Geri yüklendi",
+    partial: "Bir kısmı geri yüklenemedi",
+    history: "Geçmiş'te gör",
+  },
   op: {
     undo: "Geri al",
     purge: "Zeyra'nın taşıdıklarını kalıcı sil",
@@ -258,6 +279,7 @@ export const tr = {
     asCopy: "Kopya olarak geri al",
   },
   history: {
+    loading: "Geçmiş yükleniyor",
     empty: "Henüz bir şey taşımadın",
     emptyText: "Taşıdığın öğeler burada listelenir. Çöpte durdukları sürece geri alabilirsin.",
     moved: (n: number, size: string) => `${n} öğe, ${size}`,
@@ -275,6 +297,7 @@ export const tr = {
     } satisfies Record<RecordState, string>,
   },
   settings: {
+    saved: "Kaydedildi",
     scanning: "Tarama",
     scanOnStart: "Açılışta tara",
     scanOnStartText: "Zeyra açılınca önbellekleri kendiliğinden tarar. Tarama hiçbir şeyi değiştirmez.",

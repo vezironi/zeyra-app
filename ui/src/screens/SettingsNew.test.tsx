@@ -80,3 +80,30 @@ test("büyük dosya eşiği değişince bakım özeti yeniden istenir", async ()
   await user.click(screen.getByRole("option", { name: "500 MB" }));
   await waitFor(() => expect(m.careSummary.mock.calls.length).toBeGreaterThan(before));
 });
+
+test("kaydedilen ayardan sonra kısa bir onay görünür", async () => {
+  mockApi();
+  const user = await openHome();
+  await goSettings(user);
+  await user.click(screen.getByRole("switch", { name: "Açılışta tara" }));
+  expect(await screen.findByRole("status", { name: "Kaydedildi" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Kaydedildi" })).toBeNull(), { timeout: 2500 });
+});
+
+test("bilgisayarla başlama hata verirse yazılır ve gerçek durum yeniden okunur", async () => {
+  const m = mockApi();
+  let fail!: (e: unknown) => void;
+  m.setSelfStartup.mockImplementation(() => new Promise((_, rej) => (fail = rej)));
+  const user = await openHome();
+  await goSettings(user);
+  const sw = await screen.findByRole("switch", { name: "Bilgisayar açılınca başlat" });
+  await user.click(sw);
+  expect(sw).toBeDisabled();
+  const reads = m.selfStartup.mock.calls.length;
+  fail({ kind: "io", detail: "erişim engellendi" });
+  const startup = screen.getByRole("region", { name: "Başlangıç" });
+  expect(await within(startup).findByRole("alert")).toHaveTextContent("erişim engellendi");
+  await waitFor(() => expect(m.selfStartup.mock.calls.length).toBe(reads + 1));
+  expect(sw).toHaveAttribute("aria-checked", "false");
+  expect(sw).not.toBeDisabled();
+});

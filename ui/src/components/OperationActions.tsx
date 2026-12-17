@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { api } from "../api";
 import type { CollisionChoice } from "../bindings/CollisionChoice";
 import type { RestoreOutcome } from "../bindings/RestoreOutcome";
 import { toCoreError, useI18n } from "../i18n";
 import { ConfirmDialog, Dialog } from "./ConfirmDialog";
+import { ToastContext } from "./Toast";
 
 /** Bir işlemi geri alma ve kalıcı silme. Sonuç ekranı ve Geçmiş paylaşır. */
 export function OperationActions(props: { op: number; canUndo: boolean; onChanged: () => void }) {
@@ -12,6 +13,7 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const toast = useContext(ToastContext);
 
   async function run(f: () => Promise<string[]>) {
     setAsk(null);
@@ -23,6 +25,8 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
       setError(t.error(toCoreError(e)));
     } finally {
       setBusy(false);
+      // Aynı işlemin bildirimindeki Geri al artık yanlış olur.
+      toast.dismiss(props.op);
       props.onChanged();
     }
   }

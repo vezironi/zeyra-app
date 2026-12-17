@@ -147,3 +147,51 @@ test("çok uygulama için simgeler tek istekle alınır", async () => {
   expect(m.icons.mock.calls.flatMap((c) => c[1])).toHaveLength(40);
   expect(m.icons.mock.calls.length).toBeLessThanOrEqual(2);
 });
+
+test("liste gelene kadar iskelet satırlar gösterilir", async () => {
+  const m = mockApi();
+  let done: (l: AppEntry[]) => void = () => {};
+  m.apps.mockReturnValue(new Promise((r) => (done = r)));
+  const user = await open();
+  await user.click(nav(/^Uygulamalar/));
+  const sk = screen.getByRole("status", { name: "Uygulamalar yükleniyor" });
+  expect(sk).toHaveAttribute("aria-busy", "true");
+  expect(sk.querySelectorAll(".skeleton-row").length).toBeGreaterThan(3);
+  await act(async () => done(LIST));
+  expect(screen.queryByRole("status", { name: "Uygulamalar yükleniyor" })).toBeNull();
+  expect(rows()).toHaveLength(3);
+});
+
+test("beklerken geçen süre görünür ve bekleme bırakılabilir", async () => {
+  const m = mockApi();
+  await go(m);
+  m.stillInstalled.mockResolvedValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  const remove = within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" });
+  vi.useFakeTimers();
+  fireEvent.click(remove);
+  await act(async () => {
+    for (let n = 0; n < 42; n++) await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByText("0:42")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Beklemeyi bırak" }));
+  const calls = m.stillInstalled.mock.calls.length;
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  expect(m.stillInstalled.mock.calls.length).toBe(calls);
+  expect(screen.getByText("Deneme hâlâ kurulu görünüyor.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Yeniden kontrol et" })).toBeInTheDocument();
+  expect(screen.queryByText("0:52")).toBeNull();
+});
+
+test("kaldırıcı açıkken bekleme bırakılırsa kaldırıcı kapanınca denetim başlamaz", async () => {
+  const m = mockApi();
+  await go(m);
+  let closed!: () => void;
+  m.uninstall.mockImplementation(() => new Promise<void>((r) => (closed = r)));
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Beklemeyi bırak" }));
+  await act(async () => closed());
+  expect(m.stillInstalled).not.toHaveBeenCalled();
+  expect(screen.getByText("Deneme hâlâ kurulu görünüyor.")).toBeInTheDocument();
+});

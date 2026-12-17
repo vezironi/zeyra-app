@@ -1,34 +1,66 @@
 import { api } from "../api";
 import type { Settings as Values } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Select } from "../components/Select";
 import { Switch } from "../components/Switch";
-import { useI18n } from "../i18n";
+import { toCoreError, useI18n } from "../i18n";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
 const LARGE_MB = [50, 100, 500, 1024];
 const LOW_SPACE = [5, 10, 15, 20];
 const DEFINITION_DAYS = [3, 7, 14];
 
-export function Settings({ value, onChange }: { value: Values; onChange: (v: Values) => void }) {
+const SAVED_MS = 1500;
+
+/** `onSave` kaydedilince `true` döner. */
+export function Settings({ value, onSave }: { value: Values; onSave: (v: Values) => Promise<boolean> }) {
   const { t, size } = useI18n();
   const [selfStart, setSelfStart] = useState<boolean | null>(null);
+  const [selfBusy, setSelfBusy] = useState(false);
+  const [selfError, setSelfError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(0);
+  const hide = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const readSelf = () => api.selfStartup().then(setSelfStart, () => setSelfStart(null));
   useEffect(() => {
-    api.selfStartup().then(setSelfStart, () => setSelfStart(null));
+    void readSelf();
+    return () => clearTimeout(hide.current);
   }, []);
+
+  function showSaved() {
+    setSaved((n) => n + 1);
+    clearTimeout(hide.current);
+    hide.current = setTimeout(() => setSaved(0), SAVED_MS);
+  }
+  const onChange = (v: Values) =>
+    void onSave(v).then((ok) => {
+      if (ok) showSaved();
+    });
+
   async function toggleSelfStart(on: boolean) {
     setSelfStart(on);
+    setSelfBusy(true);
+    setSelfError(null);
     try {
       await api.setSelfStartup(on);
-    } catch {
-      setSelfStart(!on);
+      showSaved();
+    } catch (e) {
+      setSelfError(t.error(toCoreError(e)));
+      // Yazma yarım kalmış olabilir; anahtar sistemdeki gerçek durumu göstersin.
+      await readSelf();
+    } finally {
+      setSelfBusy(false);
     }
   }
   return (
     <div className="page">
       <header className="head">
         <h1>{t.nav.settings}</h1>
+        {saved > 0 && (
+          <span key={saved} className="saved" role="status" aria-label={t.settings.saved}>
+            {t.settings.saved}
+          </span>
+        )}
       </header>
       <div className="box form">
         <div>
@@ -116,10 +148,15 @@ export function Settings({ value, onChange }: { value: Values; onChange: (v: Val
             <Switch
               label={t.settings.startWithComputer}
               checked={selfStart ?? false}
-              disabled={selfStart === null}
+              disabled={selfStart === null || selfBusy}
               onChange={(on) => void toggleSelfStart(on)}
             />
           </div>
+          {selfError && (
+            <p role="alert" className="notice">
+              {selfError}
+            </p>
+          )}
         </div>
       </section>
       <Folders
