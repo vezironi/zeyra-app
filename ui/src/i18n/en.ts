@@ -82,6 +82,7 @@ export const en: Dict = {
   apps: {
     list: "Installed apps",
     none: "No installed apps were found.",
+    loading: "Loading apps",
     search: "Search",
     sortBy: "Sort by",
     byName: "Name",

@@ -339,3 +339,17 @@ dialog .notice { color: var(--amber); }
 
 @media (max-width: 1040px) { .window { grid-template-columns: 190px minmax(0, 1fr); } .panes { grid-template-columns: 310px minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { *:not(.spinner) { transition: none !important; animation: none !important; } }
+
+/* Uygulamalar yüklenirken: gerçek satırla aynı ölçüde, sakin bir parıltı. */
+.skeleton { overflow: hidden; }
+.skeleton .row:hover { background: none; }
+.skeleton-row { padding-top: 11px; padding-bottom: 11px; }
+.skeleton-row > span { gap: 7px; }
+.sk { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--line) 0%, var(--line) 35%, color-mix(in oklab, var(--line) 45%, var(--surface)) 50%, var(--line) 65%, var(--line) 100%) 0 0 / 300% 100%; animation: sk-shine 1.6s ease-in-out infinite; animation-delay: var(--d, 0ms); }
+.sk-small { height: 8px; opacity: 0.7; }
+.sk-icon { flex: none; width: 30px; height: 30px; border-radius: 7px; }
+.sk-size { flex: none; width: 44px; height: 9px; }
+.sk-button { flex: none; width: 64px; height: 26px; border-radius: 7px; opacity: 0.6; }
+@keyframes sk-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+

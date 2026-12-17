@@ -175,7 +175,8 @@ export function Apps() {
         </div>
 
         {apps?.length === 0 && <p>{t.apps.none}</p>}
-        <ul className="box flat" aria-label={t.apps.list}>
+        {apps === null && !error && <AppsSkeleton label={t.apps.loading} />}
+        <ul className="box flat" aria-label={t.apps.list} hidden={apps === null}>
           {shown.map((a) => (
             <li key={a.id} className="row">
               <AppIcon src={icons[a.id]} name={a.name} />
@@ -232,5 +233,28 @@ export function Apps() {
         </Dialog>
       )}
     </>
+  );
+}
+
+/** Ad ve bilgi çubuklarının genişlikleri; satırlar birbirinin kopyası gibi görünmesin. */
+const SKELETON = [
+  [46, 30], [32, 42], [58, 24], [38, 36], [50, 28], [28, 40], [44, 32], [36, 26],
+] as const;
+
+function AppsSkeleton({ label }: { label: string }) {
+  return (
+    <div className="box flat skeleton" role="status" aria-busy="true" aria-label={label}>
+      {SKELETON.map(([name, meta], i) => (
+        <div key={i} className="row skeleton-row" aria-hidden="true" style={{ "--d": `${i * 70}ms` } as React.CSSProperties}>
+          <i className="sk sk-icon" />
+          <span>
+            <i className="sk" style={{ width: `${name}%` }} />
+            <i className="sk sk-small" style={{ width: `${meta}%` }} />
+          </span>
+          <i className="sk sk-size" />
+          <i className="sk sk-button" />
+        </div>
+      ))}
+    </div>
   );
 }

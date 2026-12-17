@@ -93,6 +93,7 @@ export const tr = {
   apps: {
     list: "Kurulu uygulamalar",
     none: "Kurulu uygulama bulunamadı.",
+    loading: "Uygulamalar yükleniyor",
     search: "Ara",
     sortBy: "Sıralama",
     byName: "Ad",

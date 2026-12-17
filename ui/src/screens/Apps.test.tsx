@@ -147,3 +147,17 @@ test("çok uygulama için simgeler tek istekle alınır", async () => {
   expect(m.icons.mock.calls.flatMap((c) => c[1])).toHaveLength(40);
   expect(m.icons.mock.calls.length).toBeLessThanOrEqual(2);
 });
+
+test("liste gelene kadar iskelet satırlar gösterilir", async () => {
+  const m = mockApi();
+  let done: (l: AppEntry[]) => void = () => {};
+  m.apps.mockReturnValue(new Promise((r) => (done = r)));
+  const user = await open();
+  await user.click(nav(/^Uygulamalar/));
+  const sk = screen.getByRole("status", { name: "Uygulamalar yükleniyor" });
+  expect(sk).toHaveAttribute("aria-busy", "true");
+  expect(sk.querySelectorAll(".skeleton-row").length).toBeGreaterThan(3);
+  await act(async () => done(LIST));
+  expect(screen.queryByRole("status", { name: "Uygulamalar yükleniyor" })).toBeNull();
+  expect(rows()).toHaveLength(3);
+});
