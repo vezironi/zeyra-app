@@ -15,6 +15,7 @@ export const en: Dict = {
     noDisk: "Disk information could not be read.",
     canFree: (size) => `${size} can be freed`,
     measuring: "Measuring",
+    freeSpace: "Free space",
     lastMove: "Last move",
     openMap: (disk) => `Open the map of ${disk}`,
   },
