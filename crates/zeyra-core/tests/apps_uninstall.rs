@@ -56,6 +56,8 @@ fn record(id: &str, kind: AppKind, uninstall: Uninstall) -> AppRecord {
     }
 }
 
+// Kayıt defterindeki kaldırma komutları ve MSI yalnızca Windows'ta vardır; Linux'ta reddedilir.
+#[cfg(windows)]
 #[test]
 fn split_command_cases() {
     assert_eq!(split_command(r#""C:\A B\u.exe" /S"#), Some((PathBuf::from(r"C:\A B\u.exe"), "/S".into())));
@@ -68,6 +70,7 @@ fn split_command_cases() {
     assert_eq!(split_command(""), None);
 }
 
+#[cfg(windows)]
 #[test]
 fn msi_always_removes() {
     let tmp = tempfile::tempdir().unwrap();
@@ -200,11 +203,12 @@ fn relative_program_must_be_a_plain_system32_name() {
 }
 
 fn shared_app(dir: &Path) -> (Shared, App) {
-    let src = Shared(Arc::new(Mutex::new(Some(vec![record(
-        "hkcu:d",
-        AppKind::Desktop,
-        Uninstall::Command(r"C:\d\u.exe".into()),
-    )]))));
+    // Her platformun kendi kaldırma biçimi: Windows'ta kayıttaki komut, Linux'ta paket yöneticisi.
+    #[cfg(windows)]
+    let (kind, how) = (AppKind::Desktop, Uninstall::Command(r"C:\d\u.exe".into()));
+    #[cfg(not(windows))]
+    let (kind, how) = (AppKind::Apt, Uninstall::Package(vec!["d".into()]));
+    let src = Shared(Arc::new(Mutex::new(Some(vec![record("hkcu:d", kind, how)]))));
     let a = app(dir).with_apps(vec![Box::new(src.clone())]).with_launcher(Box::new(Spy::default()));
     a.apps();
     a.uninstall("hkcu:d").unwrap();

@@ -59,16 +59,16 @@ fn empty_before_anything_runs() {
 #[test]
 fn safe_and_review_are_split() {
     let (w, a, _d) = setup();
-    let safe = with(&w.file("a", "abc"), Safety::Safe);
-    let review = with(&w.file("b", "abcde"), Safety::Review);
-    let blocked =
-        ScanItem { blocked_by: Some("chrome".into()), ..with(&w.file("c", "abcdefg"), Safety::Safe) };
+    let (fa, fb, fc) = (w.file("a", "abc"), w.file("b", "abcde"), w.file("c", "abcdefg"));
+    let safe = with(&fa, Safety::Safe);
+    let review = with(&fb, Safety::Review);
+    let blocked = ScanItem { blocked_by: Some("chrome".into()), ..with(&fc, Safety::Safe) };
     let scan = a.finish_scan(&a.begin_scan(), vec![safe, review, blocked]).unwrap();
     let s = a.care_summary();
     assert_eq!(s.scan_id, Some(scan));
-    assert_eq!(s.safe, amount(1, 3));
-    assert_eq!(s.review, amount(2, 12));
-    assert_eq!(s.freeable_bytes, 15);
+    assert_eq!(s.safe, amount(1, on_disk(&fa)));
+    assert_eq!(s.review, amount(2, on_disk(&fb) + on_disk(&fc)));
+    assert_eq!(s.freeable_bytes, on_disk(&fa) + on_disk(&fb) + on_disk(&fc));
 }
 
 #[test]

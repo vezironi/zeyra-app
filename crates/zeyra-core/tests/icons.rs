@@ -11,6 +11,8 @@ fn file(p: &str, index: i32) -> IconSource {
     IconSource::File { path: PathBuf::from(p), index }
 }
 
+// DisplayIcon yalnızca Windows kayıt defterinde vardır; sürücü harfli yollar Linux'ta göreli sayılır.
+#[cfg(windows)]
 #[test]
 fn display_icon_forms() {
     assert_eq!(parse_display_icon(r#""C:\a b\x.exe",0"#), Some(file(r"C:\a b\x.exe", 0)));

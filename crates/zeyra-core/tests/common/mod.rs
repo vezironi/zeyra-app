@@ -54,6 +54,22 @@ impl World {
     }
 }
 
+/// Dosyanın çekirdeğin ölçtüğü boyutu: Linux'ta diskte kapladığı bloklar, Windows'ta uzunluğu
+/// (test dosyaları sıkıştırılmış ya da seyrek değildir).
+#[allow(dead_code)]
+pub fn on_disk(path: &Path) -> u64 {
+    let meta = std::fs::metadata(path).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.blocks() * 512
+    }
+    #[cfg(not(unix))]
+    {
+        meta.len()
+    }
+}
+
 pub fn item(path: &Path) -> ScanItem {
     ScanItem {
         id: format!("id:{}", path.display()),

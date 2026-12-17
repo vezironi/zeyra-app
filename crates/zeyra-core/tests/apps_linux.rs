@@ -148,6 +148,9 @@ fn lists_desktop_apps_by_package() {
     .unwrap();
     let mut f = Fake::default();
     f.out.insert("dpkg", format!("firefox: {}\n", dir.join("firefox.desktop").display()));
+    // Bilgisayarda snap ya da flatpak kurulu olabilir; ikisi de boş liste verir.
+    f.out.insert("snap", String::new());
+    f.out.insert("flatpak", String::new());
     let apps = LinuxApps { runner: Box::new(f), desktop_dirs: vec![dir] };
     let list = apps.list().unwrap();
     assert_eq!(list.len(), 1);

@@ -49,7 +49,8 @@ impl SelfStartup {
             None => std::fs::read_to_string(self.autostart.join(FILE)).is_ok_and(|text| {
                 let off = |k: &str, v: &str| {
                     text.lines().any(|l| {
-                        l.split_once('=').is_some_and(|(a, b)| a.trim() == k && b.trim().eq_ignore_ascii_case(v))
+                        l.split_once('=')
+                            .is_some_and(|(a, b)| a.trim() == k && b.trim().eq_ignore_ascii_case(v))
                     })
                 };
                 !off("Hidden", "true") && !off("X-GNOME-Autostart-enabled", "false")

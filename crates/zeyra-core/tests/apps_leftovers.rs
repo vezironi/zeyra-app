@@ -172,7 +172,8 @@ fn care_counts_leftovers() {
     a.leftovers();
     let s = a.care_summary();
     assert_eq!(s.leftovers.map(|l| l.count), Some(1));
-    assert_eq!(s.freeable_bytes, 2, "kalıntı toplama girer");
+    let left = w.appdata.join("Deneme Uygulaması/ayar.json");
+    assert_eq!(s.freeable_bytes, on_disk(&left), "kalıntı toplama girer");
 }
 
 #[test]
@@ -226,7 +227,8 @@ fn cleanup_item_inside_leftover_counted_once() {
     a.finish_scan(&a.begin_scan(), vec![item(&left.join("Cache"))]).unwrap();
     a.leftovers();
     let s = a.care_summary();
-    assert_eq!(s.review.bytes, 10);
-    assert_eq!(s.leftovers.map(|l| l.bytes), Some(12));
-    assert_eq!(s.freeable_bytes, 12, "Cache hem Temizlik'te hem kalıntının içinde; bir kez sayılır");
+    let (cache, own) = (on_disk(&left.join("Cache/c")), on_disk(&left.join("ayar.json")));
+    assert_eq!(s.review.bytes, cache);
+    assert_eq!(s.leftovers.map(|l| l.bytes), Some(cache + own));
+    assert_eq!(s.freeable_bytes, cache + own, "Cache hem Temizlik'te hem kalıntının içinde; bir kez sayılır");
 }

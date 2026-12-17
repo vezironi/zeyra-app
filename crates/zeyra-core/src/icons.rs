@@ -8,6 +8,7 @@ use ts_rs::TS;
 
 /// Bundan büyük resim dosyası okunmaz.
 const MAX_IMAGE: u64 = 512 * 1024;
+#[cfg(windows)]
 const SIZE: u32 = 32;
 
 /// Simgenin nereden okunacağı; arayüze gitmez.
