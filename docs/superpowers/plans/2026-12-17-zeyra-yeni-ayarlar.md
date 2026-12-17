@@ -32,32 +32,32 @@
 3. **Açılışta tarama kapalıyken:** Hiçbir tarama kendiliğinden başlamaz; "Tara" düğmesi çalışır.
 
 ### Task 1: Çekirdek
-- [ ] Testler:
+- [x] Testler:
   - `old_settings_file_gets_defaults`
   - `large_threshold_changes_care_count` (150 MB dosya: eşik 100'de sayılır, 500'de sayılmaz)
   - `definitions_threshold_from_settings` (`parse_windows(json, 3)` ile 5 gün → Warning)
   - `self_startup_roundtrip` (Windows, geçici kayıt anahtarında: aç → değer tırnaklı yol; kapat → yalnızca o değer gider, komşu değer kalır)
   - `linux_self_startup_file` (geçici klasör)
-- [ ] `Settings` alanları: `large_threshold_mb: u64`, `scan_on_start: bool`, `low_space_percent: u8`, `definitions_max_days: u32`, el yazımı `Default`.
-- [ ] `parse_windows(json, max_days)`.
-- [ ] `care_summary` eşiği ayardan alır.
-- [ ] `startup::self_entry` modülü: `SelfStartup { run_key: String (HKCU), autostart: PathBuf }`; `enabled(&self) -> bool`, `set(&self, on: bool, exe: &Path) -> Result<(), CoreError>`.
-- [ ] `App::self_startup() -> bool`, `App::set_self_startup(on) -> Result<(), CoreError>`.
-- [ ] Tauri komutları ve `api`.
-- [ ] Commit: `feat: settings for thresholds, scan on start and starting with the computer`
+- [x] `Settings` alanları: `large_threshold_mb: u64`, `scan_on_start: bool`, `low_space_percent: u8`, `definitions_max_days: u32`, el yazımı `Default`.
+- [x] `parse_windows(json, max_days)`.
+- [x] `care_summary` eşiği ayardan alır.
+- [x] `startup::self_entry` modülü: `SelfStartup { run_key: String (HKCU), autostart: PathBuf }`; `enabled(&self) -> bool`, `set(&self, on: bool, exe: &Path) -> Result<(), CoreError>`.
+- [x] `App::self_startup() -> bool`, `App::set_self_startup(on) -> Result<(), CoreError>`.
+- [x] Tauri komutları ve `api`.
+- [x] Commit: `feat: settings for thresholds, scan on start and starting with the computer`
 
 ### Task 2: Arayüz
-- [ ] Testler:
+- [x] Testler:
   - `settings_show_new_controls_and_save`
   - `no_scan_on_start_when_off` (açılışta `startScan` çağrılmaz; "Tara" çağırır)
   - `home_uses_low_space_setting` (%12 boş, eşik %15 → uyarı; %10 → uyarı yok)
   - `large_files_default_limit_from_settings`
   - `start_with_computer_toggle` (`setSelfStartup(true)`)
-- [ ] Ayarlar ekranına üç bölüm eklenir: Tarama, Uyarılar, Başlangıç. Mevcut özel `Select` ve `Switch` kullanılır.
-- [ ] Commit: `feat: new settings on the settings screen`
+- [x] Ayarlar ekranına üç bölüm eklenir: Tarama, Uyarılar, Başlangıç. Mevcut özel `Select` ve `Switch` kullanılır.
+- [x] Commit: `feat: new settings on the settings screen`
 
 ### Task 3: Doğrulama
-- [ ] Ekran görüntüsü.
-- [ ] Gerçek kayıtta aç ve kapat: Zeyra'nın kaydı eklenip kaldırılır, başka bir kayda dokunulmaz.
-- [ ] `cargo test --workspace` ve `pnpm --dir ui test`.
-- [ ] Commit.
+- [x] Ekran görüntüsü.
+- [x] Gerçek kayıtta aç ve kapat: Zeyra'nın kaydı eklenip kaldırılır, başka bir kayda dokunulmaz.
+- [x] `cargo test --workspace` ve `pnpm --dir ui test`.
+- [x] Commit.
