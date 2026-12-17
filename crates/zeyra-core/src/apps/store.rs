@@ -71,6 +71,7 @@ impl AppSource for StoreApps {
 }
 
 /// Paketi bu kullanıcı için kaldırır; bitene kadar bekler.
+#[allow(dead_code)] // Görev 4 kullanır.
 pub(crate) fn remove_store(full_name: &str) -> Result<(), CoreError> {
     let io = |e: windows::core::Error| CoreError::Io(e.message());
     let result = PackageManager::new()
