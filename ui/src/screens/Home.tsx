@@ -44,7 +44,7 @@ export function Home(props: { c: CleanupState; care: CareState; d: DisksState; o
 
   const s = care.summary;
   const busiest = (health?.programs ?? []).slice(0, 5);
-  const biggest = [...(apps ?? [])].filter((a) => a.bytes !== null).sort((a, b) => b.bytes! - a.bytes!).slice(0, 3);
+  const biggest = [...(apps ?? [])].filter((a) => a.bytes !== null).sort((a, b) => b.bytes! - a.bytes!).slice(0, 5);
   const programIcons = useIcons("process", busiest.map((p) => p.name));
   const appIcons = useIcons("app", biggest.map((a) => a.id));
 
@@ -111,8 +111,8 @@ export function Home(props: { c: CleanupState; care: CareState; d: DisksState; o
         )}
 
         <div className="cards">
-          <Card title={t.home.disks} link={t.nav.map} onGo={() => props.onGo("map")}>
-            <div className="mini">
+          <Card wide title={t.home.disks} link={t.nav.map} onGo={() => props.onGo("map")}>
+            <div className="mini disk-cols">
               {(d.disks ?? []).map((x) => (
                 <div key={x.mount}>
                   <p>
@@ -140,14 +140,28 @@ export function Home(props: { c: CleanupState; care: CareState; d: DisksState; o
                 <AppIcon src={programIcons[p.name]} name={p.name} size={24} />
                 <span>
                   <b>{p.name}</b>
+                  <small>{t.home.cpuUse(p.cpu === null ? "—" : t.health.percent(Math.round(p.cpu)))}</small>
                 </span>
                 <em>{size(p.memory)}</em>
               </div>
             ))}
           </Card>
 
+          <Card title={t.nav.apps} link={apps ? t.home.appCount(apps.length) : t.nav.apps} onGo={() => props.onGo("apps")}>
+            {biggest.map((a) => (
+              <div key={a.id} className="row">
+                <AppIcon src={appIcons[a.id]} name={a.name} size={24} />
+                <span>
+                  <h3 className="name">{a.name}</h3>
+                  <small>{a.publisher}</small>
+                </span>
+                <em>{size(a.bytes!)}</em>
+              </div>
+            ))}
+          </Card>
+
           <Card title={t.nav.cleanup} link={t.nav.overview} onGo={() => props.onGo("overview")}>
-            {c.groups.slice(0, 4).map((g) => (
+            {c.groups.slice(0, 3).map((g) => (
               <div key={g.category} className="row">
                 <CategoryTile category={g.category} size={24} />
                 <span>
@@ -185,37 +199,21 @@ export function Home(props: { c: CleanupState; care: CareState; d: DisksState; o
             </div>
           </Card>
 
-          <Card title={t.nav.apps} link={apps ? t.home.appCount(apps.length) : t.nav.apps} onGo={() => props.onGo("apps")}>
-            {biggest.map((a) => (
-              <div key={a.id} className="row">
-                <AppIcon src={appIcons[a.id]} name={a.name} size={24} />
-                <span>
-                  <h3 className="name">{a.name}</h3>
-                  <small>{a.publisher}</small>
-                </span>
-                <em>{size(a.bytes!)}</em>
-              </div>
-            ))}
-          </Card>
-
-          <Card title={t.overview.lastMove} link={t.nav.history} onGo={() => props.onGo("history")}>
+          <Card wide title={t.overview.lastMove} link={t.nav.history} onGo={() => props.onGo("history")}>
             {last ? (
-              <>
-                <div className="row">
-                  <span>
-                    <b>{date(last.startedAt)}</b>
-                    <small>{t.files.movedItems(movedRecords(last).length)}</small>
-                  </span>
-                  <em>{size(movedRecords(last).reduce((n, r) => n + r.bytes, 0))}</em>
-                </div>
-                <div className="undo">
-                  <OperationActions op={last.id} canUndo={canUndo(last.records)} onChanged={() => setUndo((n) => n + 1)} />
-                </div>
-              </>
+              <div className="row last-move">
+                <span>
+                  <b>{date(last.startedAt)}</b>
+                  <small>{t.files.movedItems(movedRecords(last).length)}</small>
+                </span>
+                <em>{size(movedRecords(last).reduce((n, r) => n + r.bytes, 0))}</em>
+                <OperationActions op={last.id} canUndo={canUndo(last.records)} onChanged={() => setUndo((n) => n + 1)} />
+              </div>
             ) : (
               <p className="note">{t.home.noMoves}</p>
             )}
           </Card>
+
         </div>
       </div>
     </div>
@@ -232,9 +230,9 @@ function Stat(props: { label: string; value: string; sub: string; tone?: "good" 
   );
 }
 
-function Card(props: { title: string; link: string; onGo: () => void; children: ReactNode }) {
+function Card(props: { title: string; link: string; onGo: () => void; wide?: boolean; children: ReactNode }) {
   return (
-    <section className="box card" aria-label={props.title}>
+    <section className={props.wide ? "box card wide" : "box card"} aria-label={props.title}>
       <div className="card-head">
         <h2>{props.title}</h2>
         <button className="link" onClick={props.onGo}>

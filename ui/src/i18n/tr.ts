@@ -69,6 +69,7 @@ export const tr = {
     largeLimit: "100 MB ve üstü",
     appCount: (n: number) => `${n} uygulama`,
     noMoves: "Henüz bir şey taşınmadı.",
+    cpuUse: (v: string) => `İşlemci ${v}`,
   },
   privacy: {
     security: "Güvenlik",

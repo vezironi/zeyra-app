@@ -58,6 +58,7 @@ export const en: Dict = {
     largeLimit: "100 MB and above",
     appCount: (n) => (n === 1 ? "1 app" : `${n} apps`),
     noMoves: "Nothing has been moved yet.",
+    cpuUse: (v) => `Processor ${v}`,
   },
   privacy: {
     security: "Security",

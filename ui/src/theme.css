@@ -111,7 +111,14 @@ nav.trail button:last-child { margin-top: 0; }
 .alert { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; color: var(--amber); background: color-mix(in oklab, var(--amber) 10%, var(--surface)); border: 1px solid color-mix(in oklab, var(--amber) 25%, transparent); }
 .alert span { flex: 1; }
 .alert .link { color: inherit; font-weight: 600; }
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.card { display: flex; flex-direction: column; }
+.card.wide { grid-column: 1 / -1; }
+.card .row b, .card .row h3.name, .card .row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .mini.disk-cols { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 24px; padding-bottom: 14px; }
+.card .row.last-move { padding: 4px 14px 14px; }
+.card .row.last-move .actions { display: flex; gap: 8px; }
+.card .row.last-move .actions .buttons { margin: 0; }
 .card-head { display: flex; justify-content: space-between; align-items: center; padding: 13px 14px 9px; }
 .card-head h2 { font-size: 15px; letter-spacing: -0.01em; }
 .card-head .link { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; }
@@ -122,8 +129,7 @@ nav.trail button:last-child { margin-top: 0; }
 .card .mini p { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 5px; }
 .card .mini .bar { height: 8px; border-radius: 4px; }
 .card .note { font-size: 12.5px; color: var(--fg-3); padding: 0 14px 12px; }
-.card .undo { padding: 4px 14px 14px; }
-@media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cards { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cards { grid-template-columns: minmax(0, 1fr); } .card.wide { grid-column: auto; } }
 .appicon { flex: none; border-radius: 7px; object-fit: contain; }
 .row > span.appicon, .appicon.letter { flex: none; }
 .appicon.letter { display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700; }

@@ -18,7 +18,7 @@ Kullanıcı yeni bir ana sayfa istedi: bütün sayfaların önemli bilgilerinden
   - Güvenlikte uyarı veya sorun.
   - Bir diskte %10'dan az boş yer.
   - Kaldırılan uygulamaların kalıntıları.
-- **Kartlar:** İki sütun; her kartın başlığındaki bağlantı ilgili sayfaya götürür.
+- **Kartlar:** Her kartın başlığındaki bağlantı ilgili sayfaya götürür. Kullanıcı 2026-12-17de düzeni dengesiz buldu [K]: Diskler ve Son taşıma tam genişlikte; yan yana kartlar (Çok kaynak kullananlar | Uygulamalar: 5'er satır, Temizlik | Dosyalar: 3'er satır) eşit yükseklikte ve aynı satır yapısında; uzun adlar tek satırda kısaltılır.
   - **Diskler:** Tür çubuklarıyla.
   - **Çok kaynak kullananlar:** İlk 5 program, simgeleriyle.
   - **Temizlik:** Kategoriler ve boyutları.
