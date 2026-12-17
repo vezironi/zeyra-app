@@ -16,6 +16,7 @@ import { Health } from "./screens/Health";
 import { History } from "./screens/History";
 import { LargeFiles } from "./screens/LargeFiles";
 import { Overview } from "./screens/Overview";
+import { Privacy } from "./screens/Privacy";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
 import { useCare } from "./useCare";
@@ -147,6 +148,7 @@ export function App() {
             {screen === "duplicates" && <Duplicates f={f} />}
             {screen === "health" && <Health />}
             {screen === "apps" && <Apps />}
+            {screen === "privacy" && <Privacy />}
             {screen === "history" && <History />}
             {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
           </div>

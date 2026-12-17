@@ -1,13 +1,14 @@
-import { Activity, ChartPie, LayoutGrid, Copy, FileStack, HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
+import { Activity, ChartPie, LayoutGrid, ShieldCheck, Copy, FileStack, HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
 import { Tile } from "./Tile";
 
-export type Screen = "overview" | "health" | "apps" | "cleanup" | "map" | "large" | "duplicates" | "history" | "settings";
+export type Screen = "overview" | "health" | "apps" | "privacy" | "cleanup" | "map" | "large" | "duplicates" | "history" | "settings";
 
 const ITEMS: [Screen, LucideIcon, string][] = [
   ["overview", HardDrive, "#697281"],
   ["health", Activity, "#e0457b"],
   ["apps", LayoutGrid, "#4a8df0"],
+  ["privacy", ShieldCheck, "#3fa35b"],
   ["cleanup", Sparkles, "#2f6fe0"],
   ["map", ChartPie, "#9b55d6"],
   ["large", FileStack, "#2e9bc6"],

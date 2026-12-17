@@ -4,7 +4,7 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", overview: "Smart Care", health: "Computer Health", apps: "Apps", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", overview: "Smart Care", health: "Computer Health", apps: "Apps", privacy: "Protection & Privacy", cleanup: "Cleanup", map: "Disk Map", large: "Large Files", duplicates: "Duplicates", history: "History", settings: "Settings" },
   cancel: "Cancel",
   window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
   overview: {
@@ -38,6 +38,24 @@ export const en: Dict = {
       commonFolder: "All users",
       systemAutostart: "All users",
     },
+  },
+  privacy: {
+    security: "Security",
+    unreadable: "The security status could not be read.",
+    openSecurity: "Open Windows Security",
+    on: "On",
+    off: "Off",
+    inactive: "Not active",
+    outdated: "On, out of date",
+    realTime: "Virus protection",
+    definitions: "Virus definitions",
+    daysAgo: (n) => (n === 0 ? "Updated today" : n === 1 ? "1 day ago" : `${n} days ago`),
+    firewall: (profile) => (profile ? `Firewall (${profile})` : "Firewall"),
+    profile: { Domain: "Domain", Private: "Private", Public: "Public" },
+    traces: "Browser traces",
+    tracesText: "History and cookies. Passwords, bookmarks and autofill are kept.",
+    none: "No browser history or cookies were found.",
+    signOut: "You will be signed out of every site.",
   },
   apps: {
     list: "Installed apps",

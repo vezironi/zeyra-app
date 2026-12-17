@@ -93,6 +93,10 @@ nav.trail button:last-child { margin-top: 0; }
 .meters .bar i[data-kind="used"] { background: var(--brand); }
 .box ul { margin: 0; padding: 0; }
 .flat .row + .row::before { left: 14px; }
+.row .dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--green); vertical-align: middle; }
+.row[data-level="warning"] .dot { background: var(--amber); }
+.row[data-level="problem"] .dot { background: var(--red); }
+.row[data-level="problem"] em { color: var(--red); }
 .row h3.name { font-size: inherit; font-weight: 600; margin: 0; }
 .search { flex: 1; min-width: 160px; height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
 .search:focus-visible { outline: 2px solid var(--brand); outline-offset: -1px; }

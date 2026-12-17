@@ -15,7 +15,7 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", overview: "Akıllı Bakım", health: "Bilgisayar Sağlığı", apps: "Uygulamalar", privacy: "Koruma ve Gizlilik", cleanup: "Temizlik", map: "Disk Haritası", large: "Büyük Dosyalar", duplicates: "Kopyalar", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
   window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
   overview: {
@@ -49,6 +49,24 @@ export const tr = {
       commonFolder: "Bütün kullanıcılar",
       systemAutostart: "Bütün kullanıcılar",
     } satisfies Record<StartupSource, string>,
+  },
+  privacy: {
+    security: "Güvenlik",
+    unreadable: "Güvenlik durumu okunamadı.",
+    openSecurity: "Windows Güvenlik'i aç",
+    on: "Açık",
+    off: "Kapalı",
+    inactive: "Etkin değil",
+    outdated: "Açık, güncel değil",
+    realTime: "Virüs koruması",
+    definitions: "Virüs tanımları",
+    daysAgo: (n: number) => (n === 0 ? "Bugün güncellendi" : `${n} gün önce`),
+    firewall: (profile: string) => (profile ? `Güvenlik duvarı (${profile})` : "Güvenlik duvarı"),
+    profile: { Domain: "Etki alanı", Private: "Özel", Public: "Ortak" },
+    traces: "Tarayıcı izleri",
+    tracesText: "Geçmiş ve çerezler. Parolalar, yer imleri ve otomatik doldurma korunur.",
+    none: "Tarayıcı geçmişi veya çerezi bulunamadı.",
+    signOut: "Bütün sitelerden çıkış yapılır.",
   },
   apps: {
     list: "Kurulu uygulamalar",
