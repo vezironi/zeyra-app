@@ -23,6 +23,8 @@ pub enum CoreError {
     CloudOnly,
     #[error("part of this folder cannot be read")]
     PartlyUnreadable,
+    #[error("the item changed since it was listed")]
+    ItemChanged,
     #[error("cancelled")]
     Cancelled,
     #[error("history file is damaged")]
