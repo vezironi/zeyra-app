@@ -18,8 +18,12 @@ pub struct Engine {
     history: History,
     scans: Vec<Scan>,
     processes: ProcessProbe,
+    /// Açık dosyaların yolları. Linux açık dosyayı da taşır; taşımadan hemen önce yeniden sorulur.
+    open: OpenProbe,
     packages: Option<PkgCache>,
 }
+
+pub type OpenProbe = Box<dyn Fn() -> Vec<PathBuf> + Send>;
 
 /// Her aracın kendi güncel taraması vardır; biri diğerininkini geçersiz kılmaz.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,12 +113,18 @@ impl Engine {
             history,
             scans: vec![],
             processes: Box::new(running_processes),
+            open: Box::new(platform::open_paths),
             packages: PkgCache::system(),
         }
     }
 
     pub fn with_process_probe(mut self, processes: ProcessProbe) -> Self {
         self.processes = processes;
+        self
+    }
+
+    pub fn with_open_probe(mut self, open: OpenProbe) -> Self {
+        self.open = open;
         self
     }
 
@@ -205,12 +215,13 @@ impl Engine {
         let mut moved: HashSet<&str> = HashSet::new();
         let mut moved_files: HashSet<(u64, u64)> = HashSet::new();
         let mut trashed_bytes = 0;
+        let open = (self.open)();
         for (n, (item, record)) in selected.iter().zip(&op.records).enumerate() {
             let identity = item.group.and_then(|_| platform::file_identity(&item.path)).map(|i| i.id);
             let outcome = if item.group.is_some() && !another_copy_stays(item, &items, &moved, &moved_files) {
                 Outcome::Skipped(Reason::LastCopy)
             } else {
-                self.move_to_trash(item, record.id, &quotas)
+                self.move_to_trash(item, record.id, &quotas, &open)
             };
             match &outcome {
                 Outcome::Trashed => {
@@ -274,9 +285,14 @@ impl Engine {
         item: &ScanItem,
         record: i64,
         quotas: &HashMap<PathBuf, VolumeQuota>,
+        open: &[PathBuf],
     ) -> Outcome {
         if !item.reversible || item.blocked_by.is_some() {
             return Outcome::Skipped(Reason::Blocked);
+        }
+        // Taramadan sonra açılmış dosya ya da içinde açık dosya olan klasör.
+        if open.iter().any(|o| o.starts_with(&item.path)) {
+            return Outcome::Skipped(Reason::InUse);
         }
         // Program taramadan sonra açılmış olabilir.
         if item.owner.as_deref().is_some_and(|o| is_running(o, &(self.processes)())) {
