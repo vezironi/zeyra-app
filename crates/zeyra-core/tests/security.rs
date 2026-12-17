@@ -9,7 +9,7 @@ fn level_of(items: &[SecurityItem], f: impl Fn(&Check) -> bool) -> Level {
 
 #[test]
 fn parses_all_good() {
-    let items = parse_windows(GOOD).unwrap();
+    let items = parse_windows(GOOD, 7).unwrap();
     assert_eq!(items.len(), 5, "Defender'ın Güvenlik Merkezi kaydı ayrıca gösterilmez: {items:?}");
     assert!(items.iter().all(|i| i.level == Level::Good), "{items:?}");
     assert!(items.iter().any(|i| i.check == Check::Firewall { profile: "Public".into(), on: true }));
@@ -18,7 +18,7 @@ fn parses_all_good() {
 #[test]
 fn old_definitions_warn() {
     let j = GOOD.replace(r#""AntivirusSignatureAge":0"#, r#""AntivirusSignatureAge":9"#);
-    let items = parse_windows(&j).unwrap();
+    let items = parse_windows(&j, 7).unwrap();
     assert_eq!(level_of(&items, |c| matches!(c, Check::Definitions { days: 9 })), Level::Warning);
 }
 
@@ -27,7 +27,7 @@ fn off_is_problem() {
     let j = GOOD
         .replace(r#""RealTimeProtectionEnabled":true"#, r#""RealTimeProtectionEnabled":false"#)
         .replace(r#"{"Name":"Public","Enabled":true}"#, r#"{"Name":"Public","Enabled":false}"#);
-    let items = parse_windows(&j).unwrap();
+    let items = parse_windows(&j, 7).unwrap();
     assert_eq!(level_of(&items, |c| matches!(c, Check::RealTime { on: false })), Level::Problem);
     assert_eq!(level_of(&items, |c| matches!(c, Check::Firewall { on: false, .. })), Level::Problem);
 }
@@ -40,21 +40,25 @@ fn third_party_av_state() {
         )
     };
     let av = |items: &[SecurityItem]| level_of(items, |c| matches!(c, Check::Antivirus { .. }));
-    let on = parse_windows(&with(false, 397568)).unwrap();
+    let on = parse_windows(&with(false, 397568), 7).unwrap();
     assert!(on
         .iter()
         .any(|i| i.check == Check::Antivirus { name: "Kaspersky".into(), on: true, up_to_date: true }));
     assert_eq!(av(&on), Level::Good);
-    assert_eq!(av(&parse_windows(&with(false, 393472)).unwrap()), Level::Problem, "hiçbir koruma açık değil");
-    assert_eq!(av(&parse_windows(&with(true, 270336)).unwrap()), Level::Warning, "Defender açıkken");
-    assert_eq!(av(&parse_windows(&with(false, 397584)).unwrap()), Level::Warning, "açık ama eski");
+    assert_eq!(
+        av(&parse_windows(&with(false, 393472), 7).unwrap()),
+        Level::Problem,
+        "hiçbir koruma açık değil"
+    );
+    assert_eq!(av(&parse_windows(&with(true, 270336), 7).unwrap()), Level::Warning, "Defender açıkken");
+    assert_eq!(av(&parse_windows(&with(false, 397584), 7).unwrap()), Level::Warning, "açık ama eski");
 }
 
 #[test]
 fn unexpected_json_is_none() {
-    assert!(parse_windows("merhaba").is_none());
-    assert!(parse_windows("{}").is_none());
-    assert!(parse_windows(r#"{"mp":null,"av":null,"fw":null}"#).is_none(), "hiçbir şey okunamadı");
+    assert!(parse_windows("merhaba", 7).is_none());
+    assert!(parse_windows("{}", 7).is_none());
+    assert!(parse_windows(r#"{"mp":null,"av":null,"fw":null}"#, 7).is_none(), "hiçbir şey okunamadı");
 }
 
 #[test]
@@ -79,7 +83,7 @@ fn ufw_disabled_in_config_is_off() {
 #[test]
 fn passive_defender_is_not_a_problem() {
     let j = r#"{"mp":{"RealTimeProtectionEnabled":false,"AntivirusSignatureAge":3},"av":[{"displayName":"Kaspersky","productState":397568}],"fw":[]}"#;
-    let items = parse_windows(j).unwrap();
+    let items = parse_windows(j, 7).unwrap();
     assert!(items.iter().all(|i| i.level == Level::Good), "{items:?}");
     assert!(!items.iter().any(|i| matches!(i.check, Check::RealTime { .. } | Check::Definitions { .. })));
 }
@@ -87,7 +91,7 @@ fn passive_defender_is_not_a_problem() {
 #[test]
 fn unknown_definition_age_is_not_shown() {
     let j = GOOD.replace(r#""AntivirusSignatureAge":0"#, r#""AntivirusSignatureAge":65535"#);
-    assert!(!parse_windows(&j).unwrap().iter().any(|i| matches!(i.check, Check::Definitions { .. })));
+    assert!(!parse_windows(&j, 7).unwrap().iter().any(|i| matches!(i.check, Check::Definitions { .. })));
 }
 
 #[cfg(windows)]
@@ -113,4 +117,12 @@ fn slow_command_is_stopped() {
     cmd.args(["-NoProfile", "-Command", "Start-Sleep 20"]);
     assert!(zeyra_core::security::run_with_timeout(&mut cmd, std::time::Duration::from_secs(1)).is_none());
     assert!(start.elapsed().as_secs() < 10);
+}
+
+#[test]
+fn definitions_threshold_from_settings() {
+    let j = GOOD.replace(r#""AntivirusSignatureAge":0"#, r#""AntivirusSignatureAge":5"#);
+    let level = |max| level_of(&parse_windows(&j, max).unwrap(), |c| matches!(c, Check::Definitions { .. }));
+    assert_eq!(level(3), Level::Warning);
+    assert_eq!(level(7), Level::Good);
 }

@@ -197,6 +197,17 @@ pub fn icons(app: State<App>, kind: IconKind, ids: Vec<String>) -> Vec<Option<St
 }
 
 #[tauri::command(async)]
+pub fn self_startup(app: State<App>) -> bool {
+    app.self_startup()
+}
+
+/// Yalnızca Zeyra'nın kendi başlangıç kaydı yazılır veya silinir.
+#[tauri::command(async)]
+pub fn set_self_startup(app: State<App>, on: bool) -> Res<()> {
+    app.set_self_startup(on)
+}
+
+#[tauri::command(async)]
 pub fn apps(app: State<App>) -> Vec<AppEntry> {
     app.apps()
 }

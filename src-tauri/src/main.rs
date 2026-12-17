@@ -62,6 +62,8 @@ fn main() {
             commands::open_security,
             commands::privacy_scan,
             commands::icons,
+            commands::self_startup,
+            commands::set_self_startup,
             commands::apps,
             commands::removal_plan,
             commands::uninstall,

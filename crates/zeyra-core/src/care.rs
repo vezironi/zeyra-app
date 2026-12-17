@@ -7,9 +7,6 @@ use serde::Serialize;
 use std::path::PathBuf;
 use ts_rs::TS;
 
-/// Özetin saydığı büyük dosya eşiği; Büyük Dosyalar ekranının varsayılanıyla aynı.
-const CARE_LARGE_MIN: u64 = 100 << 20;
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -92,7 +89,9 @@ impl App {
             }
             total
         });
-        let large = self.large_candidates(CARE_LARGE_MIN).map(|files| {
+        // Eşik ayardan; Büyük Dosyalar ekranının açılış eşiğiyle aynı.
+        let threshold = self.startup().settings.large_threshold_mb.max(1) << 20;
+        let large = self.large_candidates(threshold).map(|files| {
             let mut total = Amount::default();
             files.iter().for_each(|(_, f)| add(&mut total, f.bytes));
             total

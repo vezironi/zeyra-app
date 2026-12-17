@@ -12,7 +12,17 @@ import type { ScanEvent } from "./bindings/ScanEvent";
 import type { Settings } from "./bindings/Settings";
 
 export const GB = 1024 ** 3;
-export const settings: Settings = { language: "tr", theme: "system", scanFolders: [], excluded: [], onboarded: true };
+export const settings: Settings = {
+  language: "tr",
+  theme: "system",
+  scanFolders: [],
+  excluded: [],
+  onboarded: true,
+  largeThresholdMb: 100,
+  scanOnStart: true,
+  lowSpacePercent: 10,
+  definitionsMaxDays: 7,
+};
 
 export const item = (o: Partial<ItemView> & { id: string }): ItemView => ({
   category: "browserCache",

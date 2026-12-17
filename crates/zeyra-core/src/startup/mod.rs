@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use ts_rs::TS;
 
 pub mod autostart;
+pub mod self_entry;
 #[cfg(windows)]
 pub mod windows;
 

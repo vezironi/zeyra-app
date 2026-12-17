@@ -37,9 +37,6 @@ pub fn run_with_timeout(cmd: &mut std::process::Command, limit: std::time::Durat
     }
 }
 
-/// Virüs tanımları bundan eskiyse uyarı.
-const DEFINITIONS_MAX_DAYS: u64 = 7;
-
 /// Sabit sorgu: değişken veya kullanıcı girdisi içermez. Her parça hata verirse `null`.
 #[cfg(windows)]
 const QUERY: &str = r#"$mp = try { Get-MpComputerStatus -ErrorAction Stop | Select-Object RealTimeProtectionEnabled, AntivirusSignatureAge } catch { $null }; $av = try { @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop | Select-Object displayName, productState) } catch { $null }; $fw = try { @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name, @{n="Enabled";e={[bool]$_.Enabled}}) } catch { $null }; [pscustomobject]@{ mp = $mp; av = $av; fw = $fw } | ConvertTo-Json -Compress -Depth 4"#;
@@ -115,7 +112,7 @@ fn list(v: &Value) -> Vec<&Value> {
 }
 
 /// Beklenmedik çıktıda veya hiçbir parça okunamadıysa `None`.
-pub fn parse_windows(json: &str) -> Option<Vec<SecurityItem>> {
+pub fn parse_windows(json: &str, max_days: u32) -> Option<Vec<SecurityItem>> {
     let v: Value = serde_json::from_str(json).ok()?;
     let obj = v.as_object()?;
     let (mp, av, fw) = (
@@ -146,7 +143,7 @@ pub fn parse_windows(json: &str) -> Option<Vec<SecurityItem>> {
     // 65535 ve üstü: tanım hiç yüklenmemiş, yaş bilinmiyor.
     let age = mp.get("AntivirusSignatureAge").and_then(Value::as_u64).filter(|d| *d < 65_535 && !passive);
     if let Some(days) = age {
-        let level = if days > DEFINITIONS_MAX_DAYS { Level::Warning } else { Level::Good };
+        let level = if days > u64::from(max_days) { Level::Warning } else { Level::Good };
         out.push(item(Check::Definitions { days: days as u32 }, level));
     }
     for (n, (name, on, up_to_date)) in others.iter().enumerate() {
@@ -211,7 +208,8 @@ impl App {
                     .creation_flags(CREATE_NO_WINDOW);
                 run_with_timeout(&mut cmd, QUERY_LIMIT)
             });
-            let items = out.and_then(|o| parse_windows(&String::from_utf8_lossy(&o)));
+            let max_days = self.startup().settings.definitions_max_days;
+            let items = out.and_then(|o| parse_windows(&String::from_utf8_lossy(&o), max_days));
             SecurityStatus { readable: items.is_some(), items: items.unwrap_or_default(), can_open: true }
         }
         #[cfg(not(windows))]

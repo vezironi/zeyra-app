@@ -13,4 +13,20 @@ scanFolders: Array<string>,
 /**
  * Hiçbir aracın dokunamayacağı klasörler.
  */
-excluded: Array<string>, onboarded: boolean, };
+excluded: Array<string>, onboarded: boolean, 
+/**
+ * Büyük Dosyalar ve Ana Sayfa sayımının başladığı boyut (MB).
+ */
+largeThresholdMb: number, 
+/**
+ * Açılınca önbellek taraması kendiliğinden yapılsın.
+ */
+scanOnStart: boolean, 
+/**
+ * Diskte bundan az boş yer kalınca (yüzde) Ana Sayfa uyarır.
+ */
+lowSpacePercent: number, 
+/**
+ * Virüs tanımları bundan eskiyse (gün) uyarı.
+ */
+definitionsMaxDays: number, };

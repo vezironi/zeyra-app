@@ -67,6 +67,8 @@ export const api = {
   privacyScan: () => invoke<PrivacyScan>("privacy_scan"),
   /** Yol değil kimlik gönderilir. */
   icons: (kind: IconKind, ids: string[]) => invoke<(string | null)[]>("icons", { kind, ids }),
+  selfStartup: () => invoke<boolean>("self_startup"),
+  setSelfStartup: (on: boolean) => invoke<void>("set_self_startup", { on }),
   apps: () => invoke<AppEntry[]>("apps"),
   removalPlan: (id: string) => invoke<RemovalPlan>("removal_plan", { id }),
   /** Kaldırıcı kapanınca döner; uygulama gerçekten gitti mi, `stillInstalled` söyler. */
