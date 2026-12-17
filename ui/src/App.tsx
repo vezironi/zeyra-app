@@ -1,0 +1,152 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import type { Category } from "./bindings/Category";
+import type { Settings as Values } from "./bindings/Settings";
+import { Sidebar, type Screen } from "./components/Sidebar";
+import { formatBytes } from "./format";
+import { en } from "./i18n/en";
+import { tr } from "./i18n/tr";
+import { Titlebar } from "./components/Titlebar";
+import { LangContext, resolveLang, toCoreError } from "./i18n";
+import { Cleanup } from "./screens/Cleanup";
+import { DiskMap } from "./screens/DiskMap";
+import { Duplicates } from "./screens/Duplicates";
+import { History } from "./screens/History";
+import { LargeFiles } from "./screens/LargeFiles";
+import { Overview } from "./screens/Overview";
+import { Settings } from "./screens/Settings";
+import { Welcome } from "./screens/Welcome";
+import { useCare } from "./useCare";
+import { totalBytes, useCleanup } from "./useCleanup";
+import { useDisks } from "./useDisks";
+import { useFiles } from "./useFiles";
+
+export function App() {
+  const [settings, setSettings] = useState<Values | null>(null);
+  // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
+  const [reset, setReset] = useState({ settings: false, history: false });
+  const [screen, setScreen] = useState<Screen>("overview");
+  const [mount, setMount] = useState<string | null>(null);
+  const [active, setActive] = useState<Category | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.startup().then(
+      (s) => {
+        setSettings(s.settings);
+        setReset({ settings: s.settingsWereReset, history: s.historyWasReset });
+      },
+      (e) => setError(String(e)),
+    );
+  }, []);
+
+  const lang = resolveLang(settings?.language ?? null);
+  const t = lang === "tr" ? tr : en;
+  const theme = settings?.theme ?? "system";
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dataset.theme = theme;
+  }, [lang, theme]);
+
+  const d = useDisks(settings?.onboarded ?? false);
+  const f = useFiles(settings?.onboarded ?? false);
+  const c = useCleanup(settings?.onboarded ?? false, t, lang);
+  const care = useCare(c, f, d);
+
+  if (!settings) return error ? <p role="alert">{error}</p> : null;
+
+  async function change(next: Values) {
+    const old = settings;
+    setSettings(next);
+    setError(null);
+    try {
+      await api.saveSettings(next);
+    } catch (e) {
+      setSettings(old);
+      setError(t.error(toCoreError(e)));
+    }
+  }
+
+  const notices = (
+    <>
+      {(reset.settings || reset.history) && (
+        <div role="alert" className="banner">
+          {reset.settings && <p>{t.settings.wasReset}</p>}
+          {reset.history && <p>{t.settings.historyWasReset}</p>}
+          {reset.settings && settings.onboarded && (
+            <button className="link" onClick={() => setScreen("settings")}>
+              {t.settings.openSettings}
+            </button>
+          )}{" "}
+          <button className="link" onClick={() => setReset({ settings: false, history: false })}>
+            {t.settings.gotIt}
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="banner">
+          {error}
+        </p>
+      )}
+    </>
+  );
+
+  if (!settings.onboarded) {
+    return (
+      <LangContext value={lang}>
+        <Titlebar />
+        {notices}
+        <Welcome onStart={() => void change({ ...settings, onboarded: true })} />
+      </LangContext>
+    );
+  }
+
+  return (
+    <LangContext value={lang}>
+      <Titlebar />
+      <div className="window">
+        <Sidebar
+          current={screen}
+          found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(totalBytes(c.items), lang) : null}
+          onGo={setScreen}
+        />
+        <main>
+          {notices}
+          <div className="screen" key={screen}>
+            {screen === "overview" && (
+              <Overview
+                c={c}
+                d={d}
+                care={care}
+                onDuplicates={() => setScreen("duplicates")}
+                onLarge={() => setScreen("large")}
+                onOpen={(category) => {
+                  setActive(category ?? null);
+                  setScreen("cleanup");
+                }}
+                onHistory={() => setScreen("history")}
+                onMap={(m) => {
+                  setMount(m);
+                  setScreen("map");
+                }}
+              />
+            )}
+            {screen === "cleanup" && (
+              <Cleanup
+                c={c}
+                hasScanFolders={settings.scanFolders.length > 0}
+                active={active}
+                onActive={setActive}
+              />
+            )}
+            {screen === "map" && <DiskMap f={f} d={d} mount={mount} onMount={setMount} />}
+            {screen === "large" && <LargeFiles f={f} />}
+            {screen === "duplicates" && <Duplicates f={f} />}
+            {screen === "history" && <History />}
+            {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
+          </div>
+        </main>
+      </div>
+    </LangContext>
+  );
+}

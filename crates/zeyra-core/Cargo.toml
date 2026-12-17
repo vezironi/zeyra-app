@@ -1,0 +1,36 @@
+[package]
+name = "zeyra-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+blake3 = "1.8.9"
+dirs = "7.0.0"
+dunce = "1.0.5"
+rayon = "1.12.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk"] }
+tempfile = { version = "3.27.0", optional = true }
+thiserror = "2.0.21"
+trash = "5.4.2"
+ts-rs = "12.0.1"
+uuid = { version = "1", features = ["v4", "v5"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+# Sahte çöp, entegrasyon testlerinde de kullanılabilsin diye.
+zeyra-core = { path = ".", features = ["test-util"] }
+
+[features]
+test-util = ["dep:tempfile"]
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_Shell"] }
+windows-registry = "0.101.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

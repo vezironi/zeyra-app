@@ -182,3 +182,18 @@ Lisans ve ödeme, site ve kalan araçlar ayrı tasarımlarla ele alınır.
 ## 10. Yapımcıya bırakılanlar
 
 Kütüphane seçimleri, renkler ve yazı tipleri, veritabanı şeması, kutu haritasının çizim yöntemi, komut ve olay adları. Koşul: 6. bölümdeki kurallar değişmez.
+
+
+## 11. Genişletilen kapsam [K] (2026-12-17)
+
+Kullanıcı, ilk sürümün kapsamını örnek üründeki araçları da içerecek şekilde genişletti ve şu sırayı onayladı. 2. bölümdeki "kapsam dışı" listesinin yerine bu geçer.
+
+1. **Dosyalar:** Büyük Dosyalar, Kopyalar, Disk Haritası. Bütün diskleri kapsar (4. ve 5.4 bölümlerindeki "varsayılan ev klasörü" kuralının yerine). Uygulama, sistem ve geliştirici klasörleri Büyük Dosyalar ile Kopyalar listesine girmez.
+2. **Akıllı Bakım:** hepsini tek düğmeyle tarar; yalnızca güvenli olanları tek onayla taşır.
+3. **Bilgisayar Sağlığı:** bellek, işlemci, çok kaynak kullanan programlar, başlangıç öğeleri.
+4. **Uygulamalar:** 5.5 bölümü.
+5. **Koruma ve Gizlilik:** Windows Güvenlik ve güvenlik duvarının durumu; tarayıcı geçmişi ve çerezler.
+
+Yapılmayacaklar: kendi virüs tarayıcımız, "bellek temizleme", dosya parçalayıcı. Sonraya kalanlar (internet gerektirir): bulut temizliği, uygulama güncellemeleri.
+
+Arayüz keyra-app ile aynı tasarım dilindedir; bütün denetimler özeldir.

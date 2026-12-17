@@ -1,0 +1,19 @@
+//! Zeyra'nın Tauri'den bağımsız çekirdeği: tarama, güvenlik, çöp ve geçmiş.
+pub mod app;
+pub mod care;
+pub mod duplicates;
+pub mod engine;
+pub mod error;
+pub mod files;
+pub mod history;
+pub mod index;
+pub mod model;
+pub mod platform;
+pub mod rules;
+pub mod safety;
+pub mod scan;
+pub mod settings;
+pub mod trash;
+
+pub use error::CoreError;
+pub use model::*;
