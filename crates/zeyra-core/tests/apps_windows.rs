@@ -96,15 +96,54 @@ fn bad_date_is_none() {
 fn icon_falls_back_to_the_uninstaller() {
     use zeyra_core::icons::IconSource;
     let (k, apps) = setup();
-    add(
-        &k,
-        "Ikonsuz",
-        &[("DisplayName", "İkonsuz"), ("UninstallString", r#""C:\I\Update.exe" --uninstall"#)],
-        &[],
-    );
+    let un = std::env::var("SystemRoot").unwrap() + r"\explorer.exe";
+    let cmd = format!(r#""{un}" --uninstall"#);
+    add(&k, "Ikonsuz", &[("DisplayName", "İkonsuz"), ("UninstallString", &cmd)], &[]);
     let list = apps.list().unwrap();
     assert_eq!(
         find(&list, "hkcu:Ikonsuz").unwrap().icon,
-        Some(IconSource::File { path: r"C:\I\Update.exe".into(), index: 0 })
+        Some(IconSource::File { path: un.into(), index: 0 })
+    );
+}
+
+/// Güncellemeden sonra kalkmış simge yolu yerine kaldırıcının simgesi kullanılır.
+#[test]
+fn stale_display_icon_falls_back() {
+    use zeyra_core::icons::IconSource;
+    let (k, apps) = setup();
+    let exe = std::env::var("SystemRoot").unwrap() + r"\explorer.exe";
+    add(
+        &k,
+        "Eski",
+        &[
+            ("DisplayName", "Eski"),
+            ("DisplayIcon", r"C:\yok\app-1.0\app.ico"),
+            ("UninstallString", &format!(r#""{exe}" --uninstall"#)),
+        ],
+        &[],
+    );
+    let list = apps.list().unwrap();
+    assert_eq!(find(&list, "hkcu:Eski").unwrap().icon, Some(IconSource::File { path: exe.into(), index: 0 }));
+}
+
+/// Kayıtta simge yoksa kurulum klasöründeki uygulama programı, kaldırıcıdan önce gelir.
+#[test]
+fn install_folder_program_before_uninstaller() {
+    use zeyra_core::icons::IconSource;
+    let (k, apps) = setup();
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("Uyg.exe");
+    std::fs::write(&exe, "").unwrap();
+    let un = std::env::var("SystemRoot").unwrap() + r"\explorer.exe";
+    let loc = dir.path().display().to_string();
+    add(
+        &k,
+        "Uyg",
+        &[("DisplayName", "Uyg"), ("InstallLocation", &loc), ("UninstallString", &format!(r#""{un}""#))],
+        &[],
+    );
+    assert_eq!(
+        find(&apps.list().unwrap(), "hkcu:Uyg").unwrap().icon,
+        Some(IconSource::File { path: exe, index: 0 })
     );
 }

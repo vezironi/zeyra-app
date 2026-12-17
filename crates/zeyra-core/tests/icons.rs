@@ -117,3 +117,59 @@ fn icons_only_for_listed_ids() {
     assert_eq!(&got[1..], [None, None], "listelenmeyen kimlik veya yol okunmaz");
     let _ = Path::new("");
 }
+
+/// Saydam zemin üzerinde beyaz çizilmiş logo, beyaz arka planda görünsün diye renkli bir karoya oturtulur.
+#[test]
+fn light_glyph_gets_a_plate() {
+    use base64::Engine;
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("beyaz.png");
+    let mut rgba = vec![0u8; 8 * 8 * 4];
+    for px in rgba.chunks_mut(4).take(20) {
+        px.copy_from_slice(&[255, 255, 255, 255]);
+    }
+    let mut buf = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut buf, 8, 8);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(&rgba).unwrap();
+    }
+    fs::write(&p, &buf).unwrap();
+    let url = render(&IconSource::Image(p)).unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(url.strip_prefix("data:image/png;base64,").unwrap())
+        .unwrap();
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+    let mut out = vec![0; dec.output_buffer_size().unwrap()];
+    dec.next_frame(&mut out).unwrap();
+    let last = &out[out.len() - 4..];
+    assert_eq!(last[3], 255, "saydam yer karo rengiyle doldu");
+    assert_ne!(&last[..3], &[255, 255, 255]);
+}
+
+/// Store logoları çoğu zaman gri tonlu ve alfalı PNG'dir.
+#[test]
+fn light_grayscale_glyph_gets_a_plate() {
+    use base64::Engine;
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("gri.png");
+    let mut ga = vec![0u8; 8 * 8 * 2];
+    for px in ga.chunks_mut(2).take(20) {
+        px.copy_from_slice(&[255, 255]);
+    }
+    let mut buf = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut buf, 8, 8);
+        e.set_color(png::ColorType::GrayscaleAlpha);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(&ga).unwrap();
+    }
+    fs::write(&p, &buf).unwrap();
+    let url = render(&IconSource::Image(p)).unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(url.strip_prefix("data:image/png;base64,").unwrap())
+        .unwrap();
+    let dec = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+    assert_eq!(dec.info().color_type, png::ColorType::Rgba, "karoya oturtulmuş renkli resim");
+}

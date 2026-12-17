@@ -80,13 +80,28 @@ fn record(key: &Key, name: &str, prefix: &str) -> Option<AppRecord> {
         .map(|l| l.trim_matches('"').trim_end_matches('\\').to_owned())
         .filter(|l| !l.is_empty())
         .map(PathBuf::from);
-    let icon =
-        text("DisplayIcon").and_then(|d| crate::icons::parse_display_icon(&d)).or_else(|| match &uninstall {
-            // Kaldırıcı programın simgesi çoğu zaman uygulamanınkidir.
-            Uninstall::Command(c) => super::uninstall::split_command(c)
-                .map(|(path, _)| crate::icons::IconSource::File { path, index: 0 }),
-            _ => None,
-        });
+    // Güncellemeden sonra kalkmış simge yolu kullanılmaz.
+    let exists = |s: &crate::icons::IconSource| match s {
+        crate::icons::IconSource::File { path, .. } | crate::icons::IconSource::Image(path) => path.is_file(),
+    };
+    // Sıra: kayıttaki simge, kurulum klasöründeki app.ico ve uygulamanın adını taşıyan program, kaldırıcı.
+    let in_folder = |file: String| {
+        location.as_ref().map(|l| crate::icons::IconSource::File { path: l.join(file), index: 0 })
+    };
+    let uninstaller = match &uninstall {
+        Uninstall::Command(c) => super::uninstall::split_command(c)
+            .map(|(path, _)| crate::icons::IconSource::File { path, index: 0 }),
+        _ => None,
+    };
+    let icon = [
+        text("DisplayIcon").and_then(|d| crate::icons::parse_display_icon(&d)),
+        in_folder("app.ico".into()),
+        in_folder(format!("{display}.exe")),
+        uninstaller,
+    ]
+    .into_iter()
+    .flatten()
+    .find(exists);
     Some(AppRecord {
         entry: AppEntry {
             id: format!("{prefix}:{name}"),

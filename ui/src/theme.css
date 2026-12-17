@@ -125,6 +125,7 @@ nav.trail button:last-child { margin-top: 0; }
 .card .undo { padding: 4px 14px 14px; }
 @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cards { grid-template-columns: minmax(0, 1fr); } }
 .appicon { flex: none; border-radius: 7px; object-fit: contain; }
+.row > span.appicon, .appicon.letter { flex: none; }
 .appicon.letter { display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 700; }
 .row h3.name { font-size: inherit; font-weight: 600; margin: 0; }
 .search { flex: 1; min-width: 160px; height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }

@@ -123,7 +123,13 @@ pub fn render(src: &IconSource) -> Option<String> {
                 "svg" => "image/svg+xml",
                 _ => return None,
             };
-            Some(data_url(mime, &std::fs::read(p).ok()?))
+            let bytes = std::fs::read(p).ok()?;
+            if mime == "image/png" {
+                if let Some(plated) = plate_light_glyph(&bytes) {
+                    return Some(data_url(mime, &plated));
+                }
+            }
+            Some(data_url(mime, &bytes))
         }
         IconSource::File { path, index } => {
             if !path.is_file() {
@@ -138,6 +144,47 @@ pub fn render(src: &IconSource) -> Option<String> {
             }
         }
     }
+}
+
+/// Windows'un karo rengi; Store'un beyaz çizimli logoları bunun üstünde gösterilir.
+const PLATE: [u8; 3] = [0x2f, 0x6f, 0xe0];
+
+/// Görünen pikselleri neredeyse beyaz olan saydam logoyu renkli karoya oturtur; değilse `None`.
+fn plate_light_glyph(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(
+        png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA,
+    );
+    let mut reader = dec.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let frame = reader.next_frame(&mut buf).ok()?;
+    if frame.width != frame.height {
+        return None;
+    }
+    let raw = &buf[..frame.buffer_size()];
+    // Gri tonlu logolar da RGBA'ya çevrilir.
+    let rgba: Vec<u8> = match frame.color_type {
+        png::ColorType::Rgba => raw.to_vec(),
+        png::ColorType::GrayscaleAlpha => raw.chunks(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
+        _ => return None,
+    };
+    let px = &rgba[..];
+    let visible: Vec<&[u8]> = px.chunks(4).filter(|p| p[3] > 32).collect();
+    let transparent = px.chunks(4).filter(|p| p[3] < 8).count();
+    let light = !visible.is_empty()
+        && visible.iter().all(|p| p[0] > 230 && p[1] > 230 && p[2] > 230)
+        && transparent * 4 > px.len() / 4;
+    if !light {
+        return None;
+    }
+    let mut out = Vec::with_capacity(px.len());
+    for p in px.chunks(4) {
+        // Beyaz çizim karonun üstüne alfasına göre karıştırılır.
+        let a = u16::from(p[3]);
+        let mix = |c: u8, k: u8| ((u16::from(c) * a + u16::from(k) * (255 - a)) / 255) as u8;
+        out.extend_from_slice(&[mix(p[0], PLATE[0]), mix(p[1], PLATE[1]), mix(p[2], PLATE[2]), 255]);
+    }
+    encode_png(&out, frame.width)
 }
 
 /// RGBA → PNG.
