@@ -13,6 +13,7 @@ type Phase =
   | { at: "idle" | "scanning" }
   | { at: "ready"; scanId: string }
   | { at: "moving"; scanId: string; done: number; total: number }
+  | { at: "deletingPackages"; scanId: string }
   | { at: "done"; report: CleanReport };
 
 const total = (items: ItemView[]) => items.reduce((sum, i) => sum + i.bytes, 0);
@@ -90,7 +91,7 @@ export function Cleanup({ hasScanFolders }: { hasScanFolders: boolean }) {
     if (!scanId) return;
     setAsk(null);
     setError(null);
-    setPhase({ at: "moving", scanId, done: 0, total: 1 });
+    setPhase({ at: "deletingPackages", scanId });
     try {
       setNote(t.cleanup.packagesDone(size(await api.cleanSystemPackages(scanId, item.id))));
     } catch (e) {
@@ -143,7 +144,7 @@ export function Cleanup({ hasScanFolders }: { hasScanFolders: boolean }) {
             {t.cleanup.stop}
           </button>
         ) : (
-          <button className="plain" disabled={phase.at === "moving"} onClick={scan}>
+          <button className="plain" disabled={phase.at !== "ready"} onClick={scan}>
             {t.cleanup.rescan}
           </button>
         )}
@@ -174,6 +175,8 @@ export function Cleanup({ hasScanFolders }: { hasScanFolders: boolean }) {
         <span role="status">
           {phase.at === "moving" ? (
             t.cleanup.moving(phase.done, phase.total)
+          ) : phase.at === "deletingPackages" ? (
+            t.cleanup.deletingPackages
           ) : (
             <>
               {t.cleanup.selected} <b>{size(total(chosen))}</b>

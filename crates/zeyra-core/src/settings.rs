@@ -32,7 +32,7 @@ pub struct Settings {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Loaded {
     pub settings: Settings,
-    /// Dosya okunamadı ve `.bak` olarak ayrıldı. Hariç tutulan klasörler de
+    /// Dosya okunamadı; bozuksa `.bak` olarak ayrıldı. Hariç tutulan klasörler de
     /// kaybolduğu için kullanıcıya söylenmelidir.
     pub was_corrupt: bool,
 }
@@ -40,13 +40,25 @@ pub struct Loaded {
 impl Settings {
     pub fn load(path: &Path) -> Loaded {
         let fresh = |was_corrupt| Loaded { settings: Self::default(), was_corrupt };
-        match std::fs::read(path) {
+        let read = || std::fs::read(path);
+        let mut content = read();
+        // Yedekleme veya virüs tarayıcısı dosyayı kısa süre tutabilir.
+        for _ in 0..5 {
+            match &content {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    content = read();
+                }
+                _ => break,
+            }
+        }
+        match content {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => fresh(false),
             Err(_) => fresh(true),
             Ok(bytes) => match serde_json::from_slice(&bytes) {
                 Ok(settings) => Loaded { settings, was_corrupt: false },
                 Err(_) => {
-                    let _ = std::fs::rename(path, sibling(path, ".bak"));
+                    let _ = set_aside(path);
                     fresh(true)
                 }
             },
@@ -64,7 +76,16 @@ impl Settings {
     }
 }
 
-fn sibling(path: &Path, suffix: &str) -> PathBuf {
+/// Dosyayı `.bak` adına taşır; eski yedeklerin üzerine yazmaz.
+pub(crate) fn set_aside(path: &Path) -> std::io::Result<()> {
+    let free = std::iter::once(".bak".to_string())
+        .chain((1..).map(|n| format!(".{n}.bak")))
+        .map(|suffix| sibling(path, &suffix))
+        .find(|p| p.symlink_metadata().is_err());
+    std::fs::rename(path, free.unwrap_or_else(|| sibling(path, ".bak")))
+}
+
+pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     name.into()

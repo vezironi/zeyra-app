@@ -228,3 +228,36 @@ fn own_process_is_seen() {
 fn set_mtime(file: &Path, t: SystemTime) {
     std::fs::File::options().write(true).open(file).unwrap().set_modified(t).unwrap();
 }
+
+#[test]
+fn installed_programs_are_not_project_leftovers() {
+    let w = world();
+    for app in [
+        "AppData/Local/Programs/Editor/resources/app",
+        ".vscode/extensions/eklenti",
+        "araclar/X/resources/app",
+    ] {
+        w.file(&format!("{app}/package.json"), "{}");
+        w.file(&format!("{app}/node_modules/a"), "x");
+    }
+    w.file("proje2/package.json", "{}");
+    w.file("proje2/node_modules/a", "x");
+    let mut c = cx(&w);
+    c.settings.scan_folders = vec![w.home.clone()];
+    assert_eq!(of(&scan(&c), Category::ProjectArtifacts), [w.home.join("proje2/node_modules")]);
+    // Kullanıcı o klasörü özellikle seçtiyse bakılır.
+    w.file(".kod/js/package.json", "{}");
+    w.file(".kod/js/node_modules/a", "x");
+    c.settings.scan_folders = vec![w.home.join(".kod")];
+    assert_eq!(of(&scan(&c), Category::ProjectArtifacts), [w.home.join(".kod/js/node_modules")]);
+}
+
+#[test]
+fn missing_project_folder_is_reported() {
+    let w = world();
+    let mut c = cx(&w);
+    c.settings.scan_folders = vec![w.home.join("takili-degil")];
+    let events = std::sync::Mutex::new(vec![]);
+    run_scan(&default_rules(), &c, &|e| events.lock().unwrap().push(e)).unwrap();
+    assert!(events.into_inner().unwrap().iter().any(|e| matches!(e, ScanEvent::Unreadable(_))));
+}

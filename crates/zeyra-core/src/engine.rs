@@ -46,6 +46,8 @@ pub enum RestoreOutcome {
     Collision,
     /// Şu an çöpte değil. Disk takılı olmayabilir; yeniden denenebilir.
     Gone,
+    /// Çöpten çıktı ama geçici adda kaldı; yeniden denemek tamamlar.
+    Stranded(String),
     Failed(String),
 }
 
@@ -315,6 +317,7 @@ impl Engine {
             Ok(()) => RestoreOutcome::Restored,
             Err(RestoreError::Collision(_)) => RestoreOutcome::Collision,
             Err(RestoreError::Gone) => RestoreOutcome::Gone,
+            Err(RestoreError::Stranded(p)) => RestoreOutcome::Stranded(p.display().to_string()),
             Err(RestoreError::Other(e)) => RestoreOutcome::Failed(e),
         }
     }
@@ -363,26 +366,21 @@ impl Engine {
         if let Some(entry) = &record.trash {
             return Ok(Some(entry.clone()));
         }
-        let finished = self.history.get(record.op)?.and_then(|o| o.finished_at);
         let entries = self.trash.list().map_err(|_| CoreError::TrashUnreadable)?;
-        let found = self.unclaimed(&entries, record, finished.unwrap_or(FOREVER))?;
+        let found = self.unclaimed(&entries, record)?;
         if let Some(entry) = &found {
             self.history.set_state(record.id, RecordState::Trashed, Some(entry), None)?;
         }
         Ok(found)
     }
 
-    /// Bu kaydın taşındığı aralıkta çöpe giren ve başka kayda ait olmayan tek öğe.
-    fn unclaimed(
-        &self,
-        entries: &[TrashEntry],
-        record: &Record,
-        until: i64,
-    ) -> Result<Option<TrashEntry>, CoreError> {
+    /// Bu kayıt taşınırken çöpe giren ve başka kayda ait olmayan tek öğe.
+    /// Çok sonra giren, kullanıcının kendi sildiği bir dosyadır.
+    fn unclaimed(&self, entries: &[TrashEntry], record: &Record) -> Result<Option<TrashEntry>, CoreError> {
         let Some(since) = record.moved_at else { return Ok(None) };
         let mut free = Vec::new();
         // Çöpün saati saniyeye yuvarlanır.
-        for e in entries.iter().filter(|e| (since - 2..=until + 2).contains(&e.deleted_at)) {
+        for e in entries.iter().filter(|e| (since - 2..=since + MOVE_WINDOW).contains(&e.deleted_at)) {
             if !self.history.is_claimed(e, record.id)? {
                 free.push(e);
             }
@@ -403,7 +401,7 @@ impl Engine {
         for (op, _, record) in pending {
             // Taşınmaya başlamamış öğe çöpte aranmaz: oradaki, kullanıcının kendi sildiği olabilir.
             // Taşınan için önce çöpe bakılır; uygulama klasörü yeniden oluşturmuş olabilir.
-            let entry = self.unclaimed(&entries, &record, FOREVER)?;
+            let entry = self.unclaimed(&entries, &record)?;
             let state = match &entry {
                 Some(_) => RecordState::Trashed,
                 None if record.state == RecordState::Pending || record.path.symlink_metadata().is_ok() => {
@@ -422,8 +420,8 @@ impl Engine {
     }
 }
 
-/// Bitişi bilinmeyen işlem için üst sınır; pay eklenince taşmaz.
-const FOREVER: i64 = i64::MAX - 2;
+/// Tek bir öğenin çöpe taşınması için cömert üst sınır (saniye).
+const MOVE_WINDOW: i64 = 300;
 
 /// Bu yoldan gelen tek öğe; belirsizlikte yanlış dosyayı getirmektense hiçbiri.
 fn only_match<'a>(entries: impl Iterator<Item = &'a TrashEntry>, path: &Path) -> Option<&'a TrashEntry> {

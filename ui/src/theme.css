@@ -37,7 +37,7 @@ ul { list-style: none; padding: 0; }
 h1 { font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
 h2 { font-size: 16px; font-weight: 620; }
 p { color: var(--muted); max-width: 64ch; }
-[role="alert"] { color: var(--review); font-weight: 550; }
+[role="alert"], [role="alert"] p { color: var(--review); font-weight: 550; }
 
 .window { display: grid; grid-template-columns: 176px minmax(0, 1fr); height: 100vh; }
 nav { padding: 28px 12px; display: flex; flex-direction: column; gap: 2px; }
@@ -47,7 +47,7 @@ nav button:hover { color: var(--ink); }
 nav button[aria-current] { color: var(--ink); font-weight: 650; background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .window > main { background: var(--surface); border-radius: 14px 0 0 0; margin-top: 8px; min-height: 0; display: flex; flex-direction: column; }
 .screen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.banner { padding: 14px 40px 0; max-width: none; }
+.banner { padding: 14px 40px; max-width: none; }
 
 .screen > header { padding: 30px 40px 20px; display: flex; justify-content: space-between; align-items: start; gap: 24px; }
 .screen > header p { margin-top: 6px; }
@@ -97,7 +97,8 @@ details ul { padding-top: 6px; }
 .group li { display: grid; grid-template-columns: minmax(0, 1fr) auto 84px; gap: 16px; padding: 5px 0; }
 .group li > span { text-align: right; }
 .group li label { display: flex; gap: 10px; min-width: 0; }
-.group li label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group li label span { min-width: 0; overflow-wrap: anywhere; }
+.group li small { display: block; font-size: 13px; color: var(--muted); }
 .screen > footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 40px; border-top: 1px solid var(--line); }
 footer span { color: var(--muted); }
 footer b { color: var(--ink); font-size: 17px; font-weight: 650; }
@@ -120,7 +121,8 @@ legend { width: 100%; }
 fieldset label { display: flex; gap: 8px; }
 .settings section ul { margin: 8px 0 14px; }
 
-.welcome { min-height: 100vh; background: var(--surface); padding: 48px; display: grid; gap: 34px; align-content: center; justify-content: center; justify-items: start; }
+#root { min-height: 100vh; display: flex; flex-direction: column; }
+.welcome { flex: 1; background: var(--surface); padding: 48px; display: grid; gap: 34px; align-content: center; justify-content: center; justify-items: start; }
 .welcome h1 { max-width: 22ch; font-size: 36px; }
 .welcome > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 40px; max-width: 760px; }
 .welcome ul { display: grid; gap: 10px; margin-top: 10px; color: var(--muted); }

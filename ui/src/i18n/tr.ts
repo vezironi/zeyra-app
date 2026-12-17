@@ -48,6 +48,7 @@ export const tr = {
     confirmText: () => `Öğeler ${bin("Geri Dönüşüm Kutusu'na", "Çöp'e")} gider. Fikrini değiştirirsen geri alabilirsin.`,
     moving: (done: number, total: number) => `Çöpe taşınıyor: ${done} / ${total}`,
     deletePackages: "Paket önbelleğini sil",
+    deletingPackages: "Paket önbelleği siliniyor",
     confirmPackages: (size: string) => `${size} paket dosyası silinsin mi?`,
     confirmPackagesText: "Bu işlem geri alınamaz. Kurulu programların etkilenmez.",
     packagesDone: (size: string) => `${size} yer açıldı.`,
@@ -72,7 +73,9 @@ export const tr = {
     restored: (n: number) => `${n} öğe geri alındı.`,
     restoredPartly: (n: number) => `${n} öğe geri alındı, ama silme yarıda kaldığı için bir kısmı eksik olabilir.`,
     gone: (n: number) => (n === 1 ? "Öğe artık çöpte değil." : `${n} öğe artık çöpte değil.`),
-    failed: (n: number) => `${n} öğe geri alınamadı.`,
+    failed: (n: number, why: string) => `${n} öğe geri alınamadı: ${why}`,
+    stranded: (path: string) =>
+      `Dosya çöpten çıktı ama bir program kullandığı için adı verilemedi. Programı kapatıp yeniden Geri al'a bas. Şu anki yeri: ${path}`,
     collisionTitle: "Burada aynı adlı bir dosya var",
     collisionText: "Var olan dosyaya dokunulmaz. Çöptekini yanına kopya adıyla getirebiliriz.",
     skip: "Atla",
@@ -112,6 +115,9 @@ export const tr = {
     removeShort: "Çıkar",
     wasReset: "Ayar dosyası okunamadı ve sıfırlandı. Dokunulmayacak klasörlerini yeniden ekle.",
     openSettings: "Ayarları aç",
+    historyWasReset:
+      "Geçmiş dosyası bozuktu ve yeniden başlatıldı. Önceden taşıdıkların hâlâ çöpteyse oradan elle geri alabilirsin.",
+    gotIt: "Anladım",
   },
   welcome: {
     title: "Bilgisayarında yer açar, kararı sana bırakır",
@@ -161,6 +167,8 @@ export const tr = {
         return `${bin("Geri Dönüşüm Kutusu", "Çöp")} okunamıyor. Geri alma çalışmayacağı için hiçbir şey taşınmadı.`;
       case "cancelled":
         return "İşlem iptal edildi.";
+      case "historyCorrupt":
+        return "Geçmiş dosyası bozuk. Zeyra'yı yeniden başlat.";
       case "db":
         return `Geçmiş kaydı yazılamadı: ${e.detail}`;
       case "io":

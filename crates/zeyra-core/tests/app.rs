@@ -82,3 +82,33 @@ fn history_view_shows_result() {
     a.restore(op, CollisionChoice::Skip).unwrap();
     assert_eq!(a.list_history().unwrap()[0].records[0].state, RecordState::Restored);
 }
+
+#[test]
+fn unreadable_settings_are_never_overwritten() {
+    let w = world();
+    let dir = w.root.join("veri");
+    // Okunamayan ama var olan ayar: aynı adlı klasör her sistemde okuma hatası verir.
+    std::fs::create_dir_all(dir.join("settings.json")).unwrap();
+    std::fs::write(dir.join("settings.json/icerik"), "önemli").unwrap();
+    std::fs::write(dir.join("settings.json.bak"), "daha eski yedek").unwrap();
+    let a = app(&w);
+    assert!(a.startup().settings_were_reset);
+    a.save_settings(Settings { onboarded: true, ..Default::default() }).unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("settings.json.bak")).unwrap(), "daha eski yedek");
+    assert_eq!(std::fs::read_to_string(dir.join("settings.json.1.bak/icerik")).unwrap(), "önemli");
+    assert!(app(&w).startup().settings.onboarded);
+}
+
+#[test]
+fn corrupt_history_is_set_aside_and_reported() {
+    let w = world();
+    let dir = w.root.join("veri");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("history.db"), "bu bir veritabanı değil".repeat(100)).unwrap();
+    let a = app(&w);
+    assert!(a.startup().history_was_reset);
+    assert!(a.list_history().unwrap().is_empty());
+    assert!(dir.join("history.db.bak").exists());
+    drop(a);
+    assert!(!app(&w).startup().history_was_reset);
+}

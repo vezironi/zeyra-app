@@ -19,6 +19,8 @@ pub enum CoreError {
     TrashUnreadable,
     #[error("cancelled")]
     Cancelled,
+    #[error("history file is damaged")]
+    HistoryCorrupt,
     #[error("database: {0}")]
     Db(String),
     #[error("io: {0}")]

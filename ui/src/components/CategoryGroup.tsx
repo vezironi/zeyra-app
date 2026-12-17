@@ -83,14 +83,17 @@ export function CategoryGroup(props: {
           <ul>
             {group.items.map((i) => (
               <li key={i.id}>
-                <label title={i.displayPath}>
+                <label title={i.displayPath} aria-label={i.label}>
                   <input
                     type="checkbox"
                     checked={selected.has(i.id)}
                     disabled={busy || !selectable(i)}
                     onChange={(e) => props.onSelect([i.id], e.target.checked)}
                   />
-                  <span>{i.label}</span>
+                  <span>
+                    {i.label}
+                    <small>{i.displayPath}</small>
+                  </span>
                 </label>
                 <button className="link" aria-label={`${t.cleanup.reveal}: ${i.label}`} onClick={() => props.onReveal(i.id)}>
                   {t.cleanup.reveal}

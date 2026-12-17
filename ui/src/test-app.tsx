@@ -26,7 +26,7 @@ export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
   let onEvent: (e: ScanEvent) => void = () => {};
   let onDone: (e: ScanDone) => void = () => {};
   const off = async () => () => {};
-  vi.spyOn(api, "startup").mockResolvedValue({ settings: { ...settings, ...over }, settingsWereReset: wasReset });
+  vi.spyOn(api, "startup").mockResolvedValue({ settings: { ...settings, ...over }, settingsWereReset: wasReset, historyWasReset: false });
   vi.spyOn(api, "onScanEvent").mockImplementation((f) => ((onEvent = f), off()));
   vi.spyOn(api, "onScanDone").mockImplementation((f) => ((onDone = f), off()));
   vi.spyOn(api, "onCleanProgress").mockImplementation(off);

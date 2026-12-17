@@ -1,6 +1,7 @@
 //! Yapılan işlemlerin kaydı. Kayıt, dosyaya dokunulmadan önce açılır.
 use crate::error::CoreError;
 use crate::model::{Category, OpId, ScanItem};
+use crate::settings::{set_aside, sibling};
 use crate::trash::TrashEntry;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,10 @@ pub struct History {
 
 impl From<rusqlite::Error> for CoreError {
     fn from(e: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+        if matches!(e.sqlite_error_code(), Some(DatabaseCorrupt | NotADatabase)) {
+            return Self::HistoryCorrupt;
+        }
         Self::Db(e.to_string())
     }
 }
@@ -97,6 +102,22 @@ impl History {
             v => return Err(CoreError::Db(format!("unsupported history version {v}"))),
         }
         Ok(Self { db })
+    }
+
+    /// Bozuk dosyayı `.bak` olarak ayırıp yenisini açar. İkinci değer: ayrıldı mı?
+    pub fn open_or_reset(path: &Path) -> Result<(Self, bool), CoreError> {
+        match Self::open(path) {
+            Err(CoreError::HistoryCorrupt) => {
+                for suffix in ["-wal", "-shm", ""] {
+                    let file = sibling(path, suffix);
+                    if file.exists() {
+                        set_aside(&file)?;
+                    }
+                }
+                Ok((Self::open(path)?, true))
+            }
+            other => other.map(|h| (h, false)),
+        }
     }
 
     /// Bütün öğeleri `Pending` olarak tek seferde yazar.
@@ -226,7 +247,7 @@ fn record(r: &Row) -> rusqlite::Result<Record> {
     })
 }
 
-pub(crate) fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 

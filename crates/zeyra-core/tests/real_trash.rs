@@ -169,3 +169,27 @@ fn name_with_leading_space_is_refused() {
     assert_eq!(t.put(&f), Err(zeyra_core::Reason::TrashUnavailable));
     assert!(f.exists());
 }
+
+#[cfg(windows)]
+#[test]
+fn half_finished_restore_is_completed_later() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use zeyra_core::trash::staging_path;
+    let t = SystemTrash::new();
+    let (_d, d) = dir();
+    let sub = d.join("k");
+    fs::create_dir(&sub).unwrap();
+    fs::write(sub.join("f"), "f").unwrap();
+    t.put(&sub).unwrap();
+    let e = entry(&t, &sub).unwrap();
+    t.restore(&e).unwrap();
+    // Uygulama, çöpten çıkarma ile ad verme arasında kapanmış gibi.
+    let staging = staging_path(&e, &d);
+    fs::rename(&sub, &staging).unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(1).open(staging.join("f")).unwrap();
+    assert_eq!(t.restore(&e), Err(RestoreError::Stranded(staging.clone())));
+    drop(held);
+    t.restore(&e).unwrap();
+    assert_eq!(fs::read_to_string(sub.join("f")).unwrap(), "f");
+    assert!(!staging.exists());
+}

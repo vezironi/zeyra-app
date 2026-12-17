@@ -39,6 +39,7 @@ export const en: Dict = {
     confirmText: () => `Items go to the ${bin()}. You can undo this if you change your mind.`,
     moving: (done, total) => `Moving to trash: ${done} / ${total}`,
     deletePackages: "Delete package cache",
+    deletingPackages: "Deleting package cache",
     confirmPackages: (size) => `Delete ${size} of package files?`,
     confirmPackagesText: "This can't be undone. Your installed programs are not affected.",
     packagesDone: (size) => `${size} freed.`,
@@ -62,7 +63,9 @@ export const en: Dict = {
     restored: (n) => `${items(n)} restored.`,
     restoredPartly: (n) => `${items(n)} restored, but deletion had already started, so parts may be missing.`,
     gone: (n) => (n === 1 ? "The item is no longer in the trash." : `${n} items are no longer in the trash.`),
-    failed: (n) => `${items(n)} could not be restored.`,
+    failed: (n, why) => `${items(n)} could not be restored: ${why}`,
+    stranded: (path) =>
+      `The file left the trash but could not be given its name because a program is using it. Close the program and press Undo again. It is now at: ${path}`,
     collisionTitle: "A file with the same name is already here",
     collisionText: "The existing file stays as it is. We can place the one from the trash next to it as a copy.",
     skip: "Skip",
@@ -102,6 +105,9 @@ export const en: Dict = {
     removeShort: "Remove",
     wasReset: "The settings file could not be read and was reset. Add the folders to leave alone again.",
     openSettings: "Open settings",
+    historyWasReset:
+      "The history file was damaged and has been started again. If items you moved earlier are still in the trash, you can restore them there.",
+    gotIt: "Got it",
   },
   welcome: {
     title: "Frees up space and leaves the decision to you",
@@ -151,6 +157,8 @@ export const en: Dict = {
         return `The ${bin()} can't be read. Undo would not work, so nothing was moved.`;
       case "cancelled":
         return "Cancelled.";
+      case "historyCorrupt":
+        return "The history file is damaged. Restart Zeyra.";
       case "db":
         return `The history record could not be written: ${e.detail}`;
       case "io":

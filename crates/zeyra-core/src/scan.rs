@@ -159,6 +159,11 @@ pub fn run_scan(
         }
     });
     cx.check_cancel()?;
+    // Takılı olmayan diskteki proje klasörü sessizce atlanmasın.
+    let missing = cx.settings.scan_folders.iter().filter(|f| std::fs::read_dir(f).is_err()).count();
+    if missing > 0 {
+        emit(ScanEvent::Unreadable(missing as u64));
+    }
     emit(ScanEvent::Finished { total: items.iter().map(|i| i.fingerprint.bytes).sum() });
     Ok(items)
 }

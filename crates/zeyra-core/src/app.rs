@@ -6,7 +6,7 @@ use crate::model::{Category, ItemId, OpId, ScanId, ScanItem};
 use crate::rules;
 use crate::safety::SafetyPolicy;
 use crate::scan::{run_scan, CancelToken, KnownDirs, ScanContext, ScanEvent};
-use crate::settings::Settings;
+use crate::settings::{set_aside, Settings};
 use crate::trash::TrashBackend;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -34,6 +34,8 @@ pub struct Startup {
     pub settings: Settings,
     /// Ayar dosyası bozuktu; hariç tutulan klasörler de sıfırlandı.
     pub settings_were_reset: bool,
+    /// Geçmiş dosyası bozuktu; eski işlemler buradan geri alınamaz.
+    pub history_was_reset: bool,
 }
 
 /// Süren bir taramanın bileti; yenisi başlayınca iptal olur.
@@ -97,7 +99,7 @@ impl App {
         std::fs::create_dir_all(data_dir)?;
         let settings_path = data_dir.join("settings.json");
         let loaded = Settings::load(&settings_path);
-        let history = History::open(&data_dir.join("history.db"))?;
+        let (history, history_was_reset) = History::open_or_reset(&data_dir.join("history.db"))?;
         let mut engine = Engine::new(policy(loaded.settings.excluded.clone()), trash, history);
         // Çöp şu an okunamıyorsa kayıtlar bekler; sonraki açılışta yeniden denenir.
         let _ = engine.recover_pending();
@@ -106,6 +108,7 @@ impl App {
             startup: Mutex::new(Startup {
                 settings: loaded.settings,
                 settings_were_reset: loaded.was_corrupt,
+                history_was_reset,
             }),
             settings_path,
             policy,
@@ -118,9 +121,15 @@ impl App {
     }
 
     pub fn save_settings(&self, settings: Settings) -> Result<(), CoreError> {
+        // Okunamamış eski ayarların üzerine yazma; kullanıcı kurtarmak isteyebilir.
+        if self.startup().settings_were_reset && self.settings_path.symlink_metadata().is_ok() {
+            set_aside(&self.settings_path)?;
+        }
         settings.save(&self.settings_path)?;
         lock(&self.engine).set_policy((self.policy)(settings.excluded.clone()));
-        *lock(&self.startup) = Startup { settings, settings_were_reset: false };
+        let mut startup = lock(&self.startup);
+        startup.settings = settings;
+        startup.settings_were_reset = false;
         Ok(())
     }
 

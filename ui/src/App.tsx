@@ -12,7 +12,8 @@ import { Welcome } from "./screens/Welcome";
 
 export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
-  const [wasReset, setWasReset] = useState(false);
+  // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
+  const [reset, setReset] = useState({ settings: false, history: false });
   const [screen, setScreen] = useState<Screen>("cleanup");
   const [error, setError] = useState<string | null>(null);
 
@@ -20,7 +21,7 @@ export function App() {
     api.startup().then(
       (s) => {
         setSettings(s.settings);
-        setWasReset(s.settingsWereReset);
+        setReset({ settings: s.settingsWereReset, history: s.historyWasReset });
       },
       (e) => setError(String(e)),
     );
@@ -42,17 +43,40 @@ export function App() {
     setError(null);
     try {
       await api.saveSettings(next);
-      setWasReset(false);
     } catch (e) {
       setSettings(old);
       setError(t.error(toCoreError(e)));
     }
   }
 
+  const notices = (
+    <>
+      {(reset.settings || reset.history) && (
+        <div role="alert" className="banner">
+          {reset.settings && <p>{t.settings.wasReset}</p>}
+          {reset.history && <p>{t.settings.historyWasReset}</p>}
+          {reset.settings && settings.onboarded && (
+            <button className="link" onClick={() => setScreen("settings")}>
+              {t.settings.openSettings}
+            </button>
+          )}{" "}
+          <button className="link" onClick={() => setReset({ settings: false, history: false })}>
+            {t.settings.gotIt}
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="banner">
+          {error}
+        </p>
+      )}
+    </>
+  );
+
   if (!settings.onboarded) {
     return (
       <LangContext value={lang}>
-        {error && <p role="alert">{error}</p>}
+        {notices}
         <Welcome onStart={() => void change({ ...settings, onboarded: true })} />
       </LangContext>
     );
@@ -63,19 +87,7 @@ export function App() {
       <div className="window">
         <Sidebar current={screen} onGo={setScreen} />
         <main>
-          {wasReset && (
-            <p role="alert" className="banner">
-              {t.settings.wasReset}{" "}
-              <button className="link" onClick={() => setScreen("settings")}>
-                {t.settings.openSettings}
-              </button>
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="banner">
-              {error}
-            </p>
-          )}
+          {notices}
           {/* Tarama sonucu ve süren taşıma, ekran değişince kaybolmasın. */}
           <div className="screen" hidden={screen !== "cleanup"}>
             <Cleanup hasScanFolders={settings.scanFolders.length > 0} />

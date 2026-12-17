@@ -114,3 +114,26 @@ test("sıfırlanan ayarlar her ekranda bildirilir", async () => {
   await open();
   expect(screen.getByRole("alert")).toHaveTextContent("Dokunulmayacak klasörlerini yeniden ekle.");
 });
+
+test("sıfırlama uyarısı karşılamada da görünür ve Başla ile kaybolmaz", async () => {
+  mockApi({ onboarded: false }, true);
+  const user = await open();
+  expect(screen.getByRole("alert")).toHaveTextContent("Dokunulmayacak klasörlerini yeniden ekle.");
+  await user.click(screen.getByRole("button", { name: "Başla" }));
+  expect(await screen.findByRole("button", { name: "Tara" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("Dokunulmayacak klasörlerini yeniden ekle.");
+  await user.click(screen.getByRole("button", { name: "Anladım" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("adı verilemeyen dosyanın yeri gösterilir", async () => {
+  const m = mockApi();
+  m.listHistory.mockResolvedValue([op(3, "trashed")]);
+  m.restore.mockResolvedValue(
+    restored({ kind: "stranded", detail: "C:\\x\\.zeyra-1" }, { kind: "failed", detail: "disk dolu" }),
+  );
+  const user = await go("Geçmiş");
+  await user.click(await screen.findByRole("button", { name: "Geri al" }));
+  expect(await screen.findByText(/C:\\x\\\.zeyra-1/)).toBeInTheDocument();
+  expect(screen.getByText(/disk dolu/)).toBeInTheDocument();
+});

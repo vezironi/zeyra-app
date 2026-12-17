@@ -130,3 +130,20 @@ test("bulunacak bir şey yoksa bunu söyler", async () => {
   expect(screen.getByText("Temizlenecek bir şey yok")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Çöpe taşı" })).toBeNull();
 });
+
+test("paketler silinirken çöpe taşındığı söylenmez", async () => {
+  const m = mockApi();
+  m.cleanSystemPackages.mockImplementation(() => new Promise(() => {}));
+  const user = await scanned(m, [
+    item({ id: "apt", category: "systemPackageCache", safety: "review", reversible: false }),
+  ]);
+  await user.click(screen.getByRole("button", { name: "Paket önbelleğini sil" }));
+  await user.click(within(dialog()).getByRole("button", { name: "Kalıcı sil" }));
+  expect(screen.getByText("Paket önbelleği siliniyor")).toBeInTheDocument();
+  expect(screen.queryByText(/Çöpe taşınıyor/)).toBeNull();
+});
+
+test("öğelerin yolu listede görünür", async () => {
+  await scanned(mockApi(), [item({ id: "a" })]);
+  expect(screen.getByText("C:\\x\\a")).toBeInTheDocument();
+});

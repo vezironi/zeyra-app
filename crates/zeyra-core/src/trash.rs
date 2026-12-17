@@ -31,6 +31,9 @@ pub struct VolumeQuota {
 pub enum RestoreError {
     Collision(PathBuf),
     Gone,
+    /// Öğe çöpten çıktı ama bir program tuttuğu için bu geçici adda kaldı.
+    /// Yeniden denemek işi tamamlar.
+    Stranded(PathBuf),
     Other(String),
 }
 
@@ -79,15 +82,32 @@ impl SystemTrash {
     fn restore_item(&self, entry: &TrashEntry, target: Option<PathBuf>) -> Result<(), RestoreError> {
         let entry = entry.clone();
         self.run(move || {
-            let item =
-                find(&entry).map_err(|r| RestoreError::Other(format!("{r:?}")))?.ok_or(RestoreError::Gone)?;
-            restore_to(item, &target.unwrap_or(entry.original_path))
+            let item = find(&entry).map_err(|r| RestoreError::Other(format!("{r:?}")))?;
+            let target = target.unwrap_or_else(|| entry.original_path.clone());
+            let Some(parent) = target.parent() else {
+                return Err(RestoreError::Other("invalid target".into()));
+            };
+            let staging = staging_path(&entry, parent);
+            match item {
+                Some(item) => restore_to(item, &staging, &target),
+                // Önceki deneme öğeyi çöpten çıkarmış ama adını verememiş.
+                None if cfg!(windows) && staging.symlink_metadata().is_ok() => finish(&staging, &target),
+                None => Err(RestoreError::Gone),
+            }
         })
         .unwrap_or_else(|| Err(RestoreError::Other("trash worker stopped".into())))
     }
 }
 
-fn restore_to(mut item: TrashItem, target: &Path) -> Result<(), RestoreError> {
+/// Geri alınırken kullanılan geçici ad. Öğeden türetilir ki yarıda kalan geri alma,
+/// uygulama yeniden açıldıktan sonra da bulunup tamamlanabilsin.
+pub fn staging_path(entry: &TrashEntry, parent: &Path) -> PathBuf {
+    let key = format!("{:?}|{:?}|{}", entry.id, entry.original_path, entry.deleted_at);
+    let id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, key.as_bytes());
+    parent.join(format!(".zeyra-{}", id.simple()))
+}
+
+fn restore_to(mut item: TrashItem, staging: &Path, target: &Path) -> Result<(), RestoreError> {
     let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
         return Err(RestoreError::Other("invalid target".into()));
     };
@@ -101,32 +121,51 @@ fn restore_to(mut item: TrashItem, target: &Path) -> Result<(), RestoreError> {
     }
     item.original_parent = parent.to_owned();
     item.name = name.to_owned();
-    place(item, target)
+    place(item, staging, target)
 }
 
 /// Kabuk, o anda oluşan bir dosyanın üzerine sormadan yazar. Bu yüzden öğe önce
 /// benzersiz bir ada getirilir, sonra değiştirmeyi reddeden çağrıyla adlandırılır.
 #[cfg(windows)]
-fn place(mut item: TrashItem, target: &Path) -> Result<(), RestoreError> {
-    let staging = target.with_file_name(format!(".zeyra-{}", uuid::Uuid::new_v4().simple()));
+fn place(mut item: TrashItem, staging: &Path, target: &Path) -> Result<(), RestoreError> {
     item.name = staging.file_name().unwrap_or_default().to_owned();
     os_limited::restore_all([item]).map_err(|e| RestoreError::Other(e.to_string()))?;
-    let mut result = platform::rename_new(&staging, target);
-    for n in 1..=99 {
-        match &result {
-            // Öğe çöpten çıktı; ortada bırakmak yerine kopya adıyla verilir.
+    finish(staging, target).or_else(|e| match e {
+        // Hedef tam bu sırada oluştu. Öğe çöpten çıktığı için kopya adıyla verilir.
+        RestoreError::Collision(_) => (1..=99)
+            .map(|n| finish(staging, &copy_name(target, n)))
+            .find(|r| !matches!(r, Err(RestoreError::Collision(_))))
+            .unwrap_or(Err(e)),
+        e => Err(e),
+    })
+}
+
+/// Geçici addaki öğeye asıl adını verir. Virüs tarayıcısı gibi programlar yeni dosyayı
+/// kısa süre tutabilir; birkaç saniye beklenir.
+#[cfg(windows)]
+fn finish(staging: &Path, target: &Path) -> Result<(), RestoreError> {
+    for attempt in 0..15 {
+        match platform::rename_new(staging, target) {
+            Ok(()) => return Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                result = platform::rename_new(&staging, &copy_name(target, n));
+                return Err(RestoreError::Collision(target.to_owned()));
             }
-            _ => break,
+            Err(_) if attempt < 14 => std::thread::sleep(std::time::Duration::from_millis(200)),
+            Err(_) => {}
         }
     }
-    result.map_err(|e| RestoreError::Other(format!("{e}: {}", staging.display())))
+    Err(RestoreError::Stranded(staging.to_owned()))
+}
+
+/// Linux'ta geçici ad kullanılmaz.
+#[cfg(not(windows))]
+fn finish(staging: &Path, _target: &Path) -> Result<(), RestoreError> {
+    Err(RestoreError::Stranded(staging.to_owned()))
 }
 
 /// Linux'ta kütüphane hedefi `create_new` ile ayırır; üzerine yazamaz.
 #[cfg(not(windows))]
-fn place(item: TrashItem, _target: &Path) -> Result<(), RestoreError> {
+fn place(item: TrashItem, _staging: &Path, _target: &Path) -> Result<(), RestoreError> {
     os_limited::restore_all([item]).map_err(|e| match e {
         trash::Error::RestoreCollision { path, .. } => RestoreError::Collision(path),
         e => RestoreError::Other(e.to_string()),
@@ -278,6 +317,11 @@ impl FakeTrash {
     /// Sıradaki `put` dosyayı taşır ve uygulama çökmüş gibi panikler.
     pub fn crash_after_put(&self) {
         self.0.crash_after_put.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    /// Kullanıcının belirli bir anda sildiği dosya.
+    pub fn put_at(&self, path: &Path, deleted_at: i64) {
+        self.put(path).unwrap();
+        self.0.entries.lock().unwrap().last_mut().unwrap().deleted_at = deleted_at;
     }
     pub fn fail_next_purge(&self) {
         self.0.purge_fails.store(true, std::sync::atomic::Ordering::SeqCst);

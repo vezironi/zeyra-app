@@ -178,3 +178,20 @@ fn partly_purged_item_is_not_called_restored() {
     assert_eq!(e.history().get(op).unwrap().unwrap().records[0].state, RecordState::PurgeFailed);
     assert_eq!(outcomes(&mut e, op, CollisionChoice::Skip), [RestoreOutcome::RestoredPartly]);
 }
+
+#[test]
+fn recovery_does_not_claim_much_later_deletions() {
+    let (w, t, mut e) = setup();
+    let a = w.file("a", "kullanıcının");
+    // Kayıt "taşınıyor" oldu ama taşıma başlamadan uygulama öldü.
+    t.before_put(|_| panic!("simulated crash"));
+    assert!(catch_unwind(AssertUnwindSafe(|| clean(&mut e, &[&a]))).is_err());
+    drop(e);
+    let t = FakeTrash::new(&w.root);
+    t.put_at(&a, zeyra_core::history::now() + 3600);
+    let mut e = engine(&w, &t);
+    assert_eq!(e.recover_pending().unwrap(), 0);
+    let op = e.history().list(1).unwrap().remove(0);
+    e.purge(op.id).unwrap();
+    assert_eq!(t.list().unwrap().len(), 1);
+}

@@ -3,6 +3,7 @@
 mod commands;
 
 use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use zeyra_core::app::App;
 use zeyra_core::safety::SafetyPolicy;
 use zeyra_core::trash::SystemTrash;
@@ -19,9 +20,24 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
-            let core =
-                App::open(&data, Box::new(SystemTrash::new()), Box::new(SafetyPolicy::for_current_user))?;
-            app.manage(core);
+            let policy = Box::new(SafetyPolicy::for_current_user);
+            match App::open(&data, Box::new(SystemTrash::new()), policy) {
+                Ok(core) => {
+                    app.manage(core);
+                }
+                Err(e) => {
+                    // Sürüm derlemesinde konsol yok; yoksa uygulama sessizce kapanırdı.
+                    let handle = app.handle().clone();
+                    app.dialog()
+                        .message(format!(
+                            "Zeyra açılamadı / Zeyra could not start\n\n{e}\n{}",
+                            data.display()
+                        ))
+                        .kind(MessageDialogKind::Error)
+                        .title("Zeyra")
+                        .show(move |_| handle.exit(1));
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

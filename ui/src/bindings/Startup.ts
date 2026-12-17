@@ -5,4 +5,8 @@ export type Startup = { settings: Settings,
 /**
  * Ayar dosyası bozuktu; hariç tutulan klasörler de sıfırlandı.
  */
-settingsWereReset: boolean, };
+settingsWereReset: boolean, 
+/**
+ * Geçmiş dosyası bozuktu; eski işlemler buradan geri alınamaz.
+ */
+historyWasReset: boolean, };
