@@ -120,9 +120,9 @@ impl Tree {
     /// Yolu içeren en derin klasör ve bunun yolun tam kendisi olup olmadığı.
     /// Yol bu diskte değilse `None`.
     pub fn find(&self, path: &Path) -> Option<(DirId, bool)> {
-        let mut names = path.strip_prefix(self.name(0)).ok()?.iter();
+        let names = path.strip_prefix(self.name(0)).ok()?.iter();
         let mut at = 0;
-        while let Some(name) = names.next() {
+        for name in names {
             match self.dirs(at).find(|&d| self.name(d) == name) {
                 Some(d) => at = d,
                 None => return Some((at, false)),
