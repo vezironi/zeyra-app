@@ -27,7 +27,8 @@ const MAP_LIMIT: usize = 200;
 pub(crate) struct FileTools {
     /// Bağlama noktasına göre dizinler.
     indexes: Mutex<HashMap<String, DiskIndex>>,
-    duplicates: Mutex<Vec<Vec<FileRec>>>,
+    /// Son kopya karşılaştırması; hiç yapılmadıysa `None`.
+    duplicates: Mutex<Option<Vec<Vec<FileRec>>>>,
     cancel: Mutex<CancelToken>,
     listing: Mutex<Listing>,
 }
@@ -192,17 +193,27 @@ impl App {
     }
 
     pub fn large_files(&self) -> LargeFiles {
+        let (items, files) = self.large_candidates(LARGE_MIN).unwrap_or_default().into_iter().unzip();
+        LargeFiles { scan_id: lock(&self.engine).register_scan_in(ScanSlot::Large, items), files }
+    }
+
+    /// `min` ve üstündeki hâlâ geçerli dosyalar, büyükten küçüğe; dizin yoksa `None`.
+    /// Tarama kaydetmez.
+    pub(crate) fn large_candidates(&self, min: u64) -> Option<Vec<(ScanItem, FileView)>> {
         let policy = self.current_policy();
         let checker = policy.checker();
-        let mut found: Vec<_> = lock(&self.files.indexes)
+        let indexes = lock(&self.files.indexes);
+        if indexes.is_empty() {
+            return None;
+        }
+        let mut found: Vec<_> = indexes
             .values()
             .flat_map(|i| &i.files)
-            .filter(|f| f.len >= LARGE_MIN)
+            .filter(|f| f.len >= min)
             .filter_map(|f| item(f, Category::LargeFile, None, &checker))
             .collect();
         found.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes).then_with(|| a.0.path.cmp(&b.0.path)));
-        let (items, files) = found.into_iter().unzip();
-        LargeFiles { scan_id: lock(&self.engine).register_scan_in(ScanSlot::Large, items), files }
+        Some(found)
     }
 
     /// Dizindeki içerik dosyalarını karşılaştırır; sonuç `duplicates` ile alınır.
@@ -218,7 +229,7 @@ impl App {
             .cloned()
             .collect();
         let groups = duplicates::find(files, &cancel, progress).ok_or(CoreError::Cancelled)?;
-        *lock(&self.files.duplicates) = groups;
+        *lock(&self.files.duplicates) = Some(groups);
         Ok(())
     }
 
@@ -228,24 +239,32 @@ impl App {
 
     /// Son karşılaştırmanın hâlâ geçerli grupları.
     pub fn duplicates(&self) -> Duplicates {
-        let policy = self.current_policy();
-        let checker = policy.checker();
         let mut items = Vec::new();
         let mut groups = Vec::new();
-        for (n, group) in lock(&self.files.duplicates).iter().enumerate() {
-            let found: Vec<_> =
-                group.iter().filter_map(|f| item(f, Category::Duplicate, Some(n as u64), &checker)).collect();
-            if found.len() > 1 {
-                let (group_items, files): (Vec<_>, Vec<FileView>) = found.into_iter().unzip();
-                items.extend(group_items);
-                groups.push(DuplicateGroup {
-                    // Hard link'i olan kopya yer açmaz görünür; grubun boyutu en büyüğüdür.
-                    bytes_each: files.iter().map(|f| f.bytes).max().unwrap_or(0),
-                    files,
-                });
-            }
+        for found in self.duplicate_candidates().unwrap_or_default() {
+            let (group_items, files): (Vec<_>, Vec<FileView>) = found.into_iter().unzip();
+            items.extend(group_items);
+            groups.push(DuplicateGroup {
+                // Hard link'i olan kopya yer açmaz görünür; grubun boyutu en büyüğüdür.
+                bytes_each: files.iter().map(|f| f.bytes).max().unwrap_or(0),
+                files,
+            });
         }
         Duplicates { scan_id: lock(&self.engine).register_scan_in(ScanSlot::Duplicates, items), groups }
+    }
+
+    /// Son karşılaştırmanın hâlâ en az iki geçerli dosyası olan grupları; hiç karşılaştırılmadıysa
+    /// `None`. Tarama kaydetmez.
+    pub(crate) fn duplicate_candidates(&self) -> Option<Vec<Vec<(ScanItem, FileView)>>> {
+        let policy = self.current_policy();
+        let checker = policy.checker();
+        let stored = lock(&self.files.duplicates);
+        let groups = stored.as_ref()?.iter().enumerate().filter_map(|(n, group)| {
+            let found: Vec<_> =
+                group.iter().filter_map(|f| item(f, Category::Duplicate, Some(n as u64), &checker)).collect();
+            (found.len() > 1).then_some(found)
+        });
+        Some(groups.collect())
     }
 
     /// Klasörün içi. Boyutlar dizinden, dosyalar diskin şu anki halinden gelir.
@@ -404,6 +423,7 @@ impl App {
         };
         if lock(&self.files.duplicates)
             .iter()
+            .flatten()
             .any(|g| g.iter().any(|f| going(&f.path)) && !g.iter().any(stays))
         {
             out.push(MoveWarning::NoCopyLeft);

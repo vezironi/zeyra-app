@@ -140,6 +140,11 @@ impl Engine {
         id
     }
 
+    /// Bir aracın güncel taraması; hiç yapılmadıysa `None`.
+    pub fn slot_items(&self, slot: ScanSlot) -> Option<(&ScanId, &[ScanItem])> {
+        self.scans.iter().find(|s| s.slot == slot).map(|s| (&s.id, s.items.as_slice()))
+    }
+
     /// Taramadaki seçili öğeler; tarama eskiyse boş.
     pub fn items(&self, scan: &str, ids: &[ItemId]) -> Vec<ScanItem> {
         let scan = self.scans.iter().find(|s| s.id == scan);
