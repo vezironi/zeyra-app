@@ -4,7 +4,7 @@ use crate::history::{History, Record, RecordState};
 use crate::model::{Category, ItemId, ItemResult, OpId, Outcome, Reason, ScanId, ScanItem};
 use crate::rules::syspkg::PkgCache;
 use crate::rules::{is_running, running_processes};
-use crate::safety::{resolve, revalidate, same_path, SafetyPolicy};
+use crate::safety::{fingerprint, resolve, revalidate, same_path, SafetyPolicy};
 use crate::trash::{copy_name, RestoreError, TrashBackend, TrashEntry, VolumeQuota};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -15,9 +15,24 @@ pub struct Engine {
     policy: SafetyPolicy,
     trash: Box<dyn TrashBackend>,
     history: History,
-    scan: Option<(ScanId, Vec<ScanItem>)>,
+    scans: Vec<Scan>,
     processes: ProcessProbe,
     packages: Option<PkgCache>,
+}
+
+/// Her aracın kendi güncel taraması vardır; biri diğerininkini geçersiz kılmaz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanSlot {
+    Cleanup,
+    Large,
+    Duplicates,
+    Map,
+}
+
+struct Scan {
+    id: ScanId,
+    slot: ScanSlot,
+    items: Vec<ScanItem>,
 }
 
 /// Çalışan programların adlarını verir.
@@ -87,7 +102,7 @@ impl Engine {
             policy,
             trash,
             history,
-            scan: None,
+            scans: vec![],
             processes: Box::new(running_processes),
             packages: PkgCache::system(),
         }
@@ -111,16 +126,22 @@ impl Engine {
         self.policy = policy;
     }
 
-    /// Yeni tarama öncekini geçersiz kılar.
+    /// Temizlik taraması.
     pub fn register_scan(&mut self, items: Vec<ScanItem>) -> ScanId {
+        self.register_scan_in(ScanSlot::Cleanup, items)
+    }
+
+    /// Aynı aracın yeni taraması öncekini geçersiz kılar.
+    pub fn register_scan_in(&mut self, slot: ScanSlot, items: Vec<ScanItem>) -> ScanId {
         let id = uuid::Uuid::new_v4().to_string();
-        self.scan = Some((id.clone(), items));
+        self.scans.retain(|s| s.slot != slot);
+        self.scans.push(Scan { id: id.clone(), slot, items });
         id
     }
 
     pub fn item_path(&self, scan: &str, id: &str) -> Option<PathBuf> {
-        let (current, items) = self.scan.as_ref()?;
-        items.iter().find(|i| current == scan && i.id == id).map(|i| i.path.clone())
+        let scan = self.scans.iter().find(|s| s.id == scan)?;
+        scan.items.iter().find(|i| i.id == id).map(|i| i.path.clone())
     }
 
     /// Seçilenleri çöpe taşır. Her tarama bir kez kullanılabilir.
@@ -130,10 +151,8 @@ impl Engine {
         ids: &[ItemId],
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<CleanReport, CoreError> {
-        let items = match &self.scan {
-            Some((id, items)) if id == scan => items,
-            _ => return Err(CoreError::ScanExpired),
-        };
+        let current = self.scans.iter().position(|s| s.id == scan).ok_or(CoreError::ScanExpired)?;
+        let items = &self.scans[current].items;
         let mut seen = HashSet::new();
         let mut selected = Vec::new();
         let mut results = Vec::new();
@@ -155,20 +174,26 @@ impl Engine {
             self.trash.list().map_err(|_| CoreError::TrashUnreadable)?.into_iter().collect();
 
         // Buradan sonra tarama tüketilmiştir; ikinci istek hiçbir şey silemez.
-        self.scan = None;
+        let items = self.scans.remove(current).items;
         let op = self.history.begin(&selected)?;
 
         // Bundan sonraki kayıt hataları işlemi kesmez: taşınanlar mutlaka raporlanmalı.
         // Yazılamayan durumu `recover_pending` tamamlar.
         let total = selected.len();
         let mut trashed = Vec::new();
+        let mut moved: HashSet<&str> = HashSet::new();
         let mut trashed_bytes = 0;
         for (n, (item, record)) in selected.iter().zip(&op.records).enumerate() {
-            let outcome = self.move_to_trash(item, record.id, &quotas);
+            let outcome = if item.group.is_some() && !another_copy_stays(item, &items, &moved) {
+                Outcome::Skipped(Reason::LastCopy)
+            } else {
+                self.move_to_trash(item, record.id, &quotas)
+            };
             match &outcome {
                 Outcome::Trashed => {
                     trashed_bytes += item.fingerprint.bytes;
                     trashed.push((record.id, resolve(&item.path)));
+                    moved.insert(item.id.as_str());
                 }
                 Outcome::Skipped(r) => self.mark(record.id, RecordState::Skipped, r),
                 Outcome::Failed(r) => self.mark(record.id, RecordState::Failed, r),
@@ -258,11 +283,11 @@ impl Engine {
     /// Sistem paket önbelleğini paket yöneticisiyle siler. Geri alınamaz; ayrı onay ister.
     /// Taramanın kalanı geçerli kalır, öğenin kendisi bir kez kullanılabilir.
     pub fn clean_system_packages(&mut self, scan: &str, id: &str) -> Result<u64, CoreError> {
-        let (Some((current, items)), Some(packages)) = (&mut self.scan, &self.packages) else {
-            return Err(CoreError::ScanExpired);
-        };
+        let current = self.scans.iter_mut().find(|s| s.id == scan).ok_or(CoreError::ScanExpired)?;
+        let packages = self.packages.as_ref().ok_or(CoreError::ScanExpired)?;
+        let items = &mut current.items;
         let found = items.iter().position(|i| i.id == id && i.category == Category::SystemPackageCache);
-        let Some(i) = found.filter(|_| current == scan) else { return Err(CoreError::ScanExpired) };
+        let i = found.ok_or(CoreError::ScanExpired)?;
         let item = items.remove(i);
         let op = self.history.begin(&[item])?;
         let result = packages.clean();
@@ -418,6 +443,16 @@ impl Engine {
         }
         Ok(recovered)
     }
+}
+
+/// Grupta, taşınmamış ve taramadan beri değişmemiş başka bir kopya var mı?
+fn another_copy_stays(item: &ScanItem, all: &[ScanItem], moved: &HashSet<&str>) -> bool {
+    all.iter().any(|o| {
+        o.group == item.group
+            && o.id != item.id
+            && !moved.contains(o.id.as_str())
+            && fingerprint(&o.path).is_ok_and(|now| now == o.fingerprint)
+    })
 }
 
 /// Tek bir öğenin çöpe taşınması için cömert üst sınır (saniye).

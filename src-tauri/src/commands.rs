@@ -5,8 +5,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::reveal_item_in_dir;
 use zeyra_core::app::{App, DiskView, OperationView, Startup};
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
+use zeyra_core::index::DiskUsage;
 use zeyra_core::settings::Settings;
-use zeyra_core::usage::DiskUsage;
 use zeyra_core::CoreError;
 
 type Res<T> = Result<T, CoreError>;

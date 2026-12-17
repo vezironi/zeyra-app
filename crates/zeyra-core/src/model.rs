@@ -18,6 +18,9 @@ pub enum Category {
     CrashReports,
     ProjectArtifacts,
     SystemPackageCache,
+    LargeFile,
+    Duplicate,
+    MapItem,
 }
 
 /// `Safe`: uygulamanın kendiliğinden yeniden oluşturduğu veri.
@@ -68,6 +71,8 @@ pub struct ScanItem {
     pub label: String,
     pub path: PathBuf,
     pub fingerprint: Fingerprint,
+    /// Aynı içerikteki dosyaların ortak numarası; gruptan en az biri yerinde kalır.
+    pub group: Option<u64>,
     /// Veriyi kullanan program; silmeden önce kapalı olmalı.
     pub owner: Option<String>,
     /// Öğeyi engelleyen açık programın adı.
@@ -118,6 +123,8 @@ pub enum Reason {
     TrashUnavailable,
     UnknownItem,
     Blocked,
+    /// Geriye aynı içerikte sağlam bir kopya kalmayacaktı.
+    LastCopy,
     Other(String),
 }
 

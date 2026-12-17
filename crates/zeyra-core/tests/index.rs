@@ -2,8 +2,8 @@ mod common;
 use common::*;
 use std::fs;
 use std::path::Path;
+use zeyra_core::index::{complete, index_disk, UsageKind::*, UsagePart};
 use zeyra_core::scan::CancelToken;
-use zeyra_core::usage::{complete, measure, UsageKind::*, UsagePart};
 
 const KB8: u64 = 8192;
 
@@ -13,7 +13,7 @@ fn put(root: &Path, rel: &str) {
     fs::write(p, vec![7u8; KB8 as usize]).unwrap();
 }
 
-fn of(parts: &[UsagePart], kind: zeyra_core::usage::UsageKind) -> u64 {
+fn of(parts: &[UsagePart], kind: zeyra_core::index::UsageKind) -> u64 {
     parts.iter().find(|p| p.kind == kind).map_or(0, |p| p.bytes / KB8)
 }
 
@@ -48,7 +48,7 @@ fn files_are_split_by_kind() {
     {
         put(&root, f);
     }
-    let parts = measure(&root, &home, &CancelToken::new(), &|_| {}).unwrap();
+    let parts = index_disk(&root, &home, &CancelToken::new(), &|_| {}).unwrap().parts;
     let got = [System, Apps, AppData, Developer, Photos, Videos, Music, Documents, Archives, Other]
         .map(|k| of(&parts, k));
     assert_eq!(got, [2, 3, 1, 3, 2, 1, 1, 2, 1, 1], "{parts:?}");
@@ -59,7 +59,7 @@ fn folder_name_alone_is_not_a_system_folder() {
     // Yalnızca diskin kökündeki "Windows" sistemdir.
     let (_d, root) = disk();
     put(&root, "ev/ben/Windows/usr/a.jpg");
-    let parts = measure(&root, &root.join("ev/ben"), &CancelToken::new(), &|_| {}).unwrap();
+    let parts = index_disk(&root, &root.join("ev/ben"), &CancelToken::new(), &|_| {}).unwrap().parts;
     assert_eq!((of(&parts, Photos), of(&parts, System)), (1, 0));
 }
 
@@ -70,11 +70,11 @@ fn links_are_not_followed_and_cancel_stops() {
     let root = w.root.join("disk");
     fs::create_dir_all(&root).unwrap();
     link_dir(&w.system, &root.join("bag"));
-    let parts = measure(&root, &root.join("yok"), &CancelToken::new(), &|_| {}).unwrap();
+    let parts = index_disk(&root, &root.join("yok"), &CancelToken::new(), &|_| {}).unwrap().parts;
     assert!(parts.is_empty(), "{parts:?}");
     let cancel = CancelToken::new();
     cancel.cancel();
-    assert!(measure(&root, &root, &cancel, &|_| {}).is_none());
+    assert!(index_disk(&root, &root, &cancel, &|_| {}).is_none());
 }
 
 #[test]
@@ -85,4 +85,63 @@ fn unreadable_space_is_shown_and_total_never_exceeds_used() {
     // Sistem klasöründeki hard link'ler iki kez sayılabilir.
     let parts = complete(vec![part(System, 40), part(Videos, 10)], 35);
     assert_eq!(parts, [part(System, 25), part(Videos, 10)]);
+}
+
+fn big(root: &Path, rel: &str) {
+    let p = root.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, vec![7u8; 1 << 20]).unwrap();
+}
+
+#[test]
+fn tree_knows_sizes_and_paths() {
+    let (_d, root) = disk();
+    put(&root, "a/b/c/1");
+    put(&root, "a/b/2");
+    put(&root, "a/3");
+    put(&root, "4");
+    let tree = index_disk(&root, &root.join("yok"), &CancelToken::new(), &|_| {}).unwrap().tree;
+    let child = |id, name: &str| tree.dirs(id).find(|&c| tree.name(c) == name).unwrap();
+    let a = child(0, "a");
+    let b = child(a, "b");
+    assert_eq!([tree.bytes(0), tree.bytes(a), tree.bytes(b)].map(|n| n / KB8), [4, 3, 2]);
+    assert_eq!(tree.path(b), root.join("a/b"));
+    assert_eq!(tree.parent(b), Some(a));
+    assert_eq!(tree.parent(0), None);
+}
+
+#[test]
+fn only_the_users_own_files_are_collected() {
+    let (_d, root) = disk();
+    let home = root.join("ev/ben");
+    for f in ["V/film.mkv", "ev/ben/Belgeler/b.pdf", "Oyun/steamapps/x.pak", "kod/node_modules/y.zip"] {
+        big(&root, f);
+    }
+    big(&root, if cfg!(windows) { "Windows/w.iso" } else { "usr/w.iso" });
+    big(&root, if cfg!(windows) { "ev/ben/AppData/v.mp4" } else { "ev/ben/.config/v.mp4" });
+    put(&root, "V/küçük.mkv");
+    if cfg!(windows) {
+        // Taşınabilir program: kendi klasöründe .exe ve .dll.
+        for f in ["Araç/p.exe", "Araç/p.dll", "Araç/veri/doku.png"] {
+            big(&root, f);
+        }
+    }
+    let mut files: Vec<_> = index_disk(&root, &home, &CancelToken::new(), &|_| {})
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|f| f.path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"))
+        .collect();
+    files.sort();
+    assert_eq!(files, ["V/film.mkv", "ev/ben/Belgeler/b.pdf"]);
+}
+
+#[test]
+fn downloads_with_installers_is_not_a_program() {
+    let (_d, root) = disk();
+    let home = root.join("ev/ben");
+    for f in ["ev/ben/Downloads/a.exe", "ev/ben/Downloads/b.dll", "ev/ben/Downloads/c.zip"] {
+        big(&root, f);
+    }
+    assert_eq!(index_disk(&root, &home, &CancelToken::new(), &|_| {}).unwrap().files.len(), 3);
 }

@@ -109,6 +109,7 @@ impl ScanContext {
                 label: label.into(),
                 path: path.to_owned(),
                 fingerprint,
+                group: None,
                 owner: None,
                 blocked_by: None,
                 reversible: true,

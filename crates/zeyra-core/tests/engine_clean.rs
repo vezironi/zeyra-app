@@ -157,3 +157,46 @@ fn irreversible_or_blocked_item_is_rejected() {
     assert!(a.exists() && b.exists());
     assert_eq!(fs::read_to_string(a).unwrap(), "a");
 }
+
+fn copies(r: &Rig) -> Vec<ScanItem> {
+    ["1", "2", "3"].map(|n| ScanItem { group: Some(9), ..item(&r.w.file(&format!("k{n}"), "aynı")) }).into()
+}
+
+#[test]
+fn last_copy_always_stays() {
+    let mut r = rig();
+    let items = copies(&r);
+    let out = r.clean(items);
+    assert_eq!(out, [Outcome::Trashed, Outcome::Trashed, Outcome::Skipped(Reason::LastCopy)]);
+    assert!(r.w.home.join("k3").exists());
+}
+
+#[test]
+fn copy_is_kept_when_the_other_one_vanished_or_changed() {
+    for change in [None, Some("başka içerik")] {
+        let mut r = rig();
+        let items: Vec<_> = copies(&r).into_iter().take(2).collect();
+        let scan = r.engine.register_scan(items.clone());
+        match change {
+            None => fs::remove_file(&items[1].path).unwrap(),
+            Some(text) => fs::write(&items[1].path, text).unwrap(),
+        }
+        let rep = r.engine.clean(&scan, std::slice::from_ref(&items[0].id), &mut |_, _| {}).unwrap();
+        assert_eq!(rep.results[0].outcome, Outcome::Skipped(Reason::LastCopy));
+        assert!(items[0].path.exists());
+    }
+}
+
+#[test]
+fn scans_of_different_tools_live_side_by_side() {
+    use zeyra_core::engine::ScanSlot;
+    let mut r = rig();
+    let (a, b) = (r.w.file("a", "a"), r.w.file("b", "b"));
+    let cleanup = r.engine.register_scan(vec![item(&a)]);
+    let old = r.engine.register_scan_in(ScanSlot::Large, vec![item(&b)]);
+    let large = r.engine.register_scan_in(ScanSlot::Large, vec![item(&b)]);
+    assert_eq!(r.engine.clean(&old, &[], &mut |_, _| {}).unwrap_err(), CoreError::ScanExpired);
+    r.engine.clean(&large, &[item(&b).id], &mut |_, _| {}).unwrap();
+    r.engine.clean(&cleanup, &[item(&a).id], &mut |_, _| {}).unwrap();
+    assert!(!a.exists() && !b.exists());
+}

@@ -1,12 +1,14 @@
-//! Bir diskin neyle dolu olduğunu türlere böler. Dosya içeriği okunmaz:
-//! yalnızca yer, uzantı ve dizin listesindeki boyut kullanılır.
+//! Bir diski bir kez gezip dizinini çıkarır: neyle dolu olduğu, klasör ağacı ve
+//! kullanıcının büyükçe dosyaları. Dosya içeriği okunmaz; yalnızca yer, uzantı ve
+//! dizin listesindeki boyut kullanılır.
 use crate::platform;
 use crate::scan::CancelToken;
 use serde::{Deserialize, Serialize};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -53,21 +55,104 @@ pub struct DiskUsage {
     pub measured_at: i64,
 }
 
+/// Kopya ve büyük dosya listelerine girebilecek en küçük dosya.
+pub const MIN_FILE: u64 = 1 << 20;
+
+/// Kullanıcının kendi dosyası; program, sistem ve geliştirici klasörlerinin dışında.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileRec {
+    pub path: PathBuf,
+    pub len: u64,
+    pub modified: Option<SystemTime>,
+    pub kind: UsageKind,
+}
+
+pub type DirId = u32;
+
+#[derive(Debug)]
+struct Node {
+    name: OsString,
+    parent: DirId,
+    /// Klasörün doğrudan içindeki dosyalar; gezi bitince altındakiler de eklenir.
+    bytes: u64,
+    dirs: std::ops::Range<DirId>,
+}
+
+/// Klasör ağacı. Kök, diskin kendisidir ve kimliği 0'dır.
+#[derive(Debug)]
+pub struct Tree {
+    nodes: Vec<Node>,
+}
+
+impl Tree {
+    pub fn dirs(&self, id: DirId) -> impl Iterator<Item = DirId> {
+        self.nodes[id as usize].dirs.clone()
+    }
+    pub fn name(&self, id: DirId) -> &OsStr {
+        &self.nodes[id as usize].name
+    }
+    pub fn bytes(&self, id: DirId) -> u64 {
+        self.nodes[id as usize].bytes
+    }
+    pub fn parent(&self, id: DirId) -> Option<DirId> {
+        (id != 0).then(|| self.nodes[id as usize].parent)
+    }
+    pub fn contains(&self, id: DirId) -> bool {
+        (id as usize) < self.nodes.len()
+    }
+    /// Kökten klasöre kadar kimlikler.
+    pub fn trail(&self, id: DirId) -> Vec<DirId> {
+        let mut out = vec![id];
+        while let Some(p) = self.parent(out[out.len() - 1]) {
+            out.push(p);
+        }
+        out.reverse();
+        out
+    }
+    pub fn path(&self, id: DirId) -> PathBuf {
+        self.trail(id).into_iter().map(|d| self.name(d)).collect()
+    }
+    /// Çöpe giden yerin boyutunu üst klasörlerden düşer.
+    pub fn shrink(&mut self, id: DirId, bytes: u64) {
+        for d in self.trail(id) {
+            let n = &mut self.nodes[d as usize].bytes;
+            *n = n.saturating_sub(bytes);
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct DiskIndex {
+    pub parts: Vec<UsagePart>,
+    pub tree: Tree,
+    pub files: Vec<FileRec>,
+}
+
 struct Walk<'a> {
     mount: &'a Path,
     home: &'a Path,
     cancel: &'a CancelToken,
     totals: [AtomicU64; KINDS.len()],
+    nodes: Mutex<Vec<Node>>,
+    files: Mutex<Vec<FileRec>>,
 }
 
 /// `mount` diskini gezer. İptalde `None`. `progress` yarım saniyede bir ara sonuç alır.
-pub fn measure(
+pub fn index_disk(
     mount: &Path,
     home: &Path,
     cancel: &CancelToken,
     progress: &(dyn Fn(Vec<UsagePart>) + Sync),
-) -> Option<Vec<UsagePart>> {
-    let walk = Walk { mount, home, cancel, totals: Default::default() };
+) -> Option<DiskIndex> {
+    let root = Node { name: mount.as_os_str().to_owned(), parent: 0, bytes: 0, dirs: 0..0 };
+    let walk = Walk {
+        mount,
+        home,
+        cancel,
+        totals: Default::default(),
+        nodes: Mutex::new(vec![root]),
+        files: Mutex::default(),
+    };
     let done = AtomicBool::new(false);
     // Bilgisayar kullanılabilir kalsın diye çekirdeklerin yarısı.
     let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(2, 8));
@@ -81,11 +166,21 @@ pub fn measure(
                 }
             }
         });
-        pool.scope(|s| walk.dir(mount.to_path_buf(), None, s));
+        pool.scope(|s| walk.dir(0, mount.to_path_buf(), None, s));
         done.store(true, Relaxed);
         reporter.thread().unpark();
     });
-    (!cancel.is_cancelled()).then(|| walk.parts())
+    if cancel.is_cancelled() {
+        return None;
+    }
+    let parts = walk.parts();
+    let mut nodes = walk.nodes.into_inner().ok()?;
+    // Alt klasörün kimliği üstününkinden büyüktür; sondan başa tek geçiş yeter.
+    for i in (1..nodes.len()).rev() {
+        let (parent, bytes) = (nodes[i].parent, nodes[i].bytes);
+        nodes[parent as usize].bytes += bytes;
+    }
+    Some(DiskIndex { parts, tree: Tree { nodes }, files: walk.files.into_inner().ok()? })
 }
 
 impl Walk<'_> {
@@ -99,29 +194,66 @@ impl Walk<'_> {
     }
 
     /// `kind`: üst klasörden gelen tür. Bir kez belirlenince altındaki her şey ona aittir.
-    fn dir<'s>(&'s self, dir: PathBuf, kind: Option<UsageKind>, scope: &rayon::Scope<'s>) {
+    fn dir<'s>(&'s self, id: DirId, dir: PathBuf, kind: Option<UsageKind>, scope: &rayon::Scope<'s>) {
         if self.cancel.is_cancelled() {
             return;
         }
         // Okunamayan klasör atlanır; payı `Unmeasured` içinde görünür.
         let Ok(entries) = std::fs::read_dir(&dir) else { return };
+        let mut files = Vec::new();
+        let mut dirs = Vec::new();
         for entry in entries.flatten() {
             let Ok(meta) = entry.metadata() else { continue };
             if platform::is_link(&meta) {
                 continue;
             }
-            let path = entry.path();
-            if meta.is_dir() {
-                if platform::is_other_disk(&path, &meta) {
-                    continue;
-                }
-                let kind = self.dir_kind(&path, &entry.file_name(), kind);
-                scope.spawn(move |s| self.dir(path, kind, s));
-            } else if meta.is_file() {
-                let kind = kind.unwrap_or_else(|| self.file_kind(&path));
-                self.totals[kind as usize].fetch_add(platform::disk_usage(&path, &meta), Relaxed);
+            if meta.is_file() {
+                files.push((entry.path(), meta));
+            } else if meta.is_dir() && !platform::is_other_disk(&entry.path(), &meta) {
+                dirs.push(entry.file_name());
             }
         }
+        let kind = kind.or_else(|| self.is_portable_program(&dir, &files).then_some(Apps));
+
+        let mut own = 0;
+        let mut kept = Vec::new();
+        for (path, meta) in files {
+            let file_kind = kind.unwrap_or_else(|| self.file_kind(&path));
+            let bytes = platform::disk_usage(&path, &meta);
+            own += bytes;
+            self.totals[file_kind as usize].fetch_add(bytes, Relaxed);
+            if kind.is_none()
+                && file_kind != System
+                && meta.len() >= MIN_FILE
+                && !platform::is_cloud_only(&meta)
+            {
+                kept.push(FileRec { path, len: meta.len(), modified: meta.modified().ok(), kind: file_kind });
+            }
+        }
+        if !kept.is_empty() {
+            lock(&self.files).append(&mut kept);
+        }
+        let first = {
+            let mut nodes = lock(&self.nodes);
+            let first = nodes.len() as DirId;
+            nodes[id as usize].bytes = own;
+            nodes[id as usize].dirs = first..first + dirs.len() as DirId;
+            nodes.extend(dirs.iter().map(|n| Node { name: n.clone(), parent: id, bytes: 0, dirs: 0..0 }));
+            first
+        };
+        for (child, name) in (first..).zip(dirs) {
+            let path = dir.join(&name);
+            let kind = self.dir_kind(&path, &name, kind);
+            scope.spawn(move |s| self.dir(child, path, kind, s));
+        }
+    }
+
+    /// Kurulum gerektirmeyen program: `.exe` ile `.dll` yan yana. İndirilenler gibi
+    /// kullanıcının ana klasörleri öyle görünse de program değildir.
+    fn is_portable_program(&self, dir: &Path, files: &[(PathBuf, std::fs::Metadata)]) -> bool {
+        let has =
+            |ext: &str| files.iter().any(|(p, _)| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)));
+        cfg!(windows) && dir != self.mount && dir.parent() != Some(self.home) && has("exe") && has("dll")
     }
 
     fn dir_kind(&self, path: &Path, name: &OsStr, inherited: Option<UsageKind>) -> Option<UsageKind> {
@@ -146,9 +278,7 @@ impl Walk<'_> {
             return inherited;
         }
         match name.as_str() {
-            "steamapps" | "epic games" | "riot games" | "xboxgames" | "gog games" | "gog galaxy" => {
-                Some(Apps)
-            }
+            n if GAME_LIBRARIES.contains(&n) => Some(Apps),
             "node_modules" | ".git" | ".venv" | "venv" | "__pycache__" | ".gradle" => Some(Developer),
             "target" if path.with_file_name("Cargo.toml").is_file() => Some(Developer),
             _ => None,
@@ -165,6 +295,23 @@ impl Walk<'_> {
         path.extension().map_or(Other, |e| extension_kind(&e.to_string_lossy().to_lowercase()))
     }
 }
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Kurulu program, oyun veya sistem klasörünün içi mi? Oradan tek tek silmek programı
+/// bozar; kaldırma Uygulamalar'ın işidir.
+pub fn in_program_area(mount: &Path, path: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(mount) else { return true };
+    let names = rel.iter().map(|n| n.to_string_lossy().to_lowercase());
+    names
+        .enumerate()
+        .any(|(i, n)| (i == 0 && root_kind(&n).is_some()) || GAME_LIBRARIES.contains(&n.as_str()))
+}
+
+const GAME_LIBRARIES: [&str; 6] =
+    ["steamapps", "epic games", "riot games", "xboxgames", "gog games", "gog galaxy"];
 
 /// Diskin kökündeki klasörler.
 fn root_kind(name: &str) -> Option<UsageKind> {
@@ -208,7 +355,7 @@ fn home_kind(rel: &str) -> Option<UsageKind> {
     }
 }
 
-fn extension_kind(ext: &str) -> UsageKind {
+pub(crate) fn extension_kind(ext: &str) -> UsageKind {
     match ext {
         "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "bmp" | "tif" | "tiff" | "svg"
         | "raw" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "orf" | "rw2" | "psd" | "avif" => Photos,

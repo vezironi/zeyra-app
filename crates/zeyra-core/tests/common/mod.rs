@@ -62,6 +62,7 @@ pub fn item(path: &Path) -> ScanItem {
         label: path.file_name().unwrap().to_string_lossy().into_owned(),
         path: path.to_path_buf(),
         fingerprint: fingerprint(path).unwrap(),
+        group: None,
         owner: None,
         blocked_by: None,
         reversible: true,

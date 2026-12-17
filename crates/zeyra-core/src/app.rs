@@ -2,13 +2,13 @@
 use crate::engine::{CleanReport, CollisionChoice, Engine, PurgeReport, RestoreResult};
 use crate::error::CoreError;
 use crate::history::{now, History, Operation, RecordState};
+use crate::index::{complete, index_disk, DiskUsage};
 use crate::model::{Category, ItemId, OpId, ScanId, ScanItem};
 use crate::rules;
 use crate::safety::SafetyPolicy;
 use crate::scan::{run_scan, CancelToken, KnownDirs, ScanContext, ScanEvent};
 use crate::settings::{set_aside, Settings};
 use crate::trash::TrashBackend;
-use crate::usage::{complete, measure, DiskUsage};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -284,10 +284,10 @@ impl App {
                 measured_at: if finished { now() } else { 0 },
             };
             let partial = |parts| emit(usage(parts, false));
-            let Some(parts) = measure(Path::new(&disk.mount), &home, &CancelToken::new(), &partial) else {
+            let Some(index) = index_disk(Path::new(&disk.mount), &home, &CancelToken::new(), &partial) else {
                 continue;
             };
-            let result = usage(complete(parts, disk.total_bytes - disk.free_bytes), true);
+            let result = usage(complete(index.parts, disk.total_bytes - disk.free_bytes), true);
             saved.retain(|u| u.mount != disk.mount);
             saved.push(result.clone());
             emit(result);

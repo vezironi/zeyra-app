@@ -105,6 +105,7 @@ impl PkgCache {
                 cloud_only: 0,
                 digest: 0,
             },
+            group: None,
             owner: None,
             blocked_by: None,
             reversible: false,
