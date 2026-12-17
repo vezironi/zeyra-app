@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { CareSummary } from "./bindings/CareSummary";
 import type { CleanReport } from "./bindings/CleanReport";
 import type { CollisionChoice } from "./bindings/CollisionChoice";
 import type { DiskUsage } from "./bindings/DiskUsage";
@@ -51,6 +52,9 @@ export const api = {
   },
   cancelScan: () => invoke<void>("cancel_scan"),
   clean: (scanId: string, itemIds: string[]) => invoke<CleanReport>("clean", { scanId, itemIds }),
+  /** Güncel Temizlik taramasındaki bütün Güvenli öğeler; listeyi çekirdek seçer. */
+  cleanSafe: (scanId: string) => invoke<CleanReport>("clean_safe", { scanId }),
+  careSummary: () => invoke<CareSummary>("care_summary"),
   cleanSystemPackages: (scanId: string, itemId: string) =>
     invoke<number>("clean_system_packages", { scanId, itemId }),
   restore: (op: number, choice: CollisionChoice) => invoke<RestoreResult[]>("restore", { op, choice }),

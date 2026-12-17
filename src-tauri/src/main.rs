@@ -57,6 +57,8 @@ fn main() {
             commands::start_scan,
             commands::cancel_scan,
             commands::clean,
+            commands::clean_safe,
+            commands::care_summary,
             commands::clean_system_packages,
             commands::restore,
             commands::purge,

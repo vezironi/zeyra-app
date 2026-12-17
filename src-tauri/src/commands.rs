@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::reveal_item_in_dir;
 use zeyra_core::app::{App, DiskView, OperationView, Startup};
+use zeyra_core::care::CareSummary;
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
 use zeyra_core::files::{Duplicates, LargeFiles, MapPick, MapView, MoveWarning};
 use zeyra_core::index::DiskUsage;
@@ -163,6 +164,19 @@ pub fn clean(handle: AppHandle, app: State<App>, scan_id: String, item_ids: Vec<
     app.clean(&scan_id, &item_ids, &mut |done, total| {
         let _ = handle.emit("clean://progress", Progress { done, total });
     })
+}
+
+/// Güncel Temizlik taramasındaki bütün Güvenli öğeler; seçimi çekirdek yapar.
+#[tauri::command(async)]
+pub fn clean_safe(handle: AppHandle, app: State<App>, scan_id: String) -> Res<CleanReport> {
+    app.clean_safe(&scan_id, &mut |done, total| {
+        let _ = handle.emit("clean://progress", Progress { done, total });
+    })
+}
+
+#[tauri::command(async)]
+pub fn care_summary(app: State<App>) -> CareSummary {
+    app.care_summary()
 }
 
 #[tauri::command(async)]

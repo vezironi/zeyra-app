@@ -26,3 +26,8 @@ test("eski taramanın geç gelen olayları yok sayılır", async () => {
   expect(events).toEqual(["yeni"]);
   expect(done).toEqual([{ scanId: "s" }]);
 });
+
+test("güvenli olanları taşırken öğe listesi gönderilmez", async () => {
+  await api.cleanSafe("s1");
+  expect(vi.mocked(invoke).mock.lastCall).toEqual(["clean_safe", { scanId: "s1" }]);
+});
