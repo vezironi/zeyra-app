@@ -76,6 +76,7 @@ export const tr = {
     cpuUse: (v: string) => `İşlemci ${v}`,
   },
   privacy: {
+    scanFailed: "Tarayıcı izleri okunamadı.",
     loadingSecurity: "Güvenlik durumu okunuyor",
     security: "Güvenlik",
     unreadable: "Güvenlik durumu okunamadı.",

@@ -283,3 +283,10 @@ fn custom_cache_locations_from_environment() {
     c.dirs.pip_cache = Some(w.home.join("belgeler"));
     assert_eq!(of(&scan(&c), Category::PackageCache), vec![w.home.join("ozel-npm/_cacache")]);
 }
+
+#[test]
+fn firefox_seen_as_geckomain_is_running() {
+    use zeyra_core::rules::is_running;
+    assert!(is_running("Firefox", &["GeckoMain".to_string()]));
+    assert!(!is_running("Chrome", &["GeckoMain".to_string()]));
+}

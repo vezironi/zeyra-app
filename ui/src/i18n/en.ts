@@ -65,6 +65,7 @@ export const en: Dict = {
     cpuUse: (v) => `Processor ${v}`,
   },
   privacy: {
+    scanFailed: "Browser traces could not be read.",
     loadingSecurity: "Reading security status",
     security: "Security",
     unreadable: "The security status could not be read.",

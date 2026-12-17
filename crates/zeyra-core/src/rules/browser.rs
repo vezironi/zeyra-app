@@ -12,7 +12,8 @@ const PROCESSES: [(&str, &[&str]); 4] = [
     ("Chrome", &["chrome", "google-chrome"]),
     ("Edge", &["msedge"]),
     ("Brave", &["brave", "brave-browser"]),
-    ("Firefox", &["firefox", "firefox-bin", "firefox-esr"]),
+    // Bazı Linux sürümlerinde Firefox'un ana süreci GeckoMain adıyla görünür.
+    ("Firefox", &["firefox", "firefox-bin", "firefox-esr", "geckomain"]),
 ];
 
 /// `owner` adlı tarayıcı, çalışan süreçler arasında mı?
