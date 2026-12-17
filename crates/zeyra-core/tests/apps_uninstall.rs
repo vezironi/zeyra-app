@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use zeyra_core::app::App;
 use zeyra_core::apps::linux::Runner;
-use zeyra_core::apps::uninstall::{split_command, Args, Launcher};
+#[cfg(windows)]
+use zeyra_core::apps::uninstall::split_command;
+use zeyra_core::apps::uninstall::{Args, Launcher};
 use zeyra_core::apps::{AppEntry, AppKind, AppRecord, AppSource, Uninstall};
 use zeyra_core::safety::SafetyPolicy;
 use zeyra_core::trash::FakeTrash;
@@ -96,6 +98,18 @@ fn unknown_or_stale_id_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
     let a = app(tmp.path()).with_apps(vec![]).with_launcher(Box::new(Spy::default()));
     assert_eq!(a.uninstall("hkcu:yok"), Err(CoreError::ItemChanged));
+}
+
+/// Linux'ta kaldırmadan önceki kuru çalıştırma: yalnızca `d` gider, engel yok.
+struct Clear;
+impl Runner for Clear {
+    fn run(&self, program: &str, _: &[&str]) -> Option<String> {
+        Some(match program.rsplit('/').next().unwrap() {
+            "apt-get" => "Remv d [1]\n".into(),
+            "dpkg-query" => "d\t\toptional\n".into(),
+            _ => String::new(),
+        })
+    }
 }
 
 struct Plan;
@@ -209,7 +223,10 @@ fn shared_app(dir: &Path) -> (Shared, App) {
     #[cfg(not(windows))]
     let (kind, how) = (AppKind::Apt, Uninstall::Package(vec!["d".into()]));
     let src = Shared(Arc::new(Mutex::new(Some(vec![record("hkcu:d", kind, how)]))));
-    let a = app(dir).with_apps(vec![Box::new(src.clone())]).with_launcher(Box::new(Spy::default()));
+    let a = app(dir)
+        .with_apps(vec![Box::new(src.clone())])
+        .with_launcher(Box::new(Spy::default()))
+        .with_runner(Box::new(Clear));
     a.apps();
     a.uninstall("hkcu:d").unwrap();
     (src, a)
