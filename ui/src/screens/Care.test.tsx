@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { api } from "../api";
+import type { CareSummary } from "../bindings/CareSummary";
 import { GB, goCleanup, item, mockApi, open, summaryOf } from "../test-app";
 
 afterEach(() => vi.restoreAllMocks());
@@ -37,17 +38,19 @@ test("bakım üç taramayı sırayla çalıştırır ve diskleri bir kez gezer",
   expect(start()).toBeEnabled();
 });
 
-test("bakım sürerken düğme kapalıdır, ekran değişince iş sürer", async () => {
+const startGone = () => expect(screen.queryByRole("button", { name: "Bakımı başlat" })).toBeNull();
+
+test("bakım sürerken yeniden başlatılamaz, ekran değişince iş sürer", async () => {
   const m = mockApi();
   const user = await opened(m);
   await user.click(start());
-  expect(start()).toBeDisabled();
+  startGone();
   expect(screen.getByText("Önbellekler taranıyor")).toBeInTheDocument();
   await goCleanup(user);
   m.done({ scanId: "s2" });
   await user.click(nav(/^Akıllı Bakım/));
   expect(screen.getByText("Diskler okunuyor")).toBeInTheDocument();
-  expect(start()).toBeDisabled();
+  startGone();
   await m.indexDone();
   expect(screen.getByText("Kopyalar karşılaştırılıyor")).toBeInTheDocument();
 });
@@ -115,4 +118,33 @@ test("büyük dosyalar toplama girmez, ayrı bağlantıdır", async () => {
   expect(await screen.findByText("1,0 GB yer açılabilir")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: /Ayrıca 2 büyük dosya var/ }));
   expect(screen.getByRole("heading", { level: 1, name: "Büyük Dosyalar" })).toBeInTheDocument();
+});
+
+test("geç gelen eski özet yenisini ezmez", async () => {
+  const m = mockApi();
+  const replies: ((s: CareSummary) => void)[] = [];
+  m.careSummary.mockImplementation(() => new Promise((r) => replies.push(r)));
+  await open();
+  m.done({ scanId: "s1" });
+  await m.duplicatesDone();
+  await waitFor(() => expect(replies).toHaveLength(2));
+  const fresh = summaryOf([item({ id: "npm" })], { duplicates: { count: 2, bytes: 3 * GB } });
+  await act(async () => replies[1]!(fresh));
+  await act(async () => replies[0]!(summaryOf([item({ id: "npm" })])));
+  const row = within(screen.getByRole("main")).getByRole("button", { name: /^Kopyalar/ });
+  expect(within(row).getByText("2 grup, fazladan 3,0 GB")).toBeInTheDocument();
+});
+
+test("bakım durdurulabilir", async () => {
+  const m = mockApi();
+  const cancel = vi.spyOn(api, "cancelDuplicates").mockResolvedValue();
+  const user = await opened(m);
+  await user.click(start());
+  await user.click(screen.getByRole("button", { name: "Durdur" }));
+  expect(m.cancelScan).toHaveBeenCalled();
+  expect(cancel).toHaveBeenCalled();
+  m.done({ error: { kind: "cancelled" } });
+  expect(start()).toBeEnabled();
+  await m.indexDone();
+  expect(m.findDuplicates).not.toHaveBeenCalled();
 });

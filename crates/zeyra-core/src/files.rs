@@ -220,6 +220,8 @@ impl App {
     pub fn find_duplicates(&self, progress: &(dyn Fn(u64, u64) + Sync)) -> Result<(), CoreError> {
         let cancel = CancelToken::new();
         std::mem::replace(&mut *lock(&self.files.cancel), cancel.clone()).cancel();
+        // Yarıda kalan arama eski sonucu geçerliymiş gibi bırakmasın.
+        *lock(&self.files.duplicates) = None;
         let excluded = self.startup().settings.excluded;
         let files: Vec<FileRec> = lock(&self.files.indexes)
             .values()

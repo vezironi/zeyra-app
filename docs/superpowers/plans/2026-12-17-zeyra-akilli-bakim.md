@@ -60,17 +60,17 @@
 
 Tekrar kuralı: kopya dosyası, yolu bir Temizlik öğesinin yolunun altında (veya aynı) ise sayılmaz. Grup katkısı = sayılan dosyaların toplamı eksi en büyüğü (hard link'li kopya `files.rs`'deki gibi zaten küçük görünür).
 
-- [ ] **Step 1: Testleri yaz** (`tests/care.rs`, `tests/files.rs`'deki `setup`, `put`, `index` yardımcılarını `common`'a taşıyarak):
+- [x] **Step 1: Testleri yaz** (`tests/care.rs`, `tests/files.rs`'deki `setup`, `put`, `index` yardımcılarını `common`'a taşıyarak):
   - `empty_before_anything_runs`: `care_summary()` → `scan_id == None`, `duplicates == None`, `large == None`, `freeable_bytes == 0`.
   - `safe_and_review_are_split`: Temizlik taramasına bir Safe (3 bayt), bir Review (5 bayt) ve `blocked_by: Some("chrome")` olan bir Safe (7 bayt) kaydet → `safe == {1, 3}`, `review == {2, 12}`.
   - `kept_copy_is_not_counted`: 3 × 2 MB aynı içerik, dizin + `find_duplicates` → `duplicates == Some({1, 4 MB})`, `freeable_bytes == 4 MB`.
   - `copy_inside_cleanup_item_counted_once`: kopyalardan biri bir Temizlik öğesinin klasöründe → `freeable_bytes` o dosyayı bir kez sayar.
   - `large_files_stay_out_of_total`: 80 MB dosya → `large == Some({1, 80 MB})`, `freeable_bytes` değişmez.
   - `summary_does_not_expire_open_lists`: `large_files()` ve `duplicates()` al, `care_summary()` çağır, ardından eski `scan_id` ile `clean` başarılı olur.
-- [ ] **Step 2: Çalıştır, başarısız olduğunu gör:** `cargo test -p zeyra-core --test care` → derleme hatası (`care_summary` yok).
-- [ ] **Step 3: Uygula** (`slot_items`, iki aday işlevi, `care.rs`).
-- [ ] **Step 4: Çalıştır:** `cargo test -p zeyra-core` → hepsi geçer (`tests/files.rs` dahil).
-- [ ] **Step 5: Commit:** `feat: smart care summary in the core`
+- [x] **Step 2: Çalıştır, başarısız olduğunu gör:** `cargo test -p zeyra-core --test care` → derleme hatası (`care_summary` yok).
+- [x] **Step 3: Uygula** (`slot_items`, iki aday işlevi, `care.rs`).
+- [x] **Step 4: Çalıştır:** `cargo test -p zeyra-core` → hepsi geçer (`tests/files.rs` dahil).
+- [x] **Step 5: Commit:** `feat: smart care summary in the core`
 
 ### Task 2: Tek onayla taşıma
 
@@ -82,16 +82,16 @@ Tekrar kuralı: kopya dosyası, yolu bir Temizlik öğesinin yolunun altında (v
 - Consumes: `is_safe_pick`, `App::clean`.
 - Produces: `App::clean_safe(&self, scan: &str, progress: &mut dyn FnMut(usize, usize)) -> Result<CleanReport, CoreError>`. Taramanın Cleanup yuvasındaki güncel tarama olmadığı durumda `CoreError::ScanExpired`. Seçim `is_safe_pick` ile yapılır, sonra `self.clean`.
 
-- [ ] **Step 1: Testleri yaz:**
+- [x] **Step 1: Testleri yaz:**
   - `moves_only_safe`: Safe, Review ve `reversible: false` öğe → yalnızca Safe çöpte; diğer ikisi yerinde.
   - `moved_matches_summary`: `care_summary().safe.count == report.results.len()` ve `safe.bytes == report.trashed_bytes`.
   - `browser_opened_after_scan_is_skipped`: Safe öğenin `owner: Some("chrome")`; `Engine::with_process_probe` "chrome" döndürür → o öğe `Outcome::Skipped(Reason::Blocked)`, diğer Safe öğe taşınır.
   - `stale_scan_is_rejected`: yeni `begin_scan` sonrası eski kimlikle → `ScanExpired`, hiçbir dosya taşınmaz.
   - `other_slot_scan_is_rejected`: `large_files().scan_id` ile → `ScanExpired`.
-- [ ] **Step 2: Çalıştır, başarısız olduğunu gör:** `cargo test -p zeyra-core --test care`.
-- [ ] **Step 3: Uygula.** (Taramada süreç denetimi için `App`'e test kurucusu gerekiyorsa `App::open` imzası değişmez; `pub fn with_process_probe(self, ..) -> Self` eklenir.)
-- [ ] **Step 4: Çalıştır:** `cargo test -p zeyra-core` → geçer.
-- [ ] **Step 5: Commit:** `feat: move every safe item with one confirmation`
+- [x] **Step 2: Çalıştır, başarısız olduğunu gör:** `cargo test -p zeyra-core --test care`.
+- [x] **Step 3: Uygula.** (Taramada süreç denetimi için `App`'e test kurucusu gerekiyorsa `App::open` imzası değişmez; `pub fn with_process_probe(self, ..) -> Self` eklenir.)
+- [x] **Step 4: Çalıştır:** `cargo test -p zeyra-core` → geçer.
+- [x] **Step 5: Commit:** `feat: move every safe item with one confirmation`
 
 ### Task 3: Komutlar ve bağlar
 
@@ -104,11 +104,11 @@ Tekrar kuralı: kopya dosyası, yolu bir Temizlik öğesinin yolunun altında (v
   - Tauri: `care_summary() -> CareSummary`; `clean_safe(scan_id) -> Result<CleanReport, CoreError>`, ilerlemeyi `clean` gibi `clean://progress` ile yollar.
   - `api.careSummary(): Promise<CareSummary>`, `api.cleanSafe(scanId: string): Promise<CleanReport>`.
 
-- [ ] **Step 1:** `api.test.ts`'e `cleanSafe` için: `invoke` `"clean_safe"` ve `{ scanId }` ile çağrılır; öğe listesi gönderilmez.
-- [ ] **Step 2:** `pnpm --dir ui test api` → başarısız.
-- [ ] **Step 3:** Komutları ve sarmalayıcıları ekle; `cargo test -p zeyra-core` bağları `ui/src/bindings` altına üretir.
-- [ ] **Step 4:** `pnpm --dir ui test` ve `cargo build -p zeyra` → geçer.
-- [ ] **Step 5: Commit:** `feat: smart care commands`
+- [x] **Step 1:** `api.test.ts`'e `cleanSafe` için: `invoke` `"clean_safe"` ve `{ scanId }` ile çağrılır; öğe listesi gönderilmez.
+- [x] **Step 2:** `pnpm --dir ui test api` → başarısız.
+- [x] **Step 3:** Komutları ve sarmalayıcıları ekle; `cargo test -p zeyra-core` bağları `ui/src/bindings` altına üretir.
+- [x] **Step 4:** `pnpm --dir ui test` ve `cargo build -p zeyra` → geçer.
+- [x] **Step 5: Commit:** `feat: smart care commands`
 
 ### Task 4: Akıllı Bakım ekranı
 
@@ -125,17 +125,17 @@ Tekrar kuralı: kopya dosyası, yolu bir Temizlik öğesinin yolunun altında (v
     - `refresh()`: yalnızca `api.careSummary()`; Temizlik taraması her bittiğinde ve taşıma sonrası çağrılır.
 - Metin (tr): menü ve başlık "Akıllı Bakım"; düğme "Bakımı başlat" / "Yeniden tara"; adımlar "Önbellekler taranıyor", "Diskler okunuyor", "Kopyalar karşılaştırılıyor"; özet "{toplam} yer açılabilir", "{güvenli} güvenli · {incele} incelemeni bekliyor"; satırlar Güvenli öğeler, İncelenecekler (→ Temizlik), Kopyalar (→ Kopyalar; aranmadıysa "Aranmadı"), "Ayrıca {n} büyük dosya var" (→ Büyük Dosyalar, toplama girmez); birincil düğme "Güvenli olanları çöpe taşı"; onay "{n} öğe, {boyut} çöpe taşınacak. İncelenecekler, kopyalar ve büyük dosyalar taşınmaz." İngilizcesi aynı anlamda.
 
-- [ ] **Step 1: Testleri yaz** (`Care.test.tsx`, `test-app.tsx`'teki sahte api ile):
+- [x] **Step 1: Testleri yaz** (`Care.test.tsx`, `test-app.tsx`'teki sahte api ile):
   - `start_runs_all_three`: düğme → `startScan`, `buildIndex(true)` çağrılır, `measureDisks(true)` çağrılmaz; `index://done` → `findDuplicates`; `duplicates://done` → `careSummary`.
   - `button_is_disabled_while_working`: iş sürerken "Bakımı başlat" kapalı; ekran değişip dönünce adım korunur.
   - `confirm_shows_core_numbers`: özet `safe {3, 6,1 GB}` → onay "3 öğe" ve "6,1 GB" der; onay → `cleanSafe(scanId)`; sonuç ekranı görünür.
   - `no_safe_items_no_button`: `safe.count == 0` → birincil düğme yok.
   - `duplicates_not_searched`: `duplicates: null` → satır "Aranmadı", toplamda kopya yok.
   - `large_files_are_separate`: "Ayrıca 2 büyük dosya var" bağlantısı Büyük Dosyalar'a gider; toplam değişmez.
-- [ ] **Step 2:** `pnpm --dir ui test Care` → başarısız.
-- [ ] **Step 3:** Uygula. Disk kartları ekranda kalır. Mevcut `Overview.test.tsx` beklentilerini yeni ada göre güncelle.
-- [ ] **Step 4:** `pnpm --dir ui test` ve `pnpm --dir ui exec tsc --noEmit` → geçer.
-- [ ] **Step 5: Commit:** `feat: smart care screen`
+- [x] **Step 2:** `pnpm --dir ui test Care` → başarısız.
+- [x] **Step 3:** Uygula. Disk kartları ekranda kalır. Mevcut `Overview.test.tsx` beklentilerini yeni ada göre güncelle.
+- [x] **Step 4:** `pnpm --dir ui test` ve `pnpm --dir ui exec tsc --noEmit` → geçer.
+- [x] **Step 5: Commit:** `feat: smart care screen`
 
 ### Task 5: Doğrulama
 
@@ -143,8 +143,8 @@ Tekrar kuralı: kopya dosyası, yolu bir Temizlik öğesinin yolunun altında (v
 - Create: `docs/dogrulama/2026-12-bakim.md`, `docs/dogrulama/akilli-bakim.png`
 - Modify: `docs/kararlar-ve-ertelenenler.md`
 
-- [ ] **Step 1:** Uygulamayı Windows'ta çalıştır; gerçek disklerde bakımı başlat, süreleri ve özetteki sayıları yaz; Temizlik, Kopyalar ve Büyük Dosyalar ekranlarındaki toplamlarla karşılaştır.
-- [ ] **Step 2:** Örnek dosyalarla uçtan uca: güvenli öğeler taşınır, İncele öğeleri ve kopyalar yerinde kalır, Geri al hepsini döndürür. Tarayıcı açıkken deneme: önbelleği atlanır.
-- [ ] **Step 3:** Bağımsız denetim (taze bakış, en yetenekli model): Review Focus'taki beş madde ve "İncele öğesi tek onayla taşınabilir mi?" sorusu. Bulguları düzelt.
-- [ ] **Step 4:** Kararlar belgesine ekle: kalıntılar paket 4'e ertelendi; Akıllı Bakım, Temizlik ekranındaki seçimleri değil bütün Güvenli öğeleri taşır; özet yeni tarama kaydetmez.
-- [ ] **Step 5:** `cargo test --workspace`, `pnpm --dir ui test`, ardından commit: `docs: verification of smart care`
+- [x] **Step 1:** Uygulamayı Windows'ta çalıştır; gerçek disklerde bakımı başlat, süreleri ve özetteki sayıları yaz; Temizlik, Kopyalar ve Büyük Dosyalar ekranlarındaki toplamlarla karşılaştır.
+- [x] **Step 2:** Örnek dosyalarla uçtan uca: güvenli öğeler taşınır, İncele öğeleri ve kopyalar yerinde kalır, Geri al hepsini döndürür. Tarayıcı açıkken deneme: önbelleği atlanır.
+- [x] **Step 3:** Bağımsız denetim (taze bakış, en yetenekli model): Review Focus'taki beş madde ve "İncele öğesi tek onayla taşınabilir mi?" sorusu. Bulguları düzelt.
+- [x] **Step 4:** Kararlar belgesine ekle: kalıntılar paket 4'e ertelendi; Akıllı Bakım, Temizlik ekranındaki seçimleri değil bütün Güvenli öğeleri taşır; özet yeni tarama kaydetmez.
+- [x] **Step 5:** `cargo test --workspace`, `pnpm --dir ui test`, ardından commit: `docs: verification of smart care`

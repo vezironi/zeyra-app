@@ -69,12 +69,16 @@ export function Overview(props: {
     <div className="page">
       <header className="head">
         <h1>{t.nav.overview}</h1>
-        {scanning && !working ? (
+        {working ? (
+          <button className="plain" onClick={care.stop}>
+            {t.files.stop}
+          </button>
+        ) : scanning ? (
           <button className="plain" onClick={c.stop}>
             {t.cleanup.stop}
           </button>
         ) : (
-          <button className="plain" disabled={busy || working} onClick={care.start}>
+          <button className="plain" disabled={busy} onClick={care.start}>
             {t.care.start}
           </button>
         )}

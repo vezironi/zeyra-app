@@ -191,3 +191,17 @@ fn other_slot_scan_is_rejected() {
     assert_eq!(a.clean_safe(&l.scan_id, &mut |_, _| {}).unwrap_err(), CoreError::ScanExpired);
     assert!(big.exists());
 }
+
+#[test]
+fn cancelled_search_is_not_searched() {
+    let (_w, a, d) = setup();
+    for f in ["F/a.jpg", "G/a.jpg"] {
+        put(&d, f, 2 * MB, 1);
+    }
+    index(&a, &d);
+    a.find_duplicates(&|_, _| {}).unwrap();
+    assert!(a.care_summary().duplicates.is_some());
+    // İkinci arama yarıda kesilir: eski sonuç gösterilmez.
+    assert_eq!(a.find_duplicates(&|_, _| a.cancel_duplicates()), Err(CoreError::Cancelled));
+    assert_eq!(a.care_summary().duplicates, None);
+}

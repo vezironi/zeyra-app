@@ -30,3 +30,15 @@
 7. Linux `/tmp` içinde açık dosyalar yalnızca taramada denetlenir, taşımadan hemen önce değil.
 8. `core:default` yetkisi arayüzün kullandığından geniştir.
 9. Geçmişi temizleme düğmesi yoktur; özel npm, pip ve cargo konumları taranmaz.
+
+## Akıllı Bakım (2026-12-17)
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| Akıllı Bakım, Genel Bakış ekranının yerini aldı | Tasarımda ilk ekran Akıllı Tarama; disk kartları aynı ekranda kalır | Yer değişirse yalnızca ekran taşınır |
+| Tek onay bütün Güvenli öğeleri taşır, Temizlik ekranındaki seçime bakmaz | "Tek onay" kuralı; onay sayıyı ve boyutu söyler | Temizlik'te kaldırılan seçim burada geçerli değildir |
+| Seçimi çekirdek yapar (`clean_safe`); arayüz yalnızca tarama kimliği yollar | İncele öğesi bu yoldan taşınamasın | Yok |
+| Özet yeni tarama kaydetmez | Büyük Dosyalar ve Kopyalar ekranlarının açık listeleri geçersiz olmasın | Dosyalar özet için yeniden denetlenir, küçük bir gecikme |
+| Özetteki büyük dosya eşiği 100 MB | 5.4'teki varsayılan ve Büyük Dosyalar ekranının açılış eşiği | Ekranda başka eşik seçilirse sayı farklıdır |
+| Kopya araması yalnızca düğmeyle başlar | Açılışı ağırlaştırmasın | İlk açılışta kopya satırı "Aranmadı" der |
+| Kalıntılar ertelendi | Uygulamalar (paket 4) henüz yok | Bu sürümde özet kalıntı göstermez |

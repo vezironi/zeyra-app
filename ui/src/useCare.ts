@@ -15,8 +15,11 @@ export function useCare(c: CleanupState, f: FilesState, d: DisksState) {
   /** Bakım başladığındaki dizin sürümü; ondan yenisi gelince kopyalar aranır. */
   const from = useRef(0);
 
+  const asked = useRef(0);
   const refresh = useCallback(() => {
-    api.careSummary().then(setSummary, () => {});
+    // Yanıtlar sırasız gelebilir; yalnızca son isteğinki gösterilir.
+    const n = ++asked.current;
+    api.careSummary().then((s) => n === asked.current && setSummary(s), () => {});
   }, []);
 
   const start = useCallback(() => {
@@ -27,6 +30,13 @@ export function useCare(c: CleanupState, f: FilesState, d: DisksState) {
     // Bu gezi disk ölçümünü de yayar; ayrıca ölçmek diskleri iki kez gezerdi.
     f.read(true);
   }, [c, d, f]);
+
+  /** Temizlik taraması ve kopya araması durur. Disk gezisi yalnızca okur; sürerse sonucu beklenmez. */
+  const stop = useCallback(() => {
+    setStage("off");
+    c.stop();
+    void api.cancelDuplicates();
+  }, [c]);
 
   const { index, version, search } = f;
   useEffect(() => {
@@ -49,7 +59,7 @@ export function useCare(c: CleanupState, f: FilesState, d: DisksState) {
   let step: CareStep = summary ? "ready" : "idle";
   if (stage !== "off") step = at === "scanning" ? "cleanup" : stage === "indexing" ? "disks" : "duplicates";
 
-  return { step, summary, start, refresh };
+  return { step, summary, start, stop, refresh };
 }
 
 export type CareState = ReturnType<typeof useCare>;
