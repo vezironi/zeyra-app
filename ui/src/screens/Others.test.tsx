@@ -3,7 +3,7 @@ import type { OperationView } from "../bindings/OperationView";
 import type { RecordState } from "../bindings/RecordState";
 import type { RestoreResult } from "../bindings/RestoreResult";
 import { resolveLang } from "../i18n";
-import { GB, item, mockApi, open, scanned, settings } from "../test-app";
+import { GB, goCleanup, item, mockApi, open, scanned, settings } from "../test-app";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -72,8 +72,9 @@ test("ayarlar hemen kaydedilir ve dil anında değişir", async () => {
   await waitFor(() => expect(m.saveSettings).toHaveBeenLastCalledWith({ ...settings, excluded: ["C:\\kod"] }));
   await user.click(await screen.findByRole("button", { name: "C:\\kod klasörünü listeden çıkar" }));
   await waitFor(() => expect(m.saveSettings).toHaveBeenLastCalledWith(settings));
-  await user.selectOptions(screen.getByLabelText("Dil"), "en");
-  expect(await screen.findByRole("button", { name: "Cleanup" })).toBeInTheDocument();
+  await user.click(screen.getByRole("combobox", { name: "Dil" }));
+  await user.click(screen.getByRole("option", { name: "English" }));
+  expect(await screen.findByRole("button", { name: /^Cleanup/ })).toBeInTheDocument();
   await user.click(screen.getByRole("radio", { name: "Dark" }));
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
 });
@@ -90,7 +91,7 @@ test("kaydedilemeyen ayar geri alınır ve söylenir", async () => {
 test("tarama sonucu ekran değişince kaybolmaz", async () => {
   const user = await scanned(mockApi(), [item({ id: "a" })]);
   await user.click(screen.getByRole("button", { name: "Ayarlar" }));
-  await user.click(screen.getByRole("button", { name: "Temizlik" }));
+  await goCleanup(user);
   expect(screen.getByText("1,0 GB yer açılabilir")).toBeVisible();
 });
 
@@ -106,7 +107,7 @@ test("karşılama yalnızca ilk açılışta görünür", async () => {
   expect(screen.queryByRole("navigation")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Başla" }));
   expect(m.saveSettings).toHaveBeenCalledWith(settings);
-  expect(await screen.findByRole("button", { name: "Tara" })).toBeInTheDocument();
+  expect(await screen.findByRole("navigation")).toBeInTheDocument();
 });
 
 test("sıfırlanan ayarlar her ekranda bildirilir", async () => {
@@ -120,7 +121,7 @@ test("sıfırlama uyarısı karşılamada da görünür ve Başla ile kaybolmaz"
   const user = await open();
   expect(screen.getByRole("alert")).toHaveTextContent("Dokunulmayacak klasörlerini yeniden ekle.");
   await user.click(screen.getByRole("button", { name: "Başla" }));
-  expect(await screen.findByRole("button", { name: "Tara" })).toBeInTheDocument();
+  expect(await screen.findByRole("navigation")).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("Dokunulmayacak klasörlerini yeniden ekle.");
   await user.click(screen.getByRole("button", { name: "Anladım" }));
   expect(screen.queryByRole("alert")).toBeNull();

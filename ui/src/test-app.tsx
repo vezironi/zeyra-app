@@ -1,5 +1,5 @@
 // Testlerde gerçek çekirdeğin yerini alan, olayları elle tetiklenebilen sahte api.
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import { App } from "./App";
@@ -31,6 +31,7 @@ export function mockApi(over: Partial<Settings> = {}, wasReset = false) {
   vi.spyOn(api, "onScanDone").mockImplementation((f) => ((onDone = f), off()));
   vi.spyOn(api, "onCleanProgress").mockImplementation(off);
   const m = {
+    homeDisk: vi.spyOn(api, "homeDisk").mockResolvedValue({ name: "C:\\", totalBytes: 500 * GB, freeBytes: 200 * GB }),
     startScan: vi.spyOn(api, "startScan").mockResolvedValue(),
     cancelScan: vi.spyOn(api, "cancelScan").mockResolvedValue(),
     clean: vi.spyOn(api, "clean"),
@@ -53,11 +54,14 @@ export async function open() {
   return user;
 }
 
-/** Uygulamayı açar, tarar ve verilen öğelerle bitirir. */
+/** Uygulamayı açar, açılış taramasını verilen öğelerle bitirir ve Temizlik ekranına geçer. */
 export async function scanned(m: ReturnType<typeof mockApi>, items: ItemView[]) {
   const user = await open();
-  await user.click(screen.getByRole("button", { name: "Tara" }));
   for (const i of items) m.event({ kind: "item", detail: i });
   m.done({ scanId: "s1" });
+  await goCleanup(user);
   return user;
 }
+
+export const goCleanup = (user: Awaited<ReturnType<typeof open>>) =>
+  user.click(within(screen.getByRole("navigation")).getByRole("button", { name: /^Temizlik/ }));

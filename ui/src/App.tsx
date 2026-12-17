@@ -1,20 +1,26 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import type { Category } from "./bindings/Category";
 import type { Settings as Values } from "./bindings/Settings";
 import { Sidebar, type Screen } from "./components/Sidebar";
+import { formatBytes } from "./format";
 import { en } from "./i18n/en";
 import { tr } from "./i18n/tr";
+import { Titlebar } from "./components/Titlebar";
 import { LangContext, resolveLang, toCoreError } from "./i18n";
 import { Cleanup } from "./screens/Cleanup";
 import { History } from "./screens/History";
+import { Overview } from "./screens/Overview";
 import { Settings } from "./screens/Settings";
 import { Welcome } from "./screens/Welcome";
+import { totalBytes, useCleanup } from "./useCleanup";
 
 export function App() {
   const [settings, setSettings] = useState<Values | null>(null);
   // Kullanıcı görene kadar durur; kaydetmek uyarıyı kaldırmaz.
   const [reset, setReset] = useState({ settings: false, history: false });
-  const [screen, setScreen] = useState<Screen>("cleanup");
+  const [screen, setScreen] = useState<Screen>("overview");
+  const [active, setActive] = useState<Category | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,6 +40,8 @@ export function App() {
     document.documentElement.lang = lang;
     document.documentElement.dataset.theme = theme;
   }, [lang, theme]);
+
+  const c = useCleanup(settings?.onboarded ?? false, t, lang);
 
   if (!settings) return error ? <p role="alert">{error}</p> : null;
 
@@ -76,6 +84,7 @@ export function App() {
   if (!settings.onboarded) {
     return (
       <LangContext value={lang}>
+        <Titlebar />
         {notices}
         <Welcome onStart={() => void change({ ...settings, onboarded: true })} />
       </LangContext>
@@ -84,24 +93,37 @@ export function App() {
 
   return (
     <LangContext value={lang}>
+      <Titlebar />
       <div className="window">
-        <Sidebar current={screen} onGo={setScreen} />
+        <Sidebar
+          current={screen}
+          found={c.phase.at === "ready" && c.items.length > 0 ? formatBytes(totalBytes(c.items), lang) : null}
+          onGo={setScreen}
+        />
         <main>
           {notices}
-          {/* Tarama sonucu ve süren taşıma, ekran değişince kaybolmasın. */}
-          <div className="screen" hidden={screen !== "cleanup"}>
-            <Cleanup hasScanFolders={settings.scanFolders.length > 0} />
+          <div className="screen" key={screen}>
+            {screen === "overview" && (
+              <Overview
+                c={c}
+                onOpen={(category) => {
+                  setActive(category ?? null);
+                  setScreen("cleanup");
+                }}
+                onHistory={() => setScreen("history")}
+              />
+            )}
+            {screen === "cleanup" && (
+              <Cleanup
+                c={c}
+                hasScanFolders={settings.scanFolders.length > 0}
+                active={active}
+                onActive={setActive}
+              />
+            )}
+            {screen === "history" && <History />}
+            {screen === "settings" && <Settings value={settings} onChange={(v) => void change(v)} />}
           </div>
-          {screen === "history" && (
-            <div className="screen">
-              <History />
-            </div>
-          )}
-          {screen === "settings" && (
-            <div className="screen">
-              <Settings value={settings} onChange={(v) => void change(v)} />
-            </div>
-          )}
         </main>
       </div>
     </LangContext>

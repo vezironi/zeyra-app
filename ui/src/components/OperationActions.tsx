@@ -78,6 +78,7 @@ export function OperationActions(props: { op: number; canUndo: boolean; onChange
           text={t.op.purgeText}
           cancel={t.cancel}
           confirm={t.op.purgeYes}
+          danger
           onCancel={() => setAsk(null)}
           onConfirm={purge}
         />

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import type { ItemResult } from "../bindings/ItemResult";
-import { GB, item, mockApi, open, scanned } from "../test-app";
+import { GB, goCleanup, item, mockApi, open, scanned } from "../test-app";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -15,17 +15,19 @@ const move = () => screen.getByRole("button", { name: "Çöpe taşı" });
 const dialog = () => screen.getByRole("dialog");
 
 test("yalnızca güvenli ve engelsiz öğeler işaretli gelir", async () => {
-  await scanned(mockApi(), [
+  const user = await scanned(mockApi(), [
     item({ id: "edge" }),
     item({ id: "npm", category: "packageCache" }),
     item({ id: "eski", category: "temp", safety: "review" }),
     item({ id: "chrome", blockedBy: "Chrome" }),
   ]);
   expect(box(/^edge/)).toBeChecked();
-  expect(box(/^npm/)).toBeChecked();
-  expect(box(/^eski/)).not.toBeChecked();
-  expect(box(/^Geçici dosyalar/)).not.toBeChecked();
   expect(box(/^chrome/)).not.toBeChecked();
+  expect(box(/^Geçici dosyalar/)).not.toBeChecked();
+  await user.click(screen.getByRole("button", { name: /^Paket önbellekleri/ }));
+  expect(box(/^npm/)).toBeChecked();
+  await user.click(screen.getByRole("button", { name: /^Geçici dosyalar/ }));
+  expect(box(/^eski/)).not.toBeChecked();
   expect(screen.getByText("4,0 GB yer açılabilir")).toBeInTheDocument();
 });
 
@@ -117,7 +119,7 @@ test("kota aşılınca seçim korunur ve ne yapılacağı söylenir", async () =
 test("tarama iptal edilebilir", async () => {
   const m = mockApi();
   const user = await open();
-  await user.click(screen.getByRole("button", { name: "Tara" }));
+  await goCleanup(user);
   await user.click(screen.getByRole("button", { name: "Taramayı durdur" }));
   expect(m.cancelScan).toHaveBeenCalled();
   m.done({ error: { kind: "cancelled" } });

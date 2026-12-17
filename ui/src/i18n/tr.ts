@@ -13,8 +13,20 @@ const accusative: Record<string, string> = {
 };
 
 export const tr = {
-  nav: { label: "Ana menü", cleanup: "Temizlik", history: "Geçmiş", settings: "Ayarlar" },
+  nav: { label: "Ana menü", overview: "Genel Bakış", cleanup: "Temizlik", history: "Geçmiş", settings: "Ayarlar" },
   cancel: "Vazgeç",
+  window: { minimize: "Küçült", maximize: "Büyüt veya eski boyutuna getir", close: "Kapat" },
+  overview: {
+    notScanned: "Henüz taranmadı",
+    review: "İncele ve seç",
+    seeResult: "Sonucu gör",
+    free: (total: string) => `boş, toplam ${total}`,
+    noDisk: "Disk bilgisi okunamadı.",
+    keyUsed: "Dolu",
+    keyCanFree: "Açılabilir",
+    keyFree: "Boş",
+    lastMove: "Son taşıma",
+  },
   category: {
     temp: { name: "Geçici dosyalar", what: "Yedi gündür dokunulmamış dosyalar. Kurtarılmış bir belge olabilir, silmeden göz at." },
     thumbnails: { name: "Küçük resimler", what: "Dosya yöneticisinin resim önizlemeleri. Klasörü açınca yeniden oluşur." },
@@ -109,7 +121,6 @@ export const tr = {
     scanFoldersText: "Proje artıkları yalnızca bu klasörlerde aranır.",
     excluded: "Dokunulmayacak klasörler",
     excludedText: "Zeyra bu klasörleri ve içindekileri hiçbir zaman taşımaz.",
-    none: "Klasör eklenmedi.",
     add: "Klasör ekle",
     remove: (path: string) => `${path} klasörünü listeden çıkar`,
     removeShort: "Çıkar",

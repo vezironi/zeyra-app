@@ -112,3 +112,10 @@ fn corrupt_history_is_set_aside_and_reported() {
     drop(a);
     assert!(!app(&w).startup().history_was_reset);
 }
+
+#[test]
+fn home_disk_is_described() {
+    let d = zeyra_core::app::home_disk().unwrap();
+    assert!(d.total_bytes > 0 && d.free_bytes <= d.total_bytes, "{d:?}");
+    assert!(!d.name.is_empty());
+}

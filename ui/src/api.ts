@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { CleanReport } from "./bindings/CleanReport";
 import type { CollisionChoice } from "./bindings/CollisionChoice";
+import type { DiskView } from "./bindings/DiskView";
 import type { CoreError } from "./bindings/CoreError";
 import type { OperationView } from "./bindings/OperationView";
 import type { PurgeReport } from "./bindings/PurgeReport";
@@ -19,6 +20,7 @@ let currentScan = 0;
 
 export const api = {
   startup: () => invoke<Startup>("startup"),
+  homeDisk: () => invoke<DiskView | null>("home_disk"),
   startScan: () => {
     currentScan = Math.max(Date.now(), currentScan + 1);
     return invoke<void>("start_scan", { token: currentScan });

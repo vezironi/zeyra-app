@@ -1,16 +1,26 @@
+import { HardDrive, History, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { useI18n } from "../i18n";
+import { Tile } from "./Tile";
 
-export type Screen = "cleanup" | "history" | "settings";
-const SCREENS: Screen[] = ["cleanup", "history", "settings"];
+export type Screen = "overview" | "cleanup" | "history" | "settings";
 
-export function Sidebar({ current, onGo }: { current: Screen; onGo: (s: Screen) => void }) {
+const ITEMS: [Screen, LucideIcon, string][] = [
+  ["overview", HardDrive, "#697281"],
+  ["cleanup", Sparkles, "#2f6fe0"],
+  ["history", History, "#f47d1d"],
+  ["settings", Settings, "#8e8e93"],
+];
+
+export function Sidebar(props: { current: Screen; found: string | null; onGo: (s: Screen) => void }) {
   const { t } = useI18n();
   return (
     <nav aria-label={t.nav.label}>
-      <strong>Zeyra</strong>
-      {SCREENS.map((s) => (
-        <button key={s} aria-current={s === current ? "page" : undefined} onClick={() => onGo(s)}>
-          {t.nav[s]}
+      <h2>Zeyra</h2>
+      {ITEMS.map(([s, icon, color]) => (
+        <button key={s} aria-current={s === props.current ? "page" : undefined} onClick={() => props.onGo(s)}>
+          <Tile icon={icon} color={color} />
+          <span>{t.nav[s]}</span>
+          {s === "cleanup" && props.found && <small>{props.found}</small>}
         </button>
       ))}
     </nav>

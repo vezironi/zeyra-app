@@ -38,6 +38,32 @@ pub struct Startup {
     pub history_was_reset: bool,
 }
 
+/// Ev klasörünün bulunduğu disk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DiskView {
+    pub name: String,
+    #[ts(type = "number")]
+    pub total_bytes: u64,
+    #[ts(type = "number")]
+    pub free_bytes: u64,
+}
+
+pub fn home_disk() -> Option<DiskView> {
+    let home = dunce::canonicalize(dirs::home_dir()?).ok()?;
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
+    let disk = disks
+        .iter()
+        .filter(|d| home.starts_with(d.mount_point()) && d.total_space() > 0)
+        .max_by_key(|d| d.mount_point().components().count())?;
+    Some(DiskView {
+        name: disk.mount_point().display().to_string(),
+        total_bytes: disk.total_space(),
+        free_bytes: disk.available_space().min(disk.total_space()),
+    })
+}
+
 /// Süren bir taramanın bileti; yenisi başlayınca iptal olur.
 #[derive(Debug, Clone, Default)]
 pub struct ScanTicket {

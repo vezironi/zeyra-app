@@ -1,177 +1,84 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { useState } from "react";
 import type { Category } from "../bindings/Category";
-import type { CleanReport } from "../bindings/CleanReport";
 import type { ItemView } from "../bindings/ItemView";
-import { CategoryGroup, groupItems, selectable } from "../components/CategoryGroup";
+import { CategoryDetail, CategoryRow } from "../components/CategoryGroup";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { Core } from "../components/Core";
 import { ResultView } from "../components/ResultView";
-import { toCoreError, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
+import { totalBytes, type CleanupState } from "../useCleanup";
 
-type Phase =
-  | { at: "idle" | "scanning" }
-  | { at: "ready"; scanId: string }
-  | { at: "moving"; scanId: string; done: number; total: number }
-  | { at: "deletingPackages"; scanId: string }
-  | { at: "done"; report: CleanReport };
-
-const total = (items: ItemView[]) => items.reduce((sum, i) => sum + i.bytes, 0);
-
-export function Cleanup({ hasScanFolders }: { hasScanFolders: boolean }) {
+export function Cleanup(props: {
+  c: CleanupState;
+  hasScanFolders: boolean;
+  active: Category | null;
+  onActive: (c: Category) => void;
+}) {
+  const { c, hasScanFolders } = props;
   const { t, size } = useI18n();
-  const [phase, setPhase] = useState<Phase>({ at: "idle" });
-  const [items, setItems] = useState<ItemView[]>([]);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [unreadable, setUnreadable] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ what: "move" } | { what: "packages"; item: ItemView } | null>(null);
-  const [hover, setHover] = useState<Category | null>(null);
-  const text = useRef(t);
-  text.current = t;
+  const { phase, items, chosen } = c;
 
-  useEffect(() => {
-    const subs = [
-      api.onScanEvent((e) => {
-        if (e.kind === "item") {
-          const item = e.detail;
-          setItems((old) => [...old, item]);
-          if (item.safety === "safe" && selectable(item)) setSelected((old) => new Set(old).add(item.id));
-        } else if (e.kind === "unreadable") {
-          setUnreadable(true);
-        }
-      }),
-      api.onScanDone((d) => {
-        if ("scanId" in d) {
-          setPhase({ at: "ready", scanId: d.scanId });
-        } else {
-          setPhase({ at: "idle" });
-          if (d.error.kind !== "cancelled") setError(text.current.error(d.error));
-        }
-      }),
-      api.onCleanProgress((p) => setPhase((old) => (old.at === "moving" ? { ...old, ...p } : old))),
-    ];
-    return () => subs.forEach((s) => void s.then((off) => off()));
-  }, []);
+  if (phase.at === "done") return <ResultView report={phase.report} c={c} />;
 
-  const groups = useMemo(() => groupItems(items), [items]);
-  const chosen = items.filter((i) => selected.has(i.id));
-  const scanId = phase.at === "ready" ? phase.scanId : null;
-
-  async function scan() {
-    setPhase({ at: "scanning" });
-    setItems([]);
-    setSelected(new Set());
-    setUnreadable(false);
-    setError(null);
-    setNote(null);
-    try {
-      await api.startScan();
-    } catch (e) {
-      setPhase({ at: "idle" });
-      setError(t.error(toCoreError(e)));
-    }
-  }
-
-  async function move() {
-    if (!scanId) return;
-    setAsk(null);
-    setError(null);
-    setPhase({ at: "moving", scanId, done: 0, total: chosen.length });
-    try {
-      setPhase({ at: "done", report: await api.clean(scanId, chosen.map((i) => i.id)) });
-    } catch (e) {
-      setPhase({ at: "ready", scanId });
-      setError(t.error(toCoreError(e)));
-    }
-  }
-
-  async function deletePackages(item: ItemView) {
-    if (!scanId) return;
-    setAsk(null);
-    setError(null);
-    setPhase({ at: "deletingPackages", scanId });
-    try {
-      setNote(t.cleanup.packagesDone(size(await api.cleanSystemPackages(scanId, item.id))));
-    } catch (e) {
-      setError(t.error(toCoreError(e)));
-    }
-    // Çekirdek bu öğeyi bir kez kullandırır; yeniden denemek için tarama gerekir.
-    setItems((old) => old.filter((i) => i.id !== item.id));
-    setPhase({ at: "ready", scanId });
-  }
-
-  function select(ids: string[], on: boolean) {
-    setSelected((old) => {
-      const next = new Set(old);
-      for (const id of ids) on ? next.add(id) : next.delete(id);
-      return next;
-    });
-  }
-
-  if (phase.at === "done") return <ResultView report={phase.report} items={items} onRescan={scan} />;
-
-  const alert = error && <p role="alert">{error}</p>;
+  const alert = c.error && <p role="alert">{c.error}</p>;
   const empty = phase.at === "ready" && items.length === 0;
 
   if (phase.at === "idle" || empty) {
     return (
-      <div className="start">
-        <h1>{empty ? t.cleanup.nothing : t.cleanup.idleTitle}</h1>
-        <p>{empty ? t.cleanup.nothingText : t.cleanup.idleText}</p>
-        {!hasScanFolders && <p>{t.cleanup.foldersHint}</p>}
-        {note && <p role="status">{note}</p>}
+      <div className="page start">
+        <header>
+          <h1>{empty ? t.cleanup.nothing : t.cleanup.idleTitle}</h1>
+          <p>{empty ? t.cleanup.nothingText : t.cleanup.idleText}</p>
+          {!hasScanFolders && <p>{t.cleanup.foldersHint}</p>}
+        </header>
+        {c.note && <p role="status">{c.note}</p>}
         {alert}
-        <button className="primary" onClick={scan}>
-          {empty ? t.cleanup.rescan : t.cleanup.scan}
-        </button>
+        <div className="buttons">
+          <button className="primary" onClick={c.scan}>
+            {empty ? t.cleanup.rescan : t.cleanup.scan}
+          </button>
+        </div>
       </div>
     );
   }
 
   const scanning = phase.at === "scanning";
-  const safe = total(items.filter((i) => i.safety === "safe"));
+  const busy = phase.at !== "ready";
+  const active = c.groups.find((g) => g.category === props.active) ?? c.groups[0];
   return (
-    <>
-      <header>
-        <div>
-          <h1>{scanning ? t.cleanup.scanning : t.cleanup.total(size(total(items)))}</h1>
-          <p role="status">{scanning ? t.cleanup.found(size(total(items))) : t.cleanup.safeShare(size(safe))}</p>
-        </div>
-        {scanning ? (
-          <button className="plain" onClick={() => void api.cancelScan()}>
-            {t.cleanup.stop}
-          </button>
-        ) : (
-          <button className="plain" disabled={phase.at !== "ready"} onClick={scan}>
-            {t.cleanup.rescan}
-          </button>
-        )}
-      </header>
-      <div className="body">
-        <Core groups={groups} selected={selected} hover={hover} />
-        <div className="list">
-          {alert}
-          {note && <p role="status">{note}</p>}
-          {unreadable && <p>{t.cleanup.unreadable}</p>}
-          {groups.map((g) => (
-            <CategoryGroup
+    <div className="panes">
+      <div className="master">
+        <header className="head">
+          <div>
+            <h1>{t.nav.cleanup}</h1>
+            <p role="status">
+              {scanning ? t.cleanup.found(size(totalBytes(items))) : t.cleanup.total(size(totalBytes(items)))}
+            </p>
+          </div>
+          {scanning ? (
+            <button className="plain" onClick={c.stop}>
+              {t.cleanup.stop}
+            </button>
+          ) : (
+            <button className="plain" disabled={busy} onClick={c.scan}>
+              {t.cleanup.rescan}
+            </button>
+          )}
+        </header>
+        <ul>
+          {c.groups.map((g) => (
+            <CategoryRow
               key={g.category}
               group={g}
-              selected={selected}
-              busy={phase.at !== "ready"}
-              onSelect={select}
-              onReveal={(id) => {
-                if (scanId) api.reveal(scanId, id).catch((e) => setError(t.error(toCoreError(e))));
-              }}
-              onDeletePackages={(item) => setAsk({ what: "packages", item })}
-              onHover={(on) => setHover(on ? g.category : null)}
+              active={g === active}
+              selected={c.selected}
+              busy={busy}
+              onSelect={c.select}
+              onOpen={() => props.onActive(g.category)}
             />
           ))}
-        </div>
-      </div>
-      <footer>
+        </ul>
+        <footer>
         <span role="status">
           {phase.at === "moving" ? (
             t.cleanup.moving(phase.done, phase.total)
@@ -179,26 +86,46 @@ export function Cleanup({ hasScanFolders }: { hasScanFolders: boolean }) {
             t.cleanup.deletingPackages
           ) : (
             <>
-              {t.cleanup.selected} <b>{size(total(chosen))}</b>
+              {t.cleanup.selected} <b>{size(totalBytes(chosen))}</b>
             </>
           )}
         </span>
         <button
           className="primary"
-          disabled={phase.at !== "ready" || chosen.length === 0}
+          disabled={busy || chosen.length === 0}
           onClick={() => setAsk({ what: "move" })}
         >
           {t.cleanup.move}
         </button>
-      </footer>
+        </footer>
+      </div>
+      <div className="pane">
+        {alert}
+        {c.note && <p role="status">{c.note}</p>}
+        {c.unreadable && <p>{t.cleanup.unreadable}</p>}
+        {active && (
+          <CategoryDetail
+            key={active.category}
+            group={active}
+            selected={c.selected}
+            busy={busy}
+            onSelect={c.select}
+            onReveal={c.reveal}
+            onDeletePackages={(item) => setAsk({ what: "packages", item })}
+          />
+        )}
+      </div>
       {ask?.what === "move" && (
         <ConfirmDialog
-          title={t.cleanup.confirm(chosen.length, size(total(chosen)))}
+          title={t.cleanup.confirm(chosen.length, size(totalBytes(chosen)))}
           text={t.cleanup.confirmText()}
           cancel={t.cancel}
           confirm={t.cleanup.move}
           onCancel={() => setAsk(null)}
-          onConfirm={move}
+          onConfirm={() => {
+            setAsk(null);
+            void c.move();
+          }}
         />
       )}
       {ask?.what === "packages" && (
@@ -207,10 +134,14 @@ export function Cleanup({ hasScanFolders }: { hasScanFolders: boolean }) {
           text={t.cleanup.confirmPackagesText}
           cancel={t.cancel}
           confirm={t.op.purgeYes}
+          danger
           onCancel={() => setAsk(null)}
-          onConfirm={() => deletePackages(ask.item)}
+          onConfirm={() => {
+            setAsk(null);
+            void c.deletePackages(ask.item);
+          }}
         />
       )}
-    </>
+    </div>
   );
 }

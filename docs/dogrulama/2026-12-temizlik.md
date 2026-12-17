@@ -6,8 +6,8 @@ Tarih: 2026-12-17 · Dal: `cekirdek-ve-temizlik` · Sistem: Windows 11 Pro
 
 | Denetim | Sonuç |
 |---|---|
-| Çekirdek testleri (`cargo test -p zeyra-core -- --test-threads=1`) | 115/115; gerçek Geri Dönüşüm Kutusu testleri dahil |
-| Arayüz testleri (`pnpm test`) | 25/25 |
+| Çekirdek testleri (`cargo test -p zeyra-core -- --test-threads=1`) | 116/116; gerçek Geri Dönüşüm Kutusu testleri dahil |
+| Arayüz testleri (`pnpm test`) | 34/34 |
 | `cargo fmt --check`, `cargo clippy -D warnings` | Temiz |
 | Üretim kodunda `remove_file` / `remove_dir` | Yok |
 | Gerçek uygulamada tara, seç, taşı, geri al | Geçti; dosya bayt bayt aynı döndü |
@@ -33,8 +33,9 @@ Son bağımsız denetimin beş önemli bulgusu ve bir veri kaybı riski de testl
 
 ## Ekranlar
 
-![Karşılama](k1-karsilama.png)
-![Tarama sonucu](k4-sonuc.png)
-![Taşındı](k6-tasindi.png)
-![Geçmiş](k7-gecmis.png)
-![Ayarlar](k8-ayarlar.png)
+Görünüm, kullanıcının isteğiyle keyra-app ile aynı tasarım dilindedir (2026-12-17). Taşıma ve geri alma yeni arayüzde yeniden denendi.
+
+![Temizlik](temizlik.png)
+![Temizlik, koyu](temizlik-koyu.png)
+![Ayarlar](ayarlar.png)
+![En küçük pencere](en-kucuk-pencere.png)

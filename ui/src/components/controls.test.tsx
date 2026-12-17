@@ -1,0 +1,57 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { Select } from "./Select";
+
+const options = [
+  { value: "", label: "Sistem dili" },
+  { value: "tr", label: "Türkçe" },
+  { value: "en", label: "English" },
+];
+function Harness({ onPick }: { onPick: (v: string) => void }) {
+  const [v, set] = useState("");
+  return (
+    <>
+      <Select label="Dil" value={v} options={options} onChange={(x) => (set(x), onPick(x))} />
+      <button>dışarısı</button>
+    </>
+  );
+}
+
+test("seçim menüsü fareyle açılır, seçer ve kapanır", async () => {
+  const pick = vi.fn();
+  render(<Harness onPick={pick} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "Dil" }));
+  expect(screen.getByRole("option", { name: "Sistem dili" })).toHaveAttribute("aria-selected", "true");
+  await user.click(screen.getByRole("option", { name: "English" }));
+  expect(pick).toHaveBeenCalledWith("en");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(screen.getByRole("combobox")).toHaveTextContent("English");
+});
+
+test("seçim menüsü yalnızca klavyeyle kullanılabilir", async () => {
+  const pick = vi.fn();
+  render(<Harness onPick={pick} />);
+  const user = userEvent.setup();
+  await user.tab();
+  await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  expect(pick).toHaveBeenLastCalledWith("tr");
+  expect(screen.getByRole("combobox")).toHaveFocus();
+  await user.keyboard("{Enter}{End}{Escape}");
+  expect(pick).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("listbox")).toBeNull();
+  await user.keyboard("e");
+  await user.keyboard("{Enter}");
+  expect(pick).toHaveBeenLastCalledWith("en");
+});
+
+test("dışarı tıklayınca seçmeden kapanır", async () => {
+  const pick = vi.fn();
+  render(<Harness onPick={pick} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox"));
+  await user.click(screen.getByRole("button", { name: "dışarısı" }));
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(pick).not.toHaveBeenCalled();
+});

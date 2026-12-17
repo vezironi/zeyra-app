@@ -4,8 +4,20 @@ const bin = () => (onWindows() ? "Recycle Bin" : "Trash");
 const items = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 export const en: Dict = {
-  nav: { label: "Main menu", cleanup: "Cleanup", history: "History", settings: "Settings" },
+  nav: { label: "Main menu", overview: "Overview", cleanup: "Cleanup", history: "History", settings: "Settings" },
   cancel: "Cancel",
+  window: { minimize: "Minimize", maximize: "Maximize or restore", close: "Close" },
+  overview: {
+    notScanned: "Not scanned yet",
+    review: "Review and choose",
+    seeResult: "See result",
+    free: (total) => `free of ${total}`,
+    noDisk: "Disk information could not be read.",
+    keyUsed: "Used",
+    keyCanFree: "Can be freed",
+    keyFree: "Free",
+    lastMove: "Last move",
+  },
   category: {
     temp: { name: "Temporary files", what: "Files untouched for seven days. One could be a recovered document, so look before you delete." },
     thumbnails: { name: "Thumbnails", what: "Your file manager's image previews. They come back when you open the folder." },
@@ -99,7 +111,6 @@ export const en: Dict = {
     scanFoldersText: "Project leftovers are searched for only in these folders.",
     excluded: "Folders to leave alone",
     excludedText: "Zeyra never moves these folders or anything inside them.",
-    none: "No folders added.",
     add: "Add folder",
     remove: (path) => `Remove ${path} from the list`,
     removeShort: "Remove",

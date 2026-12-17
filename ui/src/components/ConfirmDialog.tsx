@@ -28,6 +28,8 @@ export function ConfirmDialog(props: {
   text: string;
   cancel: string;
   confirm: string;
+  /** Geri alınamayan işlem. */
+  danger?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -41,7 +43,7 @@ export function ConfirmDialog(props: {
           {props.cancel}
         </button>
         <button
-          className="primary"
+          className={props.danger ? "danger" : "primary"}
           onClick={() => {
             if (used.current) return;
             used.current = true;

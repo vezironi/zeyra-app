@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Zeyra", "width": 1080, "height": 720, "minWidth": 820, "minHeight": 560 }
+      { "title": "Zeyra", "width": 1240, "height": 840, "minWidth": 900, "minHeight": 600, "decorations": false, "shadow": true }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:"

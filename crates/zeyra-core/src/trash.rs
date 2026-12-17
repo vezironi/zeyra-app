@@ -2,7 +2,7 @@
 use crate::model::Reason;
 use crate::platform;
 use crate::safety::reason_from_io;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
@@ -336,7 +336,7 @@ impl FakeTrash {
     pub fn set_list_fails(&self, on: bool) {
         self.0.list_fails.store(on, std::sync::atomic::Ordering::SeqCst);
     }
-    fn stored(&self, id: &OsStr) -> PathBuf {
+    fn stored(&self, id: &std::ffi::OsStr) -> PathBuf {
         self.0.dir.path().join(id)
     }
     fn take(&self, entry: &TrashEntry, target: Option<&Path>) -> Result<(), RestoreError> {

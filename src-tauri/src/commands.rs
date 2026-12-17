@@ -3,7 +3,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::reveal_item_in_dir;
-use zeyra_core::app::{App, OperationView, Startup};
+use zeyra_core::app::{App, DiskView, OperationView, Startup};
 use zeyra_core::engine::{CleanReport, CollisionChoice, PurgeReport, RestoreResult};
 use zeyra_core::settings::Settings;
 use zeyra_core::CoreError;
@@ -44,6 +44,11 @@ struct Progress {
 #[tauri::command]
 pub fn startup(app: State<App>) -> Startup {
     app.startup()
+}
+
+#[tauri::command(async)]
+pub fn home_disk() -> Option<DiskView> {
+    zeyra_core::app::home_disk()
 }
 
 /// Hemen döner; sonuçlar `scan://event` ve `scan://done` ile gelir.
