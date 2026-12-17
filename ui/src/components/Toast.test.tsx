@@ -37,7 +37,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const toast = () => screen.queryByRole("status", { name: "Bildirim" });
+const toast = () => screen.queryByRole("group", { name: "Bildirim" });
 
 test("taşımadan sonra bildirim çıkar ve 8 sn sonra kaybolur", () => {
   render(<Harness reports={[report(7)]} />);
@@ -98,7 +98,7 @@ test("yeni bildirim eskisinin yerini alır", async () => {
   render(<Harness reports={[report(7), report(8)]} />);
   fireEvent.click(screen.getByText("taşı 7"));
   fireEvent.click(screen.getByText("taşı 8"));
-  expect(screen.getAllByRole("status", { name: "Bildirim" })).toHaveLength(1);
+  expect(screen.getAllByRole("group", { name: "Bildirim" })).toHaveLength(1);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Taşımayı geri al" })));
   expect(restore).toHaveBeenCalledWith(8, "skip");
 });
@@ -111,4 +111,41 @@ test("Esc ve kapat düğmesi bildirimi kapatır", () => {
   fireEvent.click(screen.getByText("taşı 7"));
   fireEvent.click(screen.getByRole("button", { name: "Kapat" }));
   expect(toast()).toBeNull();
+});
+
+test("açık pencere ya da metin kutusundaki Esc bildirimi kapatmaz", () => {
+  render(
+    <>
+      <Harness reports={[report(7)]} />
+      <input aria-label="arama" />
+    </>,
+  );
+  fireEvent.click(screen.getByText("taşı 7"));
+  fireEvent.keyDown(screen.getByLabelText("arama"), { key: "Escape" });
+  expect(toast()).not.toBeNull();
+  const d = document.createElement("dialog");
+  d.setAttribute("open", "");
+  document.body.append(d);
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(toast()).not.toBeNull();
+  d.remove();
+});
+
+test("odaklı düğme kaybolunca bildirimin süresi yine işler", async () => {
+  vi.spyOn(api, "restore").mockResolvedValue(restored("restored"));
+  render(<Harness reports={[report(7)]} />);
+  fireEvent.click(screen.getByText("taşı 7"));
+  const undo = screen.getByRole("button", { name: "Taşımayı geri al" });
+  fireEvent.focus(undo);
+  await act(async () => fireEvent.click(undo));
+  act(() => void vi.advanceTimersByTime(8100));
+  expect(toast()).toBeNull();
+});
+
+test("canlı bölge baştan beri sayfadadır; bildirim onun içine gelir", () => {
+  render(<Harness reports={[report(7)]} />);
+  const region = screen.getByRole("status");
+  expect(region).toBeEmptyDOMElement();
+  fireEvent.click(screen.getByText("taşı 7"));
+  expect(region).toContainElement(screen.getByRole("group", { name: "Bildirim" }));
 });

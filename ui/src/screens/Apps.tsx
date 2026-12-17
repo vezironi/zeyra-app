@@ -162,7 +162,15 @@ export function Apps(props: { onLeftovers?: (count: number) => void } = {}) {
               </span>
             )}
             {flow.at === "still" && (
-              <button className="plain" onClick={() => void check(flow.app, TRIES - 1)}>
+              <button
+                className="plain"
+                onClick={() => {
+                  // Yeni bekleyiş: geçen süre sıfırdan.
+                  started.current = Date.now();
+                  setNow(started.current);
+                  void check(flow.app, TRIES - 1);
+                }}
+              >
                 {t.apps.recheck}
               </button>
             )}

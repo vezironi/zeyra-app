@@ -68,11 +68,14 @@ export function Settings({
     <div className="page">
       <header className="head">
         <h1>{t.nav.settings}</h1>
-        {saved > 0 && (
-          <span key={saved} className="saved" role="status" aria-label={t.settings.saved}>
-            {t.settings.saved}
-          </span>
-        )}
+        {/* Canlı bölge hep yerinde; yalnızca içi değişir ki ekran okuyucu duyursun. */}
+        <span className="saved-slot" role="status">
+          {saved > 0 && (
+            <span key={saved} className="saved">
+              {t.settings.saved}
+            </span>
+          )}
+        </span>
       </header>
       <div className="box form">
         <div>

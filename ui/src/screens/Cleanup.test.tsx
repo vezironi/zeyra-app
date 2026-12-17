@@ -158,7 +158,7 @@ test("temizlikten taşıyınca bildirim çıkar ve oradan geri alınır", async 
   const user = await scanned(m, [item({ id: "a" })]);
   await user.click(move());
   await user.click(within(dialog()).getByRole("button", { name: "Çöpe taşı" }));
-  const toast = await screen.findByRole("status", { name: "Bildirim" });
+  const toast = await screen.findByRole("group", { name: "Bildirim" });
   await user.click(within(toast).getByRole("button", { name: "Taşımayı geri al" }));
   expect(m.restore).toHaveBeenCalledWith(9, "skip");
   expect(await within(toast).findByText("Geri yüklendi")).toBeInTheDocument();

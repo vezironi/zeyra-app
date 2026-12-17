@@ -2,38 +2,29 @@ import { Activity, ChartPie, House, LayoutGrid, ShieldCheck, Copy, FileStack, Ha
 import { useI18n } from "../i18n";
 import { shortcutOf } from "../useShortcuts";
 import type { Badges } from "../useStatus";
+import { NAV, SCREENS, type Screen } from "../nav";
 import { Tile } from "./Tile";
 
-export type Screen = "home" | "overview" | "health" | "apps" | "privacy" | "cleanup" | "map" | "large" | "duplicates" | "history" | "settings";
+/** Her ekranın simgesi ve rengi; sıra ve gruplar `nav.ts`'te. */
+const LOOK: Record<Screen, [LucideIcon, string]> = {
+  home: [House, "#2f6fe0"],
+  overview: [HardDrive, "#697281"],
+  cleanup: [Sparkles, "#2f6fe0"],
+  large: [FileStack, "#2e9bc6"],
+  duplicates: [Copy, "#3fa35b"],
+  map: [ChartPie, "#9b55d6"],
+  health: [Activity, "#e0457b"],
+  apps: [LayoutGrid, "#4a8df0"],
+  privacy: [ShieldCheck, "#3fa35b"],
+  history: [History, "#f47d1d"],
+  settings: [Settings, "#8e8e93"],
+};
 
 type Item = [Screen, LucideIcon, string];
-type Group = { name: "general" | "cleanup" | "computer" | null; items: Item[] };
+const GROUPS = NAV.map((g) => ({ name: g.name, items: g.screens.map((s): Item => [s, ...LOOK[s]]) }));
 
-/** Başlıklı gruplar; sonuncusu başlıksızdır ve en altta durur. */
-const GROUPS: Group[] = [
-  { name: "general", items: [["home", House, "#2f6fe0"], ["overview", HardDrive, "#697281"]] },
-  {
-    name: "cleanup",
-    items: [
-      ["cleanup", Sparkles, "#2f6fe0"],
-      ["large", FileStack, "#2e9bc6"],
-      ["duplicates", Copy, "#3fa35b"],
-      ["map", ChartPie, "#9b55d6"],
-    ],
-  },
-  {
-    name: "computer",
-    items: [
-      ["health", Activity, "#e0457b"],
-      ["apps", LayoutGrid, "#4a8df0"],
-      ["privacy", ShieldCheck, "#3fa35b"],
-    ],
-  },
-  { name: null, items: [["history", History, "#f47d1d"], ["settings", Settings, "#8e8e93"]] },
-];
-
-/** Kenar çubuğundaki sırayla bütün ekranlar. */
-export const SCREENS: Screen[] = GROUPS.flatMap((g) => g.items.map(([s]) => s));
+export type { Screen };
+export { SCREENS };
 
 export function Sidebar(props: { current: Screen; found: string | null; badges?: Badges; onGo: (s: Screen) => void }) {
   const { t } = useI18n();

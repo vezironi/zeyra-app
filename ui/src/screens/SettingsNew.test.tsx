@@ -86,8 +86,10 @@ test("kaydedilen ayardan sonra kısa bir onay görünür", async () => {
   const user = await openHome();
   await goSettings(user);
   await user.click(screen.getByRole("switch", { name: "Açılışta tara" }));
-  expect(await screen.findByRole("status", { name: "Kaydedildi" })).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByRole("status", { name: "Kaydedildi" })).toBeNull(), { timeout: 2500 });
+  // Canlı bölge hep yerinde; içine "Kaydedildi" gelir ve kısa süre sonra gider.
+  const region = within(screen.getByRole("heading", { level: 1, name: "Ayarlar" }).parentElement!).getByRole("status");
+  expect(await within(region).findByText("Kaydedildi")).toBeInTheDocument();
+  await waitFor(() => expect(within(region).queryByText("Kaydedildi")).toBeNull(), { timeout: 2500 });
 });
 
 test("bilgisayarla başlama hata verirse yazılır ve gerçek durum yeniden okunur", async () => {

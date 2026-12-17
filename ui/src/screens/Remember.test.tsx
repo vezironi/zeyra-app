@@ -32,3 +32,13 @@ test("kurulum bitmediyse karşılama açılır", async () => {
   await openHome();
   expect(screen.queryByRole("navigation")).toBeNull();
 });
+
+test("karşılamadan sonra Ana Sayfa açılır, hatırlanan ekran değil", async () => {
+  localStorage.setItem("zeyra.screen", "duplicates");
+  mockApi({ onboarded: false });
+  const user = await openHome();
+  await user.click(screen.getByRole("button", { name: /Başla/ }));
+  expect(await within(await screen.findByRole("navigation")).findByRole("button", { current: "page" })).toHaveAccessibleName(
+    "Ana Sayfa",
+  );
+});

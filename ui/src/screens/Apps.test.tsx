@@ -210,3 +210,21 @@ test("ekran kapanırken süren denetim yeni yoklama başlatmaz", async () => {
   await act(async () => vi.advanceTimersByTimeAsync(5000));
   expect(m.stillInstalled).toHaveBeenCalledTimes(1);
 });
+
+test("yeniden kontrol, geçen süreyi sıfırdan başlatır", async () => {
+  const m = mockApi();
+  await go(m);
+  m.stillInstalled.mockResolvedValue(true);
+  fireEvent.click(screen.getByRole("button", { name: "Deneme kaldır" }));
+  const remove = within(await screen.findByRole("dialog")).getByRole("button", { name: "Kaldır" });
+  vi.useFakeTimers();
+  fireEvent.click(remove);
+  await act(async () => {
+    for (let n = 0; n < 30; n++) await vi.advanceTimersByTimeAsync(1000);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Beklemeyi bırak" }));
+  m.stillInstalled.mockImplementation(() => new Promise(() => {}));
+  fireEvent.click(screen.getByRole("button", { name: "Yeniden kontrol et" }));
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByText("0:01")).toBeInTheDocument();
+});

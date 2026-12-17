@@ -143,7 +143,13 @@ export function App() {
       <LangContext value={lang}>
         <Titlebar />
         {notices}
-        <Welcome onStart={() => void change({ ...settings, onboarded: true })} />
+        <Welcome
+          onStart={() => {
+            // Ayarlar sıfırlanıp karşılama yeniden görüldüyse eski hatırlanan ekran değil, Ana Sayfa.
+            setScreen("home");
+            void change({ ...settings, onboarded: true });
+          }}
+        />
       </LangContext>
     );
   }

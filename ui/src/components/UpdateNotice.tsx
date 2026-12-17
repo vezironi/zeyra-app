@@ -5,11 +5,20 @@ import type { UpdateApi } from "../useUpdate";
 
 /** Sağ altta güncelleme bildirimi; geri al bildirimiyle çakışmaz. */
 export function UpdateNotice({ u }: { u: UpdateApi }) {
+  const s = u.state;
+  return (
+    <div className="toast-slot" role="status">
+      {s.at !== "none" && <Notice u={u} />}
+    </div>
+  );
+}
+
+function Notice({ u }: { u: UpdateApi }) {
   const { t } = useI18n();
   const s = u.state;
   if (s.at === "none") return null;
   return (
-    <div className="toast update" role="status" aria-label={t.update.label} data-at={s.at}>
+    <div className="toast update" role="group" aria-label={t.update.label} data-at={s.at}>
       <span>
         <b>
           {s.at === "found" && t.update.ready(s.update.version)}

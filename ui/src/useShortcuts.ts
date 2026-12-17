@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { SCREENS, type Screen } from "./components/Sidebar";
+import { SCREENS, type Screen } from "./nav";
 
 /** Kenar çubuğunun ilk dokuzu için `Ctrl+1…9`, Ayarlar için `Ctrl+,`. */
 export function shortcutOf(s: Screen): string | undefined {

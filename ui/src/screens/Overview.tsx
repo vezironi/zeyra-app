@@ -265,9 +265,15 @@ export function Disk(props: { disk: DiskView; usage?: DiskUsage; canFree: number
     onMouseEnter: () => setTip(kind),
     onMouseLeave: () => setTip(null),
   });
+  // Klavyeyle odaklanan tür, ekran okuyucuya adını ve boyutunu söyler; yüzde ipucunda.
   const focus = (kind: string) => ({
     ...hover(kind),
     tabIndex: 0,
+    role: "group",
+    "aria-label": (() => {
+      const p = parts.find((x) => x.kind === kind);
+      return p ? `${p.label}: ${size(p.bytes)}` : undefined;
+    })(),
     onFocus: () => setTip(kind),
     onBlur: () => setTip(null),
     "aria-describedby": tip === kind ? tipId : undefined,

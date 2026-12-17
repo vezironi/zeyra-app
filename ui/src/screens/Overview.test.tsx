@@ -183,3 +183,11 @@ describe("disk ipucu", () => {
     expect(c.getByRole("tooltip")).toHaveStyle({ left: "340px" });
   });
 });
+
+test("disk açıklamasındaki türler adlı ve rollüdür", async () => {
+  const m = mockApi();
+  await open();
+  m.usage({ mount: "C:\\", finished: true, measuredAt: 1, files: 0, parts: [{ kind: "apps", bytes: 150 * GB }] });
+  const c = within(await screen.findByRole("listitem", { name: "C:" }));
+  expect(c.getByRole("group", { name: "Uygulamalar: 150,0 GB" })).toHaveAttribute("tabindex", "0");
+});

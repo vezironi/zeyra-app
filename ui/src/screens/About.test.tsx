@@ -67,7 +67,7 @@ test("açılışta otomatik güncelleme açıksa yeni sürüm kendiliğinden kur
   u.findUpdate.mockResolvedValue(update);
   await openHome();
   await waitFor(() => expect(update.install).toHaveBeenCalledTimes(1));
-  expect(screen.getByRole("status", { name: "Güncelleme" })).toHaveTextContent("Zeyra 0.2.0 kuruluyor");
+  expect(screen.getByRole("group", { name: "Güncelleme" })).toHaveTextContent("Zeyra 0.2.0 kuruluyor");
 });
 
 test("açılışta otomatik güncelleme kapalıysa sorulur; kurulamazsa indirme bağlantısı çıkar", async () => {
@@ -75,7 +75,7 @@ test("açılışta otomatik güncelleme kapalıysa sorulur; kurulamazsa indirme 
   const update = found("0.2.0", vi.fn(async () => Promise.reject("imza")));
   u.findUpdate.mockResolvedValue(update);
   const user = await openHome();
-  const notice = await screen.findByRole("status", { name: "Güncelleme" });
+  const notice = await screen.findByRole("group", { name: "Güncelleme" });
   expect(notice).toHaveTextContent("Zeyra 0.2.0 hazır.");
   expect(update.install).not.toHaveBeenCalled();
   await user.click(within(notice).getByRole("button", { name: "Kur" }));

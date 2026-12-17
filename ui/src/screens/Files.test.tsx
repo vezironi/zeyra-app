@@ -266,7 +266,7 @@ test("taşıma bildirimi çıkar; bildirimden geri alınca sayfadaki Geri al da 
   await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
   await screen.findByRole("dialog");
   await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
-  const toast = await screen.findByRole("status", { name: "Bildirim" });
+  const toast = await screen.findByRole("group", { name: "Bildirim" });
   expect(toast).toHaveTextContent("Çöpe taşındı");
   await user.click(within(toast).getByRole("button", { name: "Taşımayı geri al" }));
   expect(m.restore).toHaveBeenCalledWith(5, "skip");
@@ -294,9 +294,9 @@ test("sayfadan geri alınınca bildirimdeki Geri al da kalkar", async () => {
   await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
   await screen.findByRole("dialog");
   await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
-  await screen.findByRole("status", { name: "Bildirim" });
+  await screen.findByRole("group", { name: "Bildirim" });
   await user.click(screen.getByRole("button", { name: "Geri al" }));
-  await waitFor(() => expect(screen.queryByRole("status", { name: "Bildirim" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Bildirim" })).toBeNull());
   expect(m.restore).toHaveBeenCalledTimes(1);
 });
 
@@ -314,7 +314,7 @@ test("bildirimden geri alma tam olmazsa sayfadaki Geri al kalır", async () => {
   await user.click(screen.getByRole("button", { name: "Çöpe taşı" }));
   await screen.findByRole("dialog");
   await user.click(dialog().getByRole("button", { name: "Çöpe taşı" }));
-  const toast = await screen.findByRole("status", { name: "Bildirim" });
+  const toast = await screen.findByRole("group", { name: "Bildirim" });
   await user.click(within(toast).getByRole("button", { name: "Taşımayı geri al" }));
   expect(await within(toast).findByText("Bir kısmı geri yüklenemedi")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Geri al" })).toBeInTheDocument();
